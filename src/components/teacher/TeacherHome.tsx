@@ -5,9 +5,11 @@ import {
   ClassStudent,
   EVENT_STATUS_LABELS,
   EventStatus,
+  RegistrationMode,
   SeatEvent,
 } from '../../engine/types';
 import { SeatLiveRepository } from '../../services/storeTypes';
+import { formatUserErrorMessage } from '../../utils/errorFormat';
 import { ClassEditorModal } from './ClassEditorModal';
 import { CreateEventModal } from './CreateEventModal';
 
@@ -40,14 +42,14 @@ export function TeacherHome({ repo, teacherUid, onOpenEvent }: Props) {
         });
       },
       (err) => {
-        setError(err.message);
+        setError(formatUserErrorMessage(err, 'クラス一覧の読み込みに失敗しました。'));
         setLoading(false);
       },
     );
     const u2 = repo.subscribeTeacherEvents(
       teacherUid,
       (list) => setEvents(list),
-      (err) => setError(err.message),
+      (err) => setError(formatUserErrorMessage(err, 'イベント履歴の読み込みに失敗しました。')),
     );
     return () => {
       u1();
@@ -63,7 +65,7 @@ export function TeacherHome({ repo, teacherUid, onOpenEvent }: Props) {
     return repo.subscribeClassStudents(
       selectedClassId,
       (list) => setSelectedClassStudents(list),
-      (err) => setError(err.message),
+      (err) => setError(formatUserErrorMessage(err, '生徒名簿の読み込みに失敗しました。')),
     );
   }, [repo, selectedClassId]);
 
@@ -89,7 +91,7 @@ export function TeacherHome({ repo, teacherUid, onOpenEvent }: Props) {
     try {
       await repo.deleteClass(classId);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'クラスの削除に失敗しました。');
+      setError(formatUserErrorMessage(err, 'クラスの削除に失敗しました。'));
     }
   };
 
@@ -191,10 +193,12 @@ export function TeacherHome({ repo, teacherUid, onOpenEvent }: Props) {
                         className="text-left flex-1 min-w-0"
                       >
                         <h3 className="text-base font-bold text-slate-900 truncate">{cls.name}</h3>
-                        <div className="mt-1.5 flex items-center gap-2 text-xs text-slate-600 tabular-nums">
+                        <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-600 tabular-nums">
                           <span className="inline-flex items-center gap-1">
                             <Users className="w-3.5 h-3.5 text-slate-400" />
-                            登録 {cls.studentCount}名
+                            {cls.registrationMode === RegistrationMode.SELF_ENTRY
+                              ? '生徒セルフ入力'
+                              : `登録 ${cls.studentCount}名`}
                           </span>
                           <span aria-hidden="true">·</span>
                           <span className="inline-flex items-center gap-1">
@@ -289,7 +293,12 @@ export function TeacherHome({ repo, teacherUid, onOpenEvent }: Props) {
                         <span aria-hidden="true">·</span>
                         <span>{evt.className}</span>
                         <span aria-hidden="true">·</span>
-                        <span>出席 {evt.presentCount}名 / 有効 {evt.availableSeatCount}席</span>
+                        <span>
+                          {evt.registrationMode === RegistrationMode.SELF_ENTRY &&
+                          (evt.status === EventStatus.SETUP || evt.status === EventStatus.CHECK_IN)
+                            ? `生徒セルフ入力 / 有効 ${evt.availableSeatCount}席`
+                            : `出席 ${evt.presentCount}名 / 有効 ${evt.availableSeatCount}席`}
+                        </span>
                         <span aria-hidden="true">·</span>
                         <span className="font-mono">コード: {evt.joinCode}</span>
                       </div>

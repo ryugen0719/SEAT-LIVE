@@ -87,6 +87,10 @@ service cloud.firestore {
       return t in ['RPS', 'NUMBER_CARD', 'TIMER_STOP', 'MEMORY_GRID'];
     }
 
+    function isValidRegistrationMode(m) {
+      return m in ['PRE_REGISTERED', 'SELF_ENTRY'];
+    }
+
     // =========================================================================
     // Validation Blueprints (Anti-Update-Gap)
     // =========================================================================
@@ -96,7 +100,7 @@ service cloud.firestore {
           'name', 'teacherUid', 'rows', 'cols', 'disabledSeatIds', 'studentCount', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'name', 'teacherUid', 'rows', 'cols', 'disabledSeatIds', 'studentCount', 'createdAt', 'updatedAt'
+          'name', 'teacherUid', 'rows', 'cols', 'disabledSeatIds', 'studentCount', 'registrationMode', 'createdAt', 'updatedAt'
         ])
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
         && data.teacherUid is string && data.teacherUid == request.auth.uid && isValidId(data.teacherUid)
@@ -105,6 +109,7 @@ service cloud.firestore {
         && data.disabledSeatIds is list && data.disabledSeatIds.size() <= 144
         && (data.disabledSeatIds.size() == 0 || data.disabledSeatIds[0] is string)
         && data.studentCount is int && data.studentCount >= 0 && data.studentCount <= 200
+        && (!('registrationMode' in data) || isValidRegistrationMode(data.registrationMode))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -135,7 +140,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'title', 'classId', 'className', 'hostUid', 'joinCode', 'status', 'round',
-          'rows', 'cols', 'absentSeatPolicy', 'miniGameMode', 'preferenceTimeLimitSec', 'rpsTimeLimitSec',
+          'rows', 'cols', 'absentSeatPolicy', 'registrationMode', 'miniGameMode', 'preferenceTimeLimitSec', 'rpsTimeLimitSec',
           'phaseDeadlineMs', 'presentCount', 'availableSeatCount', 'createdAt', 'updatedAt'
         ])
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 80
@@ -148,6 +153,7 @@ service cloud.firestore {
         && data.rows is int && data.rows >= 1 && data.rows <= 12
         && data.cols is int && data.cols >= 1 && data.cols <= 12
         && data.absentSeatPolicy in ['ALL_OPEN', 'LOCK_SPECIFIC']
+        && (!('registrationMode' in data) || isValidRegistrationMode(data.registrationMode))
         && (!('miniGameMode' in data) || isValidMiniGameMode(data.miniGameMode))
         && data.preferenceTimeLimitSec is int && data.preferenceTimeLimitSec >= 15 && data.preferenceTimeLimitSec <= 600
         && data.rpsTimeLimitSec is int && data.rpsTimeLimitSec >= 10 && data.rpsTimeLimitSec <= 120
@@ -295,7 +301,7 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'name', 'rows', 'cols', 'disabledSeatIds', 'studentCount', 'updatedAt'
+          'name', 'rows', 'cols', 'disabledSeatIds', 'studentCount', 'registrationMode', 'updatedAt'
         ]);
 
       allow delete: if isVerifiedUser()
@@ -385,13 +391,21 @@ service cloud.firestore {
           (
             existing().status == 'SETUP'
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'title', 'rows', 'cols', 'absentSeatPolicy', 'miniGameMode', 'preferenceTimeLimitSec',
+              'title', 'rows', 'cols', 'absentSeatPolicy', 'registrationMode', 'miniGameMode', 'preferenceTimeLimitSec',
               'rpsTimeLimitSec', 'presentCount', 'availableSeatCount', 'status', 'phaseDeadlineMs', 'updatedAt'
             ])
           ) ||
-          // Action B: Phase transitions after SETUP
+          // Action B1: Locking attendance & transitioning out of CHECK_IN (supports SELF_ENTRY final presentCount lock)
+          (
+            existing().status == 'CHECK_IN'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'round', 'phaseDeadlineMs', 'presentCount', 'updatedAt'
+            ])
+          ) ||
+          // Action B2: Phase transitions after CHECK_IN
           (
             existing().status != 'SETUP'
+            && existing().status != 'CHECK_IN'
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'status', 'round', 'phaseDeadlineMs', 'updatedAt'
             ])
@@ -406,7 +420,7 @@ service cloud.firestore {
       match /participants/{studentId} {
         allow get: if isValidId(eventId) && isValidId(studentId) && (
           isEventHost(eventId) ||
-          (isSignedIn() && existing().attendance == 'PRESENT')
+          (isSignedIn() && (resource == null || existing().attendance == 'PRESENT'))
         );
         allow list: if isValidId(eventId) && (
           isEventHost(eventId) ||
@@ -418,8 +432,33 @@ service cloud.firestore {
           && isValidParticipant(incoming())
           && incoming().studentId == studentId
           && incoming().updatedAt == request.time
-          && isEventHost(eventId)
-          && getEvent(eventId).data.status == 'SETUP';
+          && (
+            // Tier 1: Host teacher adds pre-registered students during SETUP, or adds a student during CHECK_IN in SELF_ENTRY mode
+            (
+              isEventHost(eventId)
+              && (
+                getEvent(eventId).data.status == 'SETUP' ||
+                (
+                  getEvent(eventId).data.status == 'CHECK_IN'
+                  && ('registrationMode' in getEvent(eventId).data)
+                  && getEvent(eventId).data.registrationMode == 'SELF_ENTRY'
+                )
+              )
+            ) ||
+            // Tier 2: Signed-in student self-registers their own number & name ONLY during CHECK_IN in SELF_ENTRY mode
+            (
+              isSignedIn()
+              && getEvent(eventId).data.status == 'CHECK_IN'
+              && ('registrationMode' in getEvent(eventId).data)
+              && getEvent(eventId).data.registrationMode == 'SELF_ENTRY'
+              && incoming().attendance == 'PRESENT'
+              && incoming().uid == request.auth.uid
+              && incoming().participantStatus == 'JOINED'
+              && incoming().reconnectRequestedUid == null
+              && incoming().hasSubmittedRound1 == false
+              && incoming().hasSubmittedRound2 == false
+            )
+          );
 
         allow update: if isSignedIn()
           && isValidId(eventId)
@@ -485,7 +524,14 @@ service cloud.firestore {
         allow delete: if isValidId(eventId)
           && isValidId(studentId)
           && isEventHost(eventId)
-          && getEvent(eventId).data.status == 'SETUP';
+          && (
+            getEvent(eventId).data.status == 'SETUP' ||
+            (
+              getEvent(eventId).data.status == 'CHECK_IN'
+              && ('registrationMode' in getEvent(eventId).data)
+              && getEvent(eventId).data.registrationMode == 'SELF_ENTRY'
+            )
+          );
       }
 
       // -----------------------------------------------------------------------
@@ -561,12 +607,19 @@ service cloud.firestore {
           && isValidId(eventId)
           && isValidId(prefId)
           && isValidPreference(incoming())
-          && existing().uid == request.auth.uid
           && incoming().studentId == existing().studentId
-          && incoming().uid == existing().uid
           && incoming().round == existing().round
           && incoming().submittedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['seatId', 'submittedAt'])
+          && incoming().diff(existing()).affectedKeys().hasOnly(['seatId', 'uid', 'submittedAt'])
+          && (
+            (existing().uid == request.auth.uid && incoming().uid == existing().uid) ||
+            (
+              exists(/databases/$(database)/documents/events/$(eventId)/participants/$(existing().studentId))
+              && get(/databases/$(database)/documents/events/$(eventId)/participants/$(existing().studentId)).data.uid == request.auth.uid
+              && get(/databases/$(database)/documents/events/$(eventId)/participants/$(existing().studentId)).data.attendance == 'PRESENT'
+              && incoming().uid == request.auth.uid
+            )
+          )
           && (
             (existing().round == 1 && getEvent(eventId).data.status == 'PREFERENCE_1') ||
             (existing().round == 2 && getEvent(eventId).data.status == 'PREFERENCE_2')

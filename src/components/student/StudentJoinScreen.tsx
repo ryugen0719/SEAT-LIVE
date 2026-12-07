@@ -7,15 +7,20 @@ import {
   Search,
   Check,
   X,
+  AlertTriangle,
 } from 'lucide-react';
 import {
   AttendanceStatus,
   EVENT_STATUS_LABELS,
   EventStatus,
+  normalizeStudentNumberInput,
   ParticipantStatus,
+  RegistrationMode,
+  SCHEMA_LIMITS,
 } from '../../engine/types';
 import { EventBundle, SeatLiveRepository } from '../../services/storeTypes';
 import { FIREBASE_PROJECT_ID, signInTeacherWithGoogle } from '../../services/firebase';
+import { formatUserErrorMessage } from '../../utils/errorFormat';
 import { filterRosterEntries } from '../../utils/seatDisplay';
 import { playConfirmSound, playTapSound } from '../../utils/sound';
 
@@ -43,6 +48,13 @@ export function StudentJoinScreen({
   const [bundle, setBundle] = useState<EventBundle | null>(null);
   const [selectedStudentId, setSelectedStudentId] = useState<string>('');
   const [rosterQuery, setRosterQuery] = useState<string>('');
+  const [selfNumberInput, setSelfNumberInput] = useState<string>('');
+  const [selfNameInput, setSelfNameInput] = useState<string>('');
+  const [numberConflict, setNumberConflict] = useState<{
+    studentId: string;
+    studentNumber: number;
+    conflictDisplayName: string;
+  } | null>(null);
   const [lookingUp, setLookingUp] = useState(false);
   const [joining, setJoining] = useState(false);
   const [reconnectPending, setReconnectPending] = useState(false);
@@ -64,7 +76,7 @@ export function StudentJoinScreen({
       studentUid,
       (data) => {
         setBundle(data);
-        // Auto-restore if teacher approved reconnect OR device was already bound (Spec 12)
+        // Auto-restore if teacher approved reconnect OR device was already bound
         const alreadyBound = data.participants.find(
           (p) => p.uid === studentUid && p.attendance === AttendanceStatus.PRESENT,
         );
@@ -72,7 +84,7 @@ export function StudentJoinScreen({
           onJoined(eventId, alreadyBound.studentId);
         }
       },
-      (err) => setError(err.message),
+      (err) => setError(formatUserErrorMessage(err, 'イベント情報の読み込みに失敗しました。')),
     );
   }, [repo, eventId, studentUid, onJoined]);
 
@@ -104,24 +116,26 @@ export function StudentJoinScreen({
         setEventId(foundId);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'イベント検索に失敗しました。');
+      setError(formatUserErrorMessage(err, 'イベント検索に失敗しました。'));
     } finally {
       setLookingUp(false);
     }
   };
 
-  const handleConfirmJoin = async () => {
-    if (!eventId || !studentUid || !selectedStudentId) {
+  const handleConfirmJoin = async (overrideStudentId?: string) => {
+    const targetId = overrideStudentId ?? selectedStudentId;
+    if (!eventId || !studentUid || !targetId) {
       setError('名簿から自分の名前をタップして選択してください。');
       return;
     }
     setError(null);
+    setNumberConflict(null);
     setJoining(true);
     try {
-      const result = await repo.joinAsStudent(eventId, selectedStudentId, studentUid);
+      const result = await repo.joinAsStudent(eventId, targetId, studentUid);
       if (result.status === 'JOINED') {
         playConfirmSound();
-        onJoined(eventId, selectedStudentId);
+        onJoined(eventId, targetId);
       } else if (result.status === 'RECONNECT_REQUESTED') {
         setReconnectPending(true);
         setError(result.message);
@@ -129,7 +143,46 @@ export function StudentJoinScreen({
         setError(result.message);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : '参加処理に失敗しました。');
+      setError(formatUserErrorMessage(err, '参加処理に失敗しました。もう一度お試しください。'));
+    } finally {
+      setJoining(false);
+    }
+  };
+
+  const handleSelfRegister = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!eventId || !studentUid || joining) return;
+    setError(null);
+    setNumberConflict(null);
+
+    const parsedNum = normalizeStudentNumberInput(selfNumberInput);
+    if (!parsedNum) {
+      setError('出席番号は 1〜200 の数字で入力してください。');
+      return;
+    }
+    const cleanName = selfNameInput.trim().slice(0, SCHEMA_LIMITS.DISPLAY_NAME_MAX);
+    if (!cleanName) {
+      setError('氏名を入力してください。');
+      return;
+    }
+
+    setJoining(true);
+    try {
+      const result = await repo.selfRegisterStudent(eventId, parsedNum, cleanName, studentUid);
+      if (result.status === 'JOINED' && result.studentId) {
+        playConfirmSound();
+        onJoined(eventId, result.studentId);
+      } else if (result.status === 'NUMBER_TAKEN' && result.studentId) {
+        setNumberConflict({
+          studentId: result.studentId,
+          studentNumber: parsedNum,
+          conflictDisplayName: result.conflictDisplayName ?? '',
+        });
+      } else {
+        setError(result.message);
+      }
+    } catch (err) {
+      setError(formatUserErrorMessage(err, '登録に失敗しました。もう一度お試しください。'));
     } finally {
       setJoining(false);
     }
@@ -255,23 +308,42 @@ export function StudentJoinScreen({
     );
   }
 
-  // Step 2: Confirm Event & Tap Own Name from Searchable Large-Touch Roster
+  // Step 2: Confirm Event & Either Self-Entry Form (SELF_ENTRY during CHECK_IN) OR Roster Selection
   const { event } = bundle;
   const isBlockedStatus =
     event.status === EventStatus.SETUP || event.status === EventStatus.CANCELLED;
+  const isSelfEntryForm =
+    event.registrationMode === RegistrationMode.SELF_ENTRY &&
+    event.status === EventStatus.CHECK_IN;
+  const registeredCount = bundle.participants.filter(
+    (p) => p.attendance === AttendanceStatus.PRESENT,
+  ).length;
+  const parsedSelfNum = normalizeStudentNumberInput(selfNumberInput);
+  const canSubmitSelfEntry = Boolean(parsedSelfNum && selfNameInput.trim().length > 0 && !joining);
 
   return (
     <div className="max-w-md mx-auto px-4 pt-5 pb-28">
       <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4">
         <div className="pb-3.5 border-b border-slate-100">
           <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="font-bold text-[#143B2E]">STEP 2 / 2 · 自分の名前を選ぶ</span>
+            <span className="font-bold text-[#143B2E]">
+              {isSelfEntryForm
+                ? 'STEP 2 / 2 · 出席番号と氏名を入力'
+                : 'STEP 2 / 2 · 自分の名前を選ぶ'}
+            </span>
             <span className="font-medium text-slate-500">{event.className}</span>
           </div>
           <h1 className="text-lg font-extrabold text-slate-900 mt-1">{event.title}</h1>
-          <div className="mt-1 text-xs text-slate-600">
-            現在の状況：
-            <strong className="text-[#143B2E]">{EVENT_STATUS_LABELS[event.status]}</strong>
+          <div className="mt-1 flex items-center justify-between gap-2 text-xs text-slate-600">
+            <span>
+              現在の状況：
+              <strong className="text-[#143B2E]">{EVENT_STATUS_LABELS[event.status]}</strong>
+            </span>
+            {isSelfEntryForm && (
+              <span className="font-mono tabular-nums text-slate-500">
+                登録 {registeredCount}/{event.availableSeatCount}席
+              </span>
+            )}
           </div>
         </div>
 
@@ -297,8 +369,100 @@ export function StudentJoinScreen({
                 : 'このイベントは中止されました。'}
             </p>
           </div>
+        ) : isSelfEntryForm ? (
+          /* SELF_ENTRY Form (Number + Name input, 16px inputs to prevent iOS auto-zoom) */
+          <form onSubmit={handleSelfRegister} className="space-y-4">
+            <p className="text-xs text-slate-600 leading-relaxed">
+              自分の<strong>出席番号</strong>と<strong>氏名</strong>を入力して参加してください。入力した名前は座席表に表示されます。
+            </p>
+
+            <div>
+              <label
+                htmlFor="self-entry-number"
+                className="block text-sm font-bold text-slate-800 mb-1.5"
+              >
+                出席番号（数字）
+              </label>
+              <input
+                id="self-entry-number"
+                type="text"
+                inputMode="numeric"
+                value={selfNumberInput}
+                onChange={(e) => {
+                  setSelfNumberInput(e.target.value);
+                  setNumberConflict(null);
+                }}
+                placeholder="例: 12"
+                autoComplete="off"
+                className="w-full h-13 px-4 rounded-xl border border-slate-300 bg-[#F8FAF9] text-base font-mono font-bold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#143B2E]"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="self-entry-name"
+                className="block text-sm font-bold text-slate-800 mb-1.5"
+              >
+                氏名
+              </label>
+              <input
+                id="self-entry-name"
+                type="text"
+                value={selfNameInput}
+                maxLength={SCHEMA_LIMITS.DISPLAY_NAME_MAX}
+                onChange={(e) => setSelfNameInput(e.target.value)}
+                placeholder="例: 佐藤 太郎"
+                autoComplete="name"
+                className="w-full h-13 px-4 rounded-xl border border-slate-300 bg-[#F8FAF9] text-base font-bold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#143B2E]"
+              />
+            </div>
+
+            {/* Duplicate Number Conflict Resolution Card */}
+            {numberConflict && (
+              <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 space-y-3">
+                <div className="flex items-start gap-2 text-amber-950">
+                  <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5 text-amber-700" />
+                  <div className="text-xs leading-relaxed">
+                    <div className="font-bold text-sm">
+                      出席番号 {numberConflict.studentNumber}番
+                      {numberConflict.conflictDisplayName
+                        ? `（${numberConflict.conflictDisplayName}）`
+                        : ''}
+                      はすでに登録されています
+                    </div>
+                    <p className="mt-1">
+                      番号の入力間違いの場合は修正してください。別端末からやり直す場合は先生へ再接続を申請できます。
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setNumberConflict(null)}
+                    className="flex-1 min-h-[44px] px-3 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-800 hover:bg-slate-50"
+                  >
+                    番号を修正する
+                  </button>
+                  <button
+                    type="button"
+                    disabled={joining}
+                    onClick={() => void handleConfirmJoin(numberConflict.studentId)}
+                    className="flex-1 min-h-[44px] px-3 rounded-lg bg-amber-700 text-white text-xs font-bold hover:bg-amber-800 disabled:opacity-40"
+                  >
+                    自分の番号なので再接続を申請
+                  </button>
+                </div>
+              </div>
+            )}
+          </form>
         ) : (
+          /* PRE_REGISTERED Roster Selection (or late reconnect in SELF_ENTRY after CHECK_IN closed) */
           <div className="space-y-3">
+            {event.registrationMode === RegistrationMode.SELF_ENTRY && (
+              <div className="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-xs text-slate-700 leading-relaxed">
+                新規の参加受付は締め切られました。すでに登録済みで再接続する場合は、下の一覧から自分の名前を選んでください。
+              </div>
+            )}
             {/* Search / Quick Attendance Number Filter (16px font prevents iOS Safari auto-zoom) */}
             <div>
               <label htmlFor="student-roster-filter" className="sr-only">
@@ -329,11 +493,11 @@ export function StudentJoinScreen({
                 )}
               </div>
               <p className="mt-1.5 text-[11px] text-slate-500">
-                自分の名前をタップして下の「参加を開始する」を押してください（他の人の名前は選ばないでください）。
+                自分の名前をタップして下の「参加する」を押してください（他の人の名前は選ばないでください）。
               </p>
             </div>
 
-            {/* Large-Touch Tappable Roster List (min-h-[52px] per row) */}
+            {/* Large-Touch Tappable Roster List (min-h-[54px] per row) */}
             <div
               className="max-h-[46vh] overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl"
               role="radiogroup"
@@ -395,25 +559,43 @@ export function StudentJoinScreen({
         )}
       </div>
 
-      {/* Thumb-Zone Sticky Confirm Bar (<= 15% viewport height, safe-area aware) */}
+      {/* Thumb-Zone Sticky Confirm Bar */}
       {!reconnectPending && !isBlockedStatus && (
         <div className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-xs border-t border-slate-200 px-4 pt-3 pb-[max(0.875rem,env(safe-area-inset-bottom))] shadow-lg">
           <div className="max-w-md mx-auto">
-            <button
-              type="button"
-              disabled={!selectedStudentId || joining}
-              onClick={handleConfirmJoin}
-              className="w-full min-h-[52px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#143B2E] text-white text-base font-extrabold hover:bg-[#1B4F3E] active:scale-[0.99] transition-all disabled:opacity-40 px-4"
-            >
-              <UserCheck className="w-5 h-5 shrink-0" />
-              <span className="truncate">
-                {joining
-                  ? '参加処理中...'
-                  : selectedParticipant
-                    ? `${selectedParticipant.studentNumber}番 ${selectedParticipant.displayName} で参加する`
-                    : '名前をタップして選んでください'}
-              </span>
-            </button>
+            {isSelfEntryForm ? (
+              <button
+                type="button"
+                disabled={!canSubmitSelfEntry}
+                onClick={() => void handleSelfRegister()}
+                className="w-full min-h-[52px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#143B2E] text-white text-base font-extrabold hover:bg-[#1B4F3E] active:scale-[0.99] transition-all disabled:opacity-40 px-4"
+              >
+                <UserCheck className="w-5 h-5 shrink-0" />
+                <span className="truncate">
+                  {joining
+                    ? '登録中...'
+                    : parsedSelfNum && selfNameInput.trim()
+                      ? `${parsedSelfNum}番 ${selfNameInput.trim()} で登録して参加`
+                      : '出席番号と氏名を入力してください'}
+                </span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={!selectedStudentId || joining}
+                onClick={() => void handleConfirmJoin()}
+                className="w-full min-h-[52px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#143B2E] text-white text-base font-extrabold hover:bg-[#1B4F3E] active:scale-[0.99] transition-all disabled:opacity-40 px-4"
+              >
+                <UserCheck className="w-5 h-5 shrink-0" />
+                <span className="truncate">
+                  {joining
+                    ? '参加処理中...'
+                    : selectedParticipant
+                      ? `${selectedParticipant.studentNumber}番 ${selectedParticipant.displayName} で参加する`
+                      : '名前をタップして選んでください'}
+                </span>
+              </button>
+            )}
           </div>
         </div>
       )}

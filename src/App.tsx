@@ -129,6 +129,20 @@ function MainApp() {
     }
   }, []);
 
+  // Auto-recover anonymous auth if student reloaded in Firebase mode (e.g., iOS Safari Private Mode)
+  useEffect(() => {
+    if (!authReady || mode !== 'firebase') return;
+    if (route.kind === 'student-event' && !firebaseUser && !anonymousDisabled) {
+      void signInStudentAnonymously()
+        .then((res) => {
+          if (res.anonymousDisabled) setAnonymousDisabled(true);
+        })
+        .catch(() => {
+          // Handled via fallback UI below
+        });
+    }
+  }, [authReady, mode, route.kind, firebaseUser, anonymousDisabled]);
+
   // Restore teacher event after page reload once auth is ready (Spec 12)
   useEffect(() => {
     if (!authReady) return;
@@ -224,6 +238,15 @@ function MainApp() {
       // ignore
     }
     setRoute({ kind: 'landing' });
+  };
+
+  const handleReconnectStudent = (joinCode?: string) => {
+    try {
+      localStorage.removeItem(STUDENT_SESSION_KEY);
+    } catch {
+      // ignore
+    }
+    setRoute({ kind: 'student-join', initialCode: joinCode });
   };
 
   const handleSignOut = async () => {
@@ -616,6 +639,60 @@ function MainApp() {
           />
         )}
 
+        {(route.kind === 'teacher-home' || route.kind === 'teacher-event') && !teacherUid && (
+          <div className="max-w-md mx-auto px-4 py-12">
+            <div className="bg-white border border-slate-200 rounded-2xl p-6 text-center space-y-4">
+              <p className="text-sm text-slate-600">
+                {!authReady
+                  ? '先生アカウントの接続を復元しています...'
+                  : 'ログイン状態が確認できませんでした。トップページからログインしてください。'}
+              </p>
+              {authReady && (
+                <button
+                  type="button"
+                  onClick={() => setRoute({ kind: 'landing' })}
+                  className="px-5 py-2.5 rounded-xl bg-[#143B2E] text-white text-sm font-bold hover:bg-[#1B4F3E]"
+                >
+                  トップページへ戻る
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {route.kind === 'student-event' && !studentUid && (
+          <div className="max-w-md mx-auto px-4 py-12">
+            <div className="bg-white border border-slate-200 rounded-2xl p-6 text-center space-y-4">
+              {anonymousDisabled && mode === 'firebase' ? (
+                <>
+                  <p className="text-sm font-semibold text-slate-800">
+                    再接続のためにログインが必要です
+                  </p>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await signInTeacherWithGoogle();
+                      setAnonymousDisabled(false);
+                    }}
+                    className="w-full min-h-[48px] rounded-xl bg-[#143B2E] text-white text-sm font-bold hover:bg-[#1B4F3E]"
+                  >
+                    Googleアカウントで再接続する
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleLeaveStudent}
+                    className="w-full min-h-[44px] rounded-xl border border-slate-300 text-xs font-semibold text-slate-700"
+                  >
+                    トップへ戻る
+                  </button>
+                </>
+              ) : (
+                <p className="text-sm text-slate-600">接続セッションを復元しています...</p>
+              )}
+            </div>
+          </div>
+        )}
+
         {route.kind === 'student-event' && studentUid && (
           <StudentEventApp
             repo={repo}
@@ -623,6 +700,7 @@ function MainApp() {
             studentId={route.studentId}
             studentUid={studentUid}
             onLeave={handleLeaveStudent}
+            onReconnect={handleReconnectStudent}
           />
         )}
       </main>

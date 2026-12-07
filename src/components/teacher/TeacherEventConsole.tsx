@@ -17,6 +17,8 @@ import {
   QrCode,
   Monitor,
   Maximize2,
+  UserPlus,
+  Trash2,
 } from 'lucide-react';
 import { verifyDataIntegrity } from '../../engine/allocation';
 import { areAllActiveMatchChoicesSubmitted, isGiantKilling } from '../../engine/rps';
@@ -34,11 +36,14 @@ import {
   MINI_GAME_MODE_LABELS,
   MiniGameMode,
   MiniGameType,
+  normalizeStudentNumberInput,
   ParticipantStatus,
+  RegistrationMode,
   RPS_HAND_LABELS,
   SCHEMA_LIMITS,
 } from '../../engine/types';
 import { EventBundle, SeatLiveRepository } from '../../services/storeTypes';
+import { formatUserErrorMessage } from '../../utils/errorFormat';
 import { CountdownTimer } from '../CountdownTimer';
 import { PhaseProgressBar } from '../PhaseProgressBar';
 import { SeatMap } from '../SeatMap';
@@ -74,6 +79,8 @@ export function TeacherEventConsole({
   const [showQrSpotlight, setShowQrSpotlight] = useState(false);
   const [showProjectorMode, setShowProjectorMode] = useState(false);
   const [flipSeatMap, setFlipSeatMap] = useState(false);
+  const [manualNumber, setManualNumber] = useState('');
+  const [manualName, setManualName] = useState('');
 
   const resolvingMatchesRef = useRef<Set<string>>(new Set());
 
@@ -83,7 +90,7 @@ export function TeacherEventConsole({
       'teacher',
       teacherUid,
       (data) => setBundle(data),
-      (err) => setError(err.message),
+      (err) => setError(formatUserErrorMessage(err, 'イベント情報の取得に失敗しました。')),
     );
   }, [repo, eventId, teacherUid]);
 
@@ -115,7 +122,7 @@ export function TeacherEventConsole({
         resolvingMatchesRef.current.add(lockKey);
         void repo
           .resolveBattleMatch(eventId, battle.battleId, false)
-          .catch((err) => setError(err instanceof Error ? err.message : String(err)))
+          .catch((err) => setError(formatUserErrorMessage(err, 'ミニゲームの自動判定で通信エラーが発生しました。')))
           .finally(() => {
             setTimeout(() => resolvingMatchesRef.current.delete(lockKey), 800);
           });
@@ -140,7 +147,7 @@ export function TeacherEventConsole({
     try {
       await fn();
     } catch (err) {
-      setError(err instanceof Error ? err.message : '操作に失敗しました。');
+      setError(formatUserErrorMessage(err, '操作に失敗しました。もう一度お試しください。'));
     } finally {
       setBusyAction(null);
     }
@@ -180,16 +187,24 @@ export function TeacherEventConsole({
   const completedBattlesCount = battles.length - incompleteBattles.length;
   const contestedSeatIds = new Set(incompleteBattles.map((b) => b.targetSeatId));
 
+  const isSelfEntry = event.registrationMode === RegistrationMode.SELF_ENTRY;
+  const livePresentCount =
+    event.status === EventStatus.CHECK_IN ? presentParticipants.length : event.presentCount;
+
   const roundTargetCount =
     event.status === EventStatus.PREFERENCE_2
       ? Math.max(unassignedPresent.length, currentRoundPrefs.length)
-      : event.presentCount;
+      : livePresentCount;
 
+  const joinDenominator =
+    isSelfEntry && event.status === EventStatus.CHECK_IN
+      ? event.availableSeatCount
+      : livePresentCount;
   const joinPercent =
-    event.presentCount > 0 ? Math.min(100, Math.round((joinedCount / event.presentCount) * 100)) : 0;
+    joinDenominator > 0 ? Math.min(100, Math.round((joinedCount / joinDenominator) * 100)) : 0;
   const assignPercent =
-    event.presentCount > 0
-      ? Math.min(100, Math.round((assignments.length / event.presentCount) * 100))
+    livePresentCount > 0
+      ? Math.min(100, Math.round((assignments.length / livePresentCount) * 100))
       : 0;
   const prefPercent =
     roundTargetCount > 0
@@ -198,10 +213,13 @@ export function TeacherEventConsole({
   const battlePercent =
     battles.length > 0 ? Math.min(100, Math.round((completedBattlesCount / battles.length) * 100)) : 0;
 
-  const attendanceEditable = isAttendanceEditable(event.status);
+  const attendanceEditable = isAttendanceEditable(event.status) && !isSelfEntry;
   const readOnly = isEventReadOnly(event.status);
-  const capacityOk =
-    event.presentCount > 0 && event.availableSeatCount >= event.presentCount;
+  const capacityOk = isSelfEntry
+    ? event.availableSeatCount >= 1
+    : event.presentCount > 0 && event.availableSeatCount >= event.presentCount;
+  const checkInReady =
+    livePresentCount >= 1 && livePresentCount <= event.availableSeatCount;
 
   const joinUrl =
     typeof window !== 'undefined'
@@ -259,7 +277,12 @@ export function TeacherEventConsole({
   const primaryPhaseControl = (() => {
     if (event.status === EventStatus.SETUP) {
       return {
-        label: busyAction === 'start-checkin' ? '開始中...' : '参加受付を開始する（出席固定）',
+        label:
+          busyAction === 'start-checkin'
+            ? '開始中...'
+            : isSelfEntry
+              ? '参加受付を開始する（生徒入力オープン）'
+              : '参加受付を開始する（出席固定）',
         tone: 'emerald' as const,
         disabled: !capacityOk || busyAction !== null,
         onClick: () =>
@@ -271,9 +294,11 @@ export function TeacherEventConsole({
     }
     if (event.status === EventStatus.CHECK_IN) {
       return {
-        label: '第1希望受付を開始する',
+        label: isSelfEntry
+          ? `第1希望受付を開始する（${livePresentCount}名で確定）`
+          : '第1希望受付を開始する',
         tone: 'emerald' as const,
-        disabled: busyAction !== null,
+        disabled: !checkInReady || busyAction !== null,
         onClick: () =>
           void runAction('start-pref-1', async () => {
             await repo.startPreferenceRound(event.id, 1);
@@ -381,6 +406,17 @@ export function TeacherEventConsole({
   const demoPhaseAction = (() => {
     if (!repo.demoHelpers || readOnly || event.status === EventStatus.SETUP) return null;
     if (event.status === EventStatus.CHECK_IN) {
+      if (isSelfEntry) {
+        return {
+          label: '他生徒をセルフ登録させる',
+          onClick: () =>
+            void runAction('demo-self-entry', async () => {
+              const target = Math.max(2, Math.min(39, event.availableSeatCount - 1));
+              await repo.demoHelpers!.simulateSelfEntryStudents(event.id, target);
+              setNotice(`テスト用生徒を合計 ${target}名 までセルフ登録しました（1席分は手動テスト用に空けています）。`);
+            }),
+        };
+      }
       return {
         label: '他の生徒を一括参加させる',
         onClick: () =>
@@ -427,6 +463,15 @@ export function TeacherEventConsole({
   // Single focal metric tailored to the active phase (replaces 4 heavy progress boxes)
   const focalMetric = (() => {
     if (event.status === EventStatus.SETUP) {
+      if (isSelfEntry) {
+        return {
+          label: '有効座席（生徒セルフ入力）',
+          value: `${event.availableSeatCount}席`,
+          sub: '受付開始後に生徒が登録',
+          percent: capacityOk ? 100 : 0,
+          barColor: capacityOk ? 'bg-[#143B2E]' : 'bg-red-500',
+        };
+      }
       return {
         label: '有効座席 / 出席予定',
         value: `${event.availableSeatCount}席`,
@@ -436,10 +481,23 @@ export function TeacherEventConsole({
       };
     }
     if (event.status === EventStatus.CHECK_IN) {
+      if (isSelfEntry) {
+        const regPercent =
+          event.availableSeatCount > 0
+            ? Math.min(100, Math.round((livePresentCount / event.availableSeatCount) * 100))
+            : 0;
+        return {
+          label: '生徒セルフ登録済み',
+          value: `${livePresentCount}名`,
+          sub: `/ 上限 ${event.availableSeatCount}席`,
+          percent: regPercent,
+          barColor: livePresentCount > event.availableSeatCount ? 'bg-red-500' : 'bg-[#143B2E]',
+        };
+      }
       return {
         label: '参加済み（出席者）',
         value: `${joinedCount}`,
-        sub: `/ ${event.presentCount}名（${joinPercent}%）`,
+        sub: `/ ${livePresentCount}名（${joinPercent}%）`,
         percent: joinPercent,
         barColor: 'bg-[#143B2E]',
       };
@@ -465,7 +523,7 @@ export function TeacherEventConsole({
     return {
       label: '座席確定済み',
       value: `${assignments.length}`,
-      sub: `/ ${event.presentCount}名（${assignPercent}%）`,
+      sub: `/ ${livePresentCount}名（${assignPercent}%）`,
       percent: assignPercent,
       barColor: 'bg-[#143B2E]',
     };
@@ -473,10 +531,14 @@ export function TeacherEventConsole({
 
   const phaseGuidanceText = (() => {
     if (event.status === EventStatus.SETUP) {
-      return '座席をクリックで使用不可にできます。準備ができたら参加受付を開始してください（出席が固定されます）。';
+      return isSelfEntry
+        ? '座席をクリックで使用不可にできます。準備ができたら参加受付を開始すると、生徒が名前と出席番号を入力できるようになります。'
+        : '座席をクリックで使用不可にできます。準備ができたら参加受付を開始してください（出席が固定されます）。';
     }
     if (event.status === EventStatus.CHECK_IN) {
-      return `QRコードまたは参加コード（${event.joinCode}）を共有し、準備ができたら第1希望受付を開始してください。`;
+      return isSelfEntry
+        ? `QRコードまたは参加コード（${event.joinCode}）を共有してください。生徒が名前と出席番号を登録し終えたら「第1希望受付を開始」で人数を確定します。`
+        : `QRコードまたは参加コード（${event.joinCode}）を共有し、準備ができたら第1希望受付を開始してください。`;
     }
     if (event.status === EventStatus.PREFERENCE_1 || event.status === EventStatus.PREFERENCE_2) {
       return `生徒が希望席を提出中です。締め切ると単独希望は即確定し、重複席は「${MINI_GAME_MODE_LABELS[event.miniGameMode]}」で争奪戦を行います。`;
@@ -522,7 +584,11 @@ export function TeacherEventConsole({
               </span>
               <span aria-hidden="true">·</span>
               <span>
-                出席 {event.presentCount}名 / 欠席 {absentParticipants.length}名
+                {isSelfEntry && event.status === EventStatus.SETUP
+                  ? '生徒セルフ入力方式'
+                  : isSelfEntry
+                    ? `登録 ${livePresentCount}名（セルフ入力）`
+                    : `出席 ${livePresentCount}名 / 欠席 ${absentParticipants.length}名`}
               </span>
               <span aria-hidden="true">·</span>
               <span>有効 {event.availableSeatCount}席</span>
@@ -610,11 +676,11 @@ export function TeacherEventConsole({
             {/* Quiet inline secondary status strip (zero pill clutter) */}
             <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-slate-500 font-mono tabular-nums pt-0.5">
               <span>
-                参加 {joinedCount}/{event.presentCount}
+                参加 {joinedCount}/{livePresentCount}
               </span>
               <span aria-hidden="true">·</span>
               <span>
-                確定 {assignments.length}/{event.presentCount}
+                確定 {assignments.length}/{livePresentCount}
               </span>
               <span aria-hidden="true">·</span>
               <span>未割当 {unassignedPresent.length}</span>
@@ -688,11 +754,21 @@ export function TeacherEventConsole({
           </div>
         </div>
 
-        {/* Capacity error banner in SETUP */}
+        {/* Capacity error banner in SETUP or CHECK_IN */}
         {event.status === EventStatus.SETUP && !capacityOk && (
           <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs sm:text-sm text-red-800 flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 shrink-0" />
-            使用可能な座席数（{event.availableSeatCount}席）が出席者数（{event.presentCount}名）より少ないため、受付を開始できません。座席を有効化するか出席設定を見直してください。
+            {isSelfEntry
+              ? '使用可能な座席が0席です。座席をクリックして1席以上有効にしてください。'
+              : `使用可能な座席数（${event.availableSeatCount}席）が出席者数（${event.presentCount}名）より少ないため、受付を開始できません。座席を有効化するか出席設定を見直してください。`}
+          </div>
+        )}
+        {event.status === EventStatus.CHECK_IN && !checkInReady && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs sm:text-sm text-amber-900 flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            {livePresentCount === 0
+              ? 'まだ参加登録した生徒がいません。生徒が1名以上登録すると第1希望受付を開始できます。'
+              : `登録人数（${livePresentCount}名）が有効座席数（${event.availableSeatCount}席）を超えています。「出席・参加名簿」タブから重複・誤入力を削除してください。`}
           </div>
         )}
       </div>
@@ -1056,120 +1132,210 @@ export function TeacherEventConsole({
         <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden">
           <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="text-base font-bold text-slate-900">出席・参加ステータス一覧</h3>
+              <h3 className="text-base font-bold text-slate-900">
+                {isSelfEntry ? 'セルフ登録済み生徒一覧' : '出席・参加ステータス一覧'}
+              </h3>
               <p className="text-xs text-slate-500 mt-0.5">
-                {attendanceEditable
-                  ? '受付開始前のため、出席・欠席をここで切り替えられます。'
-                  : '参加受付開始済みのため、出席・欠席は固定されています（仕様 3-1）。'}
+                {isSelfEntry
+                  ? event.status === EventStatus.CHECK_IN
+                    ? '参加受付中です。スマホ未所持の生徒を手動追加したり、入力ミスの登録を取り消せます。'
+                    : event.status === EventStatus.SETUP
+                      ? '参加受付を開始すると、生徒が名前と出席番号を入力して登録できるようになります。'
+                      : '参加人数は確定済みです。'
+                  : attendanceEditable
+                    ? '受付開始前のため、出席・欠席をここで切り替えられます。'
+                    : '参加受付開始済みのため、出席・欠席は固定されています。'}
               </p>
             </div>
             <div className="text-xs text-slate-600 tabular-nums">
-              出席 {presentParticipants.length}名 · 欠席 {absentParticipants.length}名
+              {isSelfEntry
+                ? `登録 ${presentParticipants.length}名 / 有効座席 ${event.availableSeatCount}席`
+                : `出席 ${presentParticipants.length}名 · 欠席 ${absentParticipants.length}名`}
             </div>
           </div>
 
+          {/* Inline Teacher Manual Add Bar for SELF_ENTRY during CHECK_IN (phone-less students!) */}
+          {isSelfEntry && event.status === EventStatus.CHECK_IN && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const parsedNum = normalizeStudentNumberInput(manualNumber);
+                if (!parsedNum) {
+                  setError('出席番号は1〜200の数字で入力してください。');
+                  return;
+                }
+                if (!manualName.trim()) {
+                  setError('氏名を入力してください。');
+                  return;
+                }
+                void runAction('manual-add-student', async () => {
+                  await repo.addManualParticipant(event.id, parsedNum, manualName.trim());
+                  setManualNumber('');
+                  setManualName('');
+                  setNotice(`${parsedNum}番 ${manualName.trim()} さんを手動追加しました。`);
+                });
+              }}
+              className="px-5 py-3.5 bg-[#F6F8F7] border-b border-slate-200 flex flex-wrap items-center gap-2.5"
+            >
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#143B2E] shrink-0">
+                <UserPlus className="w-4 h-4" />
+                スマホ未所持の生徒を手動追加:
+              </span>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={manualNumber}
+                onChange={(e) => setManualNumber(e.target.value)}
+                placeholder="番号(例:15)"
+                aria-label="手動追加する生徒の出席番号"
+                className="w-24 h-9 px-2.5 rounded-lg border border-slate-300 bg-white text-xs font-mono text-slate-900"
+              />
+              <input
+                type="text"
+                value={manualName}
+                maxLength={SCHEMA_LIMITS.DISPLAY_NAME_MAX}
+                onChange={(e) => setManualName(e.target.value)}
+                placeholder="氏名（例: 佐藤 花子）"
+                aria-label="手動追加する生徒の氏名"
+                className="flex-1 min-w-[160px] max-w-xs h-9 px-3 rounded-lg border border-slate-300 bg-white text-xs text-slate-900"
+              />
+              <button
+                type="submit"
+                disabled={busyAction !== null}
+                className="h-9 px-4 rounded-lg bg-[#143B2E] text-white text-xs font-bold hover:bg-[#1B4F3E] disabled:opacity-40 whitespace-nowrap"
+              >
+                生徒を追加
+              </button>
+            </form>
+          )}
+
           <div className="overflow-x-auto">
-            <table className="w-full text-sm text-left">
-              <thead className="bg-[#F6F8F7] border-b border-slate-200 text-xs text-slate-600">
-                <tr>
-                  <th className="py-3 px-4 font-semibold w-16">番号</th>
-                  <th className="py-3 px-4 font-semibold">氏名</th>
-                  <th className="py-3 px-4 font-semibold">出欠</th>
-                  <th className="py-3 px-4 font-semibold">参加状態</th>
-                  <th className="py-3 px-4 font-semibold">希望提出</th>
-                  <th className="py-3 px-4 font-semibold">確定座席</th>
-                  <th className="py-3 px-4 font-semibold text-right">操作</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {participants.map((p) => {
-                  const assignment = assignments.find((a) => a.studentId === p.studentId);
-                  const isAbsent = p.attendance === AttendanceStatus.ABSENT;
-                  return (
-                    <tr key={p.studentId} className={isAbsent ? 'bg-slate-50/70 text-slate-400' : ''}>
-                      <td className="py-2.5 px-4 font-mono tabular-nums text-xs">
-                        {p.studentNumber}
-                      </td>
-                      <td className="py-2.5 px-4 font-medium text-slate-900">
-                        <span className={isAbsent ? 'line-through text-slate-400' : ''}>
-                          {p.displayName}
-                        </span>
-                      </td>
-                      <td className="py-2.5 px-4 text-xs">
-                        {attendanceEditable ? (
-                          <button
-                            type="button"
-                            disabled={busyAction !== null}
-                            onClick={() =>
-                              runAction('toggle-attendance', () =>
-                                repo.setParticipantAttendance(
-                                  event.id,
-                                  p.studentId,
-                                  isAbsent ? AttendanceStatus.PRESENT : AttendanceStatus.ABSENT,
-                                ),
-                              )
-                            }
-                            aria-label={`${p.displayName}の出欠を切り替え`}
-                            className={`px-2.5 py-1 rounded-md font-semibold ${
-                              isAbsent
-                                ? 'bg-red-100 text-red-800 hover:bg-red-200'
-                                : 'bg-[#EDF5F1] text-[#143B2E] hover:bg-[#DFECE6]'
-                            }`}
-                          >
-                            {isAbsent ? '欠席' : '出席'}
-                          </button>
-                        ) : (
-                          <span className={isAbsent ? 'text-red-700 font-semibold' : 'text-slate-700'}>
-                            {isAbsent ? '欠席（除外）' : '出席'}
+            {participants.length === 0 ? (
+              <div className="p-8 text-center text-sm text-slate-500">
+                {isSelfEntry
+                  ? 'まだ登録された生徒がいません。参加受付を開始すると、生徒の入力内容がリアルタイムでここに並びます。'
+                  : '参加対象の生徒が登録されていません。'}
+              </div>
+            ) : (
+              <table className="w-full text-sm text-left">
+                <thead className="bg-[#F6F8F7] border-b border-slate-200 text-xs text-slate-600">
+                  <tr>
+                    <th className="py-3 px-4 font-semibold w-16">番号</th>
+                    <th className="py-3 px-4 font-semibold">氏名</th>
+                    <th className="py-3 px-4 font-semibold">出欠</th>
+                    <th className="py-3 px-4 font-semibold">参加状態</th>
+                    <th className="py-3 px-4 font-semibold">希望提出</th>
+                    <th className="py-3 px-4 font-semibold">確定座席</th>
+                    <th className="py-3 px-4 font-semibold text-right">操作</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {participants.map((p) => {
+                    const assignment = assignments.find((a) => a.studentId === p.studentId);
+                    const isAbsent = p.attendance === AttendanceStatus.ABSENT;
+                    return (
+                      <tr key={p.studentId} className={isAbsent ? 'bg-slate-50/70 text-slate-400' : ''}>
+                        <td className="py-2.5 px-4 font-mono tabular-nums text-xs">
+                          {p.studentNumber}
+                        </td>
+                        <td className="py-2.5 px-4 font-medium text-slate-900">
+                          <span className={isAbsent ? 'line-through text-slate-400' : ''}>
+                            {p.displayName}
                           </span>
-                        )}
-                      </td>
-                      <td className="py-2.5 px-4 text-xs">
-                        {isAbsent
-                          ? '—'
-                          : p.participantStatus === ParticipantStatus.JOINED
-                            ? '参加済み'
-                            : p.participantStatus === ParticipantStatus.RECONNECT_REQUESTED
-                              ? '再接続承認待ち'
-                              : '未参加'}
-                      </td>
-                      <td className="py-2.5 px-4 text-xs tabular-nums">
-                        {isAbsent
-                          ? '—'
-                          : `${p.hasSubmittedRound1 ? '第1済' : '第1未'} / ${
-                              p.hasSubmittedRound2 ? '第2済' : '第2未'
-                            }`}
-                      </td>
-                      <td className="py-2.5 px-4 text-xs font-mono tabular-nums">
-                        {assignment ? (
-                          <span className="font-semibold text-[#143B2E]">
-                            {assignment.seatLabel}（{ASSIGNMENT_TYPE_LABELS[assignment.assignmentType]}）
-                          </span>
-                        ) : (
-                          <span className="text-slate-400">未確定</span>
-                        )}
-                      </td>
-                      <td className="py-2.5 px-4 text-right text-xs">
-                        {!isAbsent && !readOnly && p.uid && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              runAction('reset-bind', () =>
-                                repo.resetStudentBinding(event.id, p.studentId),
-                              )
-                            }
-                            className="inline-flex items-center gap-1 text-slate-600 hover:text-slate-900 underline"
-                          >
-                            <RefreshCw className="w-3 h-3" />
-                            端末紐付解除
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                        </td>
+                        <td className="py-2.5 px-4 text-xs">
+                          {attendanceEditable ? (
+                            <button
+                              type="button"
+                              disabled={busyAction !== null}
+                              onClick={() =>
+                                runAction('toggle-attendance', () =>
+                                  repo.setParticipantAttendance(
+                                    event.id,
+                                    p.studentId,
+                                    isAbsent ? AttendanceStatus.PRESENT : AttendanceStatus.ABSENT,
+                                  ),
+                                )
+                              }
+                              aria-label={`${p.displayName}の出欠を切り替え`}
+                              className={`px-2.5 py-1 rounded-md font-semibold ${
+                                isAbsent
+                                  ? 'bg-red-100 text-red-800 hover:bg-red-200'
+                                  : 'bg-[#EDF5F1] text-[#143B2E] hover:bg-[#DFECE6]'
+                              }`}
+                            >
+                              {isAbsent ? '欠席' : '出席'}
+                            </button>
+                          ) : (
+                            <span className={isAbsent ? 'text-red-700 font-semibold' : 'text-slate-700'}>
+                              {isAbsent ? '欠席（除外）' : '出席'}
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-4 text-xs">
+                          {isAbsent
+                            ? '—'
+                            : p.participantStatus === ParticipantStatus.JOINED
+                              ? '参加済み'
+                              : p.participantStatus === ParticipantStatus.RECONNECT_REQUESTED
+                                ? '再接続承認待ち'
+                                : '未参加（手動追加）'}
+                        </td>
+                        <td className="py-2.5 px-4 text-xs tabular-nums">
+                          {isAbsent
+                            ? '—'
+                            : `${p.hasSubmittedRound1 ? '第1済' : '第1未'} / ${
+                                p.hasSubmittedRound2 ? '第2済' : '第2未'
+                              }`}
+                        </td>
+                        <td className="py-2.5 px-4 text-xs font-mono tabular-nums">
+                          {assignment ? (
+                            <span className="font-semibold text-[#143B2E]">
+                              {assignment.seatLabel}（{ASSIGNMENT_TYPE_LABELS[assignment.assignmentType]}）
+                            </span>
+                          ) : (
+                            <span className="text-slate-400">未確定</span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-4 text-right text-xs">
+                          <div className="inline-flex items-center justify-end gap-3">
+                            {!isAbsent && !readOnly && p.uid && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  runAction('reset-bind', () =>
+                                    repo.resetStudentBinding(event.id, p.studentId),
+                                  )
+                                }
+                                className="inline-flex items-center gap-1 text-slate-600 hover:text-slate-900 underline"
+                              >
+                                <RefreshCw className="w-3 h-3" />
+                                端末紐付解除
+                              </button>
+                            )}
+                            {isSelfEntry && event.status === EventStatus.CHECK_IN && (
+                              <button
+                                type="button"
+                                disabled={busyAction !== null}
+                                onClick={() =>
+                                  runAction('remove-self-entry', () =>
+                                    repo.removeSelfEntryParticipant(event.id, p.studentId),
+                                  )
+                                }
+                                className="inline-flex items-center gap-1 text-red-700 hover:text-red-900 underline"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                                登録取消
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
           </div>
         </div>
       )}
@@ -1410,8 +1576,10 @@ export function TeacherEventConsole({
           joinCode={event.joinCode}
           joinUrl={joinUrl}
           status={event.status}
-          joinedCount={joinedCount}
-          presentCount={event.presentCount}
+          registrationMode={event.registrationMode}
+          availableSeatCount={event.availableSeatCount}
+          joinedCount={isSelfEntry && event.status === EventStatus.CHECK_IN ? livePresentCount : joinedCount}
+          presentCount={livePresentCount}
           onClose={() => setShowQrSpotlight(false)}
           primaryActionLabel={
             event.status === EventStatus.SETUP || event.status === EventStatus.CHECK_IN

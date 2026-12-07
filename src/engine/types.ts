@@ -26,6 +26,11 @@ export enum AbsentSeatPolicy {
   LOCK_SPECIFIC = 'LOCK_SPECIFIC',
 }
 
+export enum RegistrationMode {
+  PRE_REGISTERED = 'PRE_REGISTERED',
+  SELF_ENTRY = 'SELF_ENTRY',
+}
+
 export enum AssignmentType {
   PREFERENCE = 'PREFERENCE',
   MINI_GAME = 'MINI_GAME',
@@ -140,6 +145,7 @@ export interface Classroom {
   cols: number;
   disabledSeatIds: string[];
   studentCount: number;
+  registrationMode: RegistrationMode;
   createdAtMs: number;
   updatedAtMs: number;
 }
@@ -164,6 +170,7 @@ export interface SeatEvent {
   rows: number;
   cols: number;
   absentSeatPolicy: AbsentSeatPolicy;
+  registrationMode: RegistrationMode;
   miniGameMode: MiniGameMode;
   preferenceTimeLimitSec: number;
   rpsTimeLimitSec: number;
@@ -361,6 +368,18 @@ export const MINI_GAME_MODE_DESCRIPTIONS: Record<
   },
 };
 
+export const REGISTRATION_MODE_LABELS: Record<RegistrationMode, string> = {
+  [RegistrationMode.PRE_REGISTERED]: '先生が事前に名簿登録',
+  [RegistrationMode.SELF_ENTRY]: '生徒が参加時に名前・番号を入力',
+};
+
+export const REGISTRATION_MODE_DESCRIPTIONS: Record<RegistrationMode, string> = {
+  [RegistrationMode.PRE_REGISTERED]:
+    '先生が事前に生徒名簿を1人ずつ登録し、生徒は参加時に名簿から自分の名前を選びます。出欠管理も事前に行えます。',
+  [RegistrationMode.SELF_ENTRY]:
+    '事前の名簿入力は不要です。QRコードから参加した生徒が、自分で出席番号と氏名を入力して席替えに参加します。',
+};
+
 export const SCHEMA_LIMITS = {
   CLASS_NAME_MAX: 60,
   EVENT_TITLE_MAX: 80,
@@ -410,4 +429,29 @@ export function parseMiniGameType(raw: unknown): MiniGameType {
     return raw;
   }
   return MiniGameType.RPS;
+}
+
+export function parseRegistrationMode(raw: unknown): RegistrationMode {
+  if (raw === RegistrationMode.SELF_ENTRY) {
+    return RegistrationMode.SELF_ENTRY;
+  }
+  return RegistrationMode.PRE_REGISTERED;
+}
+
+export function makeSelfEntryStudentId(studentNumber: number): string {
+  const n = Math.min(200, Math.max(1, Math.trunc(studentNumber)));
+  return `num_${String(n).padStart(3, '0')}`;
+}
+
+/**
+ * Converts full-width/half-width digits into a valid student number (1..200), or null if invalid.
+ */
+export function normalizeStudentNumberInput(raw: string): number | null {
+  const halfWidth = raw
+    .trim()
+    .replace(/[０-９]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0));
+  if (!/^\d+$/.test(halfWidth)) return null;
+  const num = Number.parseInt(halfWidth, 10);
+  if (!Number.isInteger(num) || num < 1 || num > 200) return null;
+  return num;
 }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { Check, Copy, X, Users, ArrowRight } from 'lucide-react';
-import { EVENT_STATUS_LABELS, EventStatus } from '../../engine/types';
+import { EVENT_STATUS_LABELS, EventStatus, RegistrationMode } from '../../engine/types';
 
 interface Props {
   title: string;
@@ -9,6 +9,8 @@ interface Props {
   joinCode: string;
   joinUrl: string;
   status: EventStatus;
+  registrationMode?: RegistrationMode;
+  availableSeatCount?: number;
   joinedCount: number;
   presentCount: number;
   onClose: () => void;
@@ -23,6 +25,8 @@ export function QrSpotlightModal({
   joinCode,
   joinUrl,
   status,
+  registrationMode = RegistrationMode.PRE_REGISTERED,
+  availableSeatCount = 0,
   joinedCount,
   presentCount,
   onClose,
@@ -43,8 +47,14 @@ export function QrSpotlightModal({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
 
+  const isSelfEntryCheckIn =
+    registrationMode === RegistrationMode.SELF_ENTRY &&
+    (status === EventStatus.SETUP || status === EventStatus.CHECK_IN);
+  const progressDenominator = isSelfEntryCheckIn ? availableSeatCount : presentCount;
   const joinPercent =
-    presentCount > 0 ? Math.min(100, Math.round((joinedCount / presentCount) * 100)) : 0;
+    progressDenominator > 0
+      ? Math.min(100, Math.round((joinedCount / progressDenominator) * 100))
+      : 0;
 
   const handleCopy = async () => {
     try {
@@ -120,18 +130,19 @@ export function QrSpotlightModal({
               </div>
             </div>
 
-            {/* Live Attendance Progress (Present Students Only) */}
+            {/* Live Attendance Progress */}
             <div className="bg-[#EDF5F1] border border-[#143B2E]/20 rounded-2xl p-5 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-2 text-sm font-bold text-[#143B2E]">
                   <Users className="w-4 h-4" />
-                  参加状況
+                  {isSelfEntryCheckIn ? '登録済み人数' : '参加状況'}
                 </span>
                 <span className="font-mono tabular-nums text-2xl sm:text-3xl font-extrabold text-[#143B2E]">
                   {joinedCount}
                   <span className="text-base font-semibold text-slate-600">
-                    {' '}
-                    / {presentCount} 名（{joinPercent}%）
+                    {isSelfEntryCheckIn
+                      ? ` 名（最大 ${availableSeatCount}席）`
+                      : ` / ${presentCount} 名（${joinPercent}%）`}
                   </span>
                 </span>
               </div>
@@ -151,7 +162,11 @@ export function QrSpotlightModal({
               </li>
               <li className="flex items-start gap-2.5">
                 <span className="font-mono font-bold text-[#143B2E] shrink-0">2.</span>
-                <span>一覧から自分の出席番号・氏名を選択して参加</span>
+                <span>
+                  {registrationMode === RegistrationMode.SELF_ENTRY
+                    ? '自分の出席番号と氏名を入力して参加'
+                    : '一覧から自分の出席番号・氏名を選択して参加'}
+                </span>
               </li>
               <li className="flex items-start gap-2.5">
                 <span className="font-mono font-bold text-[#143B2E] shrink-0">3.</span>

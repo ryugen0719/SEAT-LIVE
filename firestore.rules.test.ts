@@ -71,3 +71,12 @@ test('Multi-game validation enforces strict enums and numeric bounds for cardNum
   assert.match(rulesSource, /data\.elapsedMs >= 100 && data\.elapsedMs <= 60000/);
   assert.match(rulesSource, /data\.memoryScore >= 0 && data\.memoryScore <= 5/);
 });
+
+test('SELF_ENTRY rules restrict student self-registration strictly to CHECK_IN + SELF_ENTRY + own UID and allow reconnected device preference updates', () => {
+  assert.match(rulesSource, /function isValidRegistrationMode\(m\)/);
+  assert.match(rulesSource, /getEvent\(eventId\)\.data\.registrationMode == 'SELF_ENTRY'/);
+  assert.match(rulesSource, /incoming\(\)\.uid == request\.auth\.uid/);
+  assert.match(rulesSource, /incoming\(\)\.reconnectRequestedUid == null/);
+  assert.match(rulesSource, /resource == null \|\| existing\(\)\.attendance == 'PRESENT'/);
+  assert.match(rulesSource, /affectedKeys\(\)\.hasOnly\(\['seatId', 'uid', 'submittedAt'\]\)/);
+});

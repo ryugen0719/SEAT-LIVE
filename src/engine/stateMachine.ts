@@ -1,4 +1,4 @@
-import { EventStatus } from './types';
+import { EventStatus, RegistrationMode } from './types';
 
 export interface TransitionContext {
   presentCount: number;
@@ -6,6 +6,7 @@ export interface TransitionContext {
   incompleteBattleCount: number;
   unassignedPresentCount: number;
   integrityValid: boolean;
+  registrationMode?: RegistrationMode;
 }
 
 export interface TransitionCheckResult {
@@ -88,13 +89,38 @@ export function canTransition(
 
   // SETUP -> CHECK_IN capacity validation (Spec 3-3)
   if (from === EventStatus.SETUP && to === EventStatus.CHECK_IN) {
+    if (ctx.registrationMode === RegistrationMode.SELF_ENTRY) {
+      if (ctx.availableSeatCount <= 0) {
+        return { allowed: false, reason: '使用可能な座席が1席以上必要です。' };
+      }
+    } else {
+      if (ctx.presentCount <= 0) {
+        return { allowed: false, reason: '出席者が1名以上必要です。' };
+      }
+      if (ctx.availableSeatCount < ctx.presentCount) {
+        return {
+          allowed: false,
+          reason: `使用可能な座席数（${ctx.availableSeatCount}席）が出席者数（${ctx.presentCount}名）より少ないため開始できません。`,
+        };
+      }
+    }
+  }
+
+  // CHECK_IN -> PREFERENCE_1 capacity validation (critical for SELF_ENTRY attendance lock!)
+  if (from === EventStatus.CHECK_IN && to === EventStatus.PREFERENCE_1) {
     if (ctx.presentCount <= 0) {
-      return { allowed: false, reason: '出席者が1名以上必要です。' };
+      return {
+        allowed: false,
+        reason:
+          ctx.registrationMode === RegistrationMode.SELF_ENTRY
+            ? '参加登録した生徒がまだ0名です。1名以上が参加してから開始してください。'
+            : '出席者が1名以上必要です。',
+      };
     }
     if (ctx.availableSeatCount < ctx.presentCount) {
       return {
         allowed: false,
-        reason: `使用可能な座席数（${ctx.availableSeatCount}席）が出席者数（${ctx.presentCount}名）より少ないため開始できません。`,
+        reason: `登録人数（${ctx.presentCount}名）が使用可能な座席数（${ctx.availableSeatCount}席）を超えています。名簿タブで不要な登録を削除してください。`,
       };
     }
   }
@@ -106,7 +132,7 @@ export function canTransition(
   ) {
     return {
       allowed: false,
-      reason: `未完了のじゃんけん対戦が ${ctx.incompleteBattleCount} 件残っています。`,
+      reason: `未完了のミニゲーム争奪戦が ${ctx.incompleteBattleCount} 件残っています。`,
     };
   }
 

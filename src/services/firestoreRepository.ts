@@ -41,9 +41,12 @@ import {
   EventStatus,
   makeSeatId,
   makeSeatLabel,
+  makeSelfEntryStudentId,
   parseMiniGameMode,
   parseMiniGameType,
+  parseRegistrationMode,
   ParticipantStatus,
+  RegistrationMode,
   RpsHand,
   SCHEMA_LIMITS,
   SeatAssignment,
@@ -100,6 +103,7 @@ export const firestoreRepository: SeatLiveRepository = {
               cols: Number(data.cols ?? 6),
               disabledSeatIds: Array.isArray(data.disabledSeatIds) ? data.disabledSeatIds : [],
               studentCount: Number(data.studentCount ?? 0),
+              registrationMode: parseRegistrationMode(data.registrationMode),
               createdAtMs: toMs(data.createdAt),
               updatedAtMs: toMs(data.updatedAt),
             };
@@ -167,6 +171,7 @@ export const firestoreRepository: SeatLiveRepository = {
         cols: Math.min(SCHEMA_LIMITS.MAX_COLS, Math.max(1, Math.trunc(input.cols))),
         disabledSeatIds: input.disabledSeatIds.slice(0, 144),
         studentCount: validStudents.length,
+        registrationMode: input.registrationMode,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -216,6 +221,7 @@ export const firestoreRepository: SeatLiveRepository = {
         cols: Math.min(SCHEMA_LIMITS.MAX_COLS, Math.max(1, Math.trunc(updates.cols))),
         disabledSeatIds: updates.disabledSeatIds.slice(0, 144),
         studentCount: validStudents.length,
+        registrationMode: updates.registrationMode,
         updatedAt: serverTimestamp(),
       });
 
@@ -299,7 +305,11 @@ export const firestoreRepository: SeatLiveRepository = {
     const absentSet = new Set(input.absentStudentIds);
     const disabledSet = new Set(input.disabledSeatIds);
 
-    const presentCount = input.students.filter((s) => !absentSet.has(s.id)).length;
+    const registrationMode = input.registrationMode;
+    const isSelfEntry = registrationMode === RegistrationMode.SELF_ENTRY;
+    const presentCount = isSelfEntry
+      ? 0
+      : input.students.filter((s) => !absentSet.has(s.id)).length;
     const totalSeats = input.classroom.rows * input.classroom.cols;
     const availableSeatCount = totalSeats - disabledSet.size;
     const title = input.title.trim().slice(0, SCHEMA_LIMITS.EVENT_TITLE_MAX);
@@ -318,6 +328,7 @@ export const firestoreRepository: SeatLiveRepository = {
         rows: input.classroom.rows,
         cols: input.classroom.cols,
         absentSeatPolicy: input.absentSeatPolicy,
+        registrationMode,
         miniGameMode: input.miniGameMode,
         preferenceTimeLimitSec: input.preferenceTimeLimitSec,
         rpsTimeLimitSec: input.rpsTimeLimitSec,
@@ -328,7 +339,7 @@ export const firestoreRepository: SeatLiveRepository = {
         updatedAt: serverTimestamp(),
       });
 
-      // Step 2: Create join code lookup, participants, and seats in batched write
+      // Step 2: Create join code lookup, participants (PRE_REGISTERED only), and seats in batched write
       const batch = writeBatch(db);
       batch.set(doc(db, 'joinCodes', joinCode), {
         eventId,
@@ -337,22 +348,24 @@ export const firestoreRepository: SeatLiveRepository = {
         createdAt: serverTimestamp(),
       });
 
-      for (const stu of input.students) {
-        const attendance = absentSet.has(stu.id)
-          ? AttendanceStatus.ABSENT
-          : AttendanceStatus.PRESENT;
-        batch.set(doc(db, 'events', eventId, 'participants', stu.id), {
-          studentId: stu.id,
-          displayName: stu.displayName,
-          studentNumber: stu.studentNumber,
-          attendance,
-          uid: null,
-          participantStatus: ParticipantStatus.NOT_JOINED,
-          reconnectRequestedUid: null,
-          hasSubmittedRound1: false,
-          hasSubmittedRound2: false,
-          updatedAt: serverTimestamp(),
-        });
+      if (!isSelfEntry) {
+        for (const stu of input.students) {
+          const attendance = absentSet.has(stu.id)
+            ? AttendanceStatus.ABSENT
+            : AttendanceStatus.PRESENT;
+          batch.set(doc(db, 'events', eventId, 'participants', stu.id), {
+            studentId: stu.id,
+            displayName: stu.displayName,
+            studentNumber: stu.studentNumber,
+            attendance,
+            uid: null,
+            participantStatus: ParticipantStatus.NOT_JOINED,
+            reconnectRequestedUid: null,
+            hasSubmittedRound1: false,
+            hasSubmittedRound2: false,
+            updatedAt: serverTimestamp(),
+          });
+        }
       }
 
       for (let r = 0; r < input.classroom.rows; r++) {
@@ -385,6 +398,7 @@ export const firestoreRepository: SeatLiveRepository = {
         rows: input.classroom.rows,
         cols: input.classroom.cols,
         absentSeatPolicy: input.absentSeatPolicy,
+        registrationMode,
         miniGameMode: input.miniGameMode,
         preferenceTimeLimitSec: input.preferenceTimeLimitSec,
         rpsTimeLimitSec: input.rpsTimeLimitSec,
@@ -593,8 +607,8 @@ export const firestoreRepository: SeatLiveRepository = {
             const choiceCol = collection(db, 'events', eventId, 'battles', battle.battleId, 'choices');
             const choiceQuery =
               role === 'teacher'
-                ? query(choiceCol, limit(200))
-                : query(choiceCol, where('uid', '==', viewerUid), limit(30));
+                ? query(choiceCol, limit(500))
+                : query(choiceCol, where('uid', '==', viewerUid), limit(50));
 
             const cUnsub = onSnapshot(
               choiceQuery,
@@ -694,6 +708,7 @@ export const firestoreRepository: SeatLiveRepository = {
     try {
       await updateDoc(doc(db, 'events', eventId), {
         absentSeatPolicy: config.absentSeatPolicy,
+        ...(config.registrationMode ? { registrationMode: config.registrationMode } : {}),
         ...(config.miniGameMode ? { miniGameMode: config.miniGameMode } : {}),
         preferenceTimeLimitSec: config.preferenceTimeLimitSec,
         rpsTimeLimitSec: config.rpsTimeLimitSec,
@@ -701,6 +716,56 @@ export const firestoreRepository: SeatLiveRepository = {
       });
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, path);
+    }
+  },
+
+  async addManualParticipant(eventId, studentNumber, displayName) {
+    const cleanName = displayName.trim().slice(0, SCHEMA_LIMITS.DISPLAY_NAME_MAX);
+    const num = Math.trunc(studentNumber);
+    if (!cleanName) throw new Error('氏名を入力してください。');
+    if (!Number.isInteger(num) || num < 1 || num > 200) {
+      throw new Error('出席番号は1〜200の数字で入力してください。');
+    }
+    const studentId = makeSelfEntryStudentId(num);
+    const path = `events/${eventId}/participants/${studentId}`;
+    try {
+      await runTransaction(db, async (tx) => {
+        const evtRef = doc(db, 'events', eventId);
+        const partRef = doc(db, 'events', eventId, 'participants', studentId);
+        const [evtSnap, partSnap] = await Promise.all([tx.get(evtRef), tx.get(partRef)]);
+        if (!evtSnap.exists()) throw new Error('イベントが見つかりません。');
+        const evt = parseSeatEvent(evtSnap.id, evtSnap.data());
+        if (evt.status !== EventStatus.CHECK_IN || evt.registrationMode !== RegistrationMode.SELF_ENTRY) {
+          throw new Error('生徒セルフ入力の参加受付中のみ手動追加できます。');
+        }
+        if (partSnap.exists()) {
+          throw new Error(`出席番号 ${num}番 はすでに登録されています。`);
+        }
+        tx.set(partRef, {
+          studentId,
+          displayName: cleanName,
+          studentNumber: num,
+          attendance: AttendanceStatus.PRESENT,
+          uid: null,
+          participantStatus: ParticipantStatus.NOT_JOINED,
+          reconnectRequestedUid: null,
+          hasSubmittedRound1: false,
+          hasSubmittedRound2: false,
+          updatedAt: serverTimestamp(),
+        });
+      });
+      return studentId;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, path);
+    }
+  },
+
+  async removeSelfEntryParticipant(eventId, studentId) {
+    const path = `events/${eventId}/participants/${studentId}`;
+    try {
+      await deleteDoc(doc(db, 'events', eventId, 'participants', studentId));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, path);
     }
   },
 
@@ -718,6 +783,7 @@ export const firestoreRepository: SeatLiveRepository = {
           incompleteBattleCount: 0,
           unassignedPresentCount: evt.presentCount,
           integrityValid: false,
+          registrationMode: evt.registrationMode,
         });
         if (!check.allowed) throw new Error(check.reason ?? '状態遷移できません。');
 
@@ -737,8 +803,8 @@ export const firestoreRepository: SeatLiveRepository = {
     try {
       const [battlesSnap, participantsSnap, assignmentsSnap] = await Promise.all([
         getDocs(query(collection(db, 'events', eventId, 'battles'), limit(100))),
-        getDocs(query(collection(db, 'events', eventId, 'participants'), limit(100))),
-        getDocs(query(collection(db, 'events', eventId, 'assignments'), limit(100))),
+        getDocs(query(collection(db, 'events', eventId, 'participants'), limit(150))),
+        getDocs(query(collection(db, 'events', eventId, 'assignments'), limit(150))),
       ]);
       const incompleteBattles = battlesSnap.docs.filter(
         (d) => d.data().status !== BattleStatus.COMPLETED,
@@ -758,15 +824,21 @@ export const firestoreRepository: SeatLiveRepository = {
           incompleteBattleCount: incompleteBattles,
           unassignedPresentCount: Math.max(0, presentCount - assignmentsSnap.size),
           integrityValid: false,
+          registrationMode: evt.registrationMode,
         });
         if (!check.allowed) throw new Error(check.reason ?? '状態遷移できません。');
 
-        tx.update(evtRef, {
+        // Lock presentCount atomically when leaving CHECK_IN (critical for SELF_ENTRY mode)
+        const updatePayload: Record<string, unknown> = {
           status: targetStatus,
           round,
           phaseDeadlineMs: Date.now() + evt.preferenceTimeLimitSec * 1000,
           updatedAt: serverTimestamp(),
-        });
+        };
+        if (evt.status === EventStatus.CHECK_IN) {
+          updatePayload.presentCount = presentCount;
+        }
+        tx.update(evtRef, updatePayload);
       });
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, path);
@@ -861,56 +933,65 @@ export const firestoreRepository: SeatLiveRepository = {
         nextStatus = EventStatus.FINAL_REVIEW;
       }
 
-      const batch = writeBatch(db);
-      for (const a of result.newAssignments) {
-        batch.set(doc(db, 'events', eventId, 'assignments', a.studentId), {
-          studentId: a.studentId,
-          displayName: a.displayName,
-          seatId: a.seatId,
-          seatLabel: a.seatLabel,
-          row: a.row,
-          column: a.column,
-          assignmentType: a.assignmentType,
-          confirmedAt: serverTimestamp(),
-        });
-        batch.update(doc(db, 'events', eventId, 'seats', a.seatId), {
-          assignedStudentId: a.studentId,
-          assignedStudentName: a.displayName,
-          assignmentType: a.assignmentType,
-        });
-      }
+      const committed = await runTransaction(db, async (tx) => {
+        const evtRef = doc(db, 'events', eventId);
+        const freshEvtSnap = await tx.get(evtRef);
+        if (!freshEvtSnap.exists()) return false;
+        // Atomic idempotency lock: prevent double-click / multi-tab double-close
+        if (freshEvtSnap.data().status !== expectedStatus) return false;
 
-      for (const b of result.newBattles) {
-        batch.set(doc(db, 'events', eventId, 'battles', b.battleId), {
-          battleId: b.battleId,
-          round: b.round,
-          targetSeatId: b.targetSeatId,
-          targetSeatLabel: b.targetSeatLabel,
-          gameType: b.gameType,
-          participantIds: b.participantIds,
-          status: b.status,
-          winnerStudentId: b.winnerStudentId,
-          currentMatchId: b.currentMatchId,
-          matches: b.matches,
+        for (const a of result.newAssignments) {
+          tx.set(doc(db, 'events', eventId, 'assignments', a.studentId), {
+            studentId: a.studentId,
+            displayName: a.displayName,
+            seatId: a.seatId,
+            seatLabel: a.seatLabel,
+            row: a.row,
+            column: a.column,
+            assignmentType: a.assignmentType,
+            confirmedAt: serverTimestamp(),
+          });
+          tx.update(doc(db, 'events', eventId, 'seats', a.seatId), {
+            assignedStudentId: a.studentId,
+            assignedStudentName: a.displayName,
+            assignmentType: a.assignmentType,
+          });
+        }
+
+        for (const b of result.newBattles) {
+          tx.set(doc(db, 'events', eventId, 'battles', b.battleId), {
+            battleId: b.battleId,
+            round: b.round,
+            targetSeatId: b.targetSeatId,
+            targetSeatLabel: b.targetSeatLabel,
+            gameType: b.gameType,
+            participantIds: b.participantIds,
+            status: b.status,
+            winnerStudentId: b.winnerStudentId,
+            currentMatchId: b.currentMatchId,
+            matches: b.matches,
+            updatedAt: serverTimestamp(),
+          });
+        }
+
+        tx.update(evtRef, {
+          status: nextStatus,
+          round: nextStatus === EventStatus.PREFERENCE_2 ? 2 : round,
+          phaseDeadlineMs:
+            nextStatus === EventStatus.PREFERENCE_2
+              ? nowMs + evt.preferenceTimeLimitSec * 1000
+              : null,
           updatedAt: serverTimestamp(),
         });
-      }
-
-      batch.update(doc(db, 'events', eventId), {
-        status: nextStatus,
-        round: nextStatus === EventStatus.PREFERENCE_2 ? 2 : round,
-        phaseDeadlineMs:
-          nextStatus === EventStatus.PREFERENCE_2
-            ? nowMs + evt.preferenceTimeLimitSec * 1000
-            : null,
-        updatedAt: serverTimestamp(),
+        return true;
       });
 
-      await batch.commit();
-      return {
-        autoAssignedCount: result.newAssignments.length,
-        battleCount: result.newBattles.length,
-      };
+      return committed
+        ? {
+            autoAssignedCount: result.newAssignments.length,
+            battleCount: result.newBattles.length,
+          }
+        : { autoAssignedCount: 0, battleCount: 0 };
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, path);
     }
@@ -919,40 +1000,16 @@ export const firestoreRepository: SeatLiveRepository = {
   async resolveBattleMatch(eventId, battleId, forceTimeout = false) {
     const path = `events/${eventId}/battles/${battleId}`;
     try {
-      const [evtSnap, battleSnap, choicesSnap, partSnap, seatSnap] = await Promise.all([
-        getDoc(doc(db, 'events', eventId)),
-        getDoc(doc(db, 'events', eventId, 'battles', battleId)),
-        getDocs(query(collection(db, 'events', eventId, 'battles', battleId, 'choices'), limit(200))),
-        getDocs(query(collection(db, 'events', eventId, 'participants'), limit(100))),
-        getDocs(query(collection(db, 'events', eventId, 'seats'), limit(150))),
+      const [choicesSnap, partSnap] = await Promise.all([
+        getDocs(query(collection(db, 'events', eventId, 'battles', battleId, 'choices'), limit(500))),
+        getDocs(query(collection(db, 'events', eventId, 'participants'), limit(150))),
       ]);
-
-      if (!evtSnap.exists() || !battleSnap.exists()) return;
-      const evt = parseSeatEvent(evtSnap.id, evtSnap.data());
-      const bData = battleSnap.data();
-      const battle: SeatBattle = {
-        battleId: battleSnap.id,
-        round: Number(bData.round ?? 1) as 1 | 2,
-        targetSeatId: String(bData.targetSeatId ?? ''),
-        targetSeatLabel: String(bData.targetSeatLabel ?? ''),
-        gameType: parseMiniGameType(bData.gameType),
-        participantIds: Array.isArray(bData.participantIds) ? bData.participantIds : [],
-        status: bData.status as BattleStatus,
-        winnerStudentId: (bData.winnerStudentId as string | null) ?? null,
-        currentMatchId: (bData.currentMatchId as string | null) ?? null,
-        matches: Array.isArray(bData.matches) ? bData.matches : [],
-        updatedAtMs: toMs(bData.updatedAt),
-      };
-
-      if (battle.status === BattleStatus.COMPLETED || !battle.currentMatchId) return;
-      const activeMatch = battle.matches.find((m) => m.matchId === battle.currentMatchId);
-      if (!activeMatch) return;
 
       const parsedChoices: BattleChoice[] = choicesSnap.docs.map((cd) => {
         const d = cd.data();
         return {
           id: cd.id,
-          battleId: battle.battleId,
+          battleId,
           matchId: String(d.matchId ?? ''),
           subRound: Number(d.subRound ?? 1),
           studentId: String(d.studentId ?? ''),
@@ -965,53 +1022,89 @@ export const firestoreRepository: SeatLiveRepository = {
         };
       });
 
-      const nowMs = Date.now();
-      const timedOut =
-        forceTimeout || (activeMatch.deadlineMs !== null && nowMs >= activeMatch.deadlineMs);
-
-      const allSubmitted = areAllActiveMatchChoicesSubmitted(battle, activeMatch, parsedChoices);
-      if (!allSubmitted && !timedOut) return;
-
       const participantNames: Record<string, string> = {};
       for (const pd of partSnap.docs) {
         participantNames[pd.id] = String(pd.data().displayName ?? pd.id);
       }
 
-      const outcome = resolveActiveBattleMatch({
-        battle,
-        match: activeMatch,
-        choices: parsedChoices,
-        participantNames,
-        timedOut,
-        rpsTimeLimitSec: evt.rpsTimeLimitSec,
-        nowMs,
-      });
+      // Atomic transaction prevents concurrent auto-resolve + manual timeout double-advancement
+      await runTransaction(db, async (tx) => {
+        const evtRef = doc(db, 'events', eventId);
+        const battleRef = doc(db, 'events', eventId, 'battles', battleId);
+        const [evtSnap, battleSnap] = await Promise.all([tx.get(evtRef), tx.get(battleRef)]);
+        if (!evtSnap.exists() || !battleSnap.exists()) return;
 
-      if (outcome.outcome === 'WAITING') return;
+        const evt = parseSeatEvent(evtSnap.id, evtSnap.data());
+        const bData = battleSnap.data();
+        const battle: SeatBattle = {
+          battleId: battleSnap.id,
+          round: Number(bData.round ?? 1) as 1 | 2,
+          targetSeatId: String(bData.targetSeatId ?? ''),
+          targetSeatLabel: String(bData.targetSeatLabel ?? ''),
+          gameType: parseMiniGameType(bData.gameType),
+          participantIds: Array.isArray(bData.participantIds) ? bData.participantIds : [],
+          status: bData.status as BattleStatus,
+          winnerStudentId: (bData.winnerStudentId as string | null) ?? null,
+          currentMatchId: (bData.currentMatchId as string | null) ?? null,
+          matches: Array.isArray(bData.matches) ? bData.matches : [],
+          updatedAtMs: toMs(bData.updatedAt),
+        };
 
-      const nextBattle = advanceBattleTournament({
-        battle,
-        updatedMatch: outcome.updatedMatch,
-        participantNames,
-        rpsTimeLimitSec: evt.rpsTimeLimitSec,
-        nowMs,
-      });
+        if (battle.status === BattleStatus.COMPLETED || !battle.currentMatchId) return;
+        const activeMatch = battle.matches.find((m) => m.matchId === battle.currentMatchId);
+        if (!activeMatch) return;
 
-      const batch = writeBatch(db);
-      batch.update(doc(db, 'events', eventId, 'battles', battleId), {
-        status: nextBattle.status,
-        winnerStudentId: nextBattle.winnerStudentId,
-        currentMatchId: nextBattle.currentMatchId,
-        matches: nextBattle.matches,
-        updatedAt: serverTimestamp(),
-      });
+        const nowMs = Date.now();
+        const timedOut =
+          forceTimeout || (activeMatch.deadlineMs !== null && nowMs >= activeMatch.deadlineMs);
 
-      if (nextBattle.status === BattleStatus.COMPLETED && nextBattle.winnerStudentId) {
-        const winnerId = nextBattle.winnerStudentId;
-        const seatDoc = seatSnap.docs.find((s) => s.id === nextBattle.targetSeatId);
-        if (seatDoc) {
-          const sData = seatDoc.data();
-          batch.set(doc(db, 'events', eventId, 'assignments', winnerId), {
+        const allSubmitted = areAllActiveMatchChoicesSubmitted(battle, activeMatch, parsedChoices);
+        if (!allSubmitted && !timedOut) return;
+
+        const outcome = resolveActiveBattleMatch({
+          battle,
+          match: activeMatch,
+          choices: parsedChoices,
+          participantNames,
+          timedOut,
+          rpsTimeLimitSec: evt.rpsTimeLimitSec,
+          nowMs,
+        });
+
+        if (outcome.outcome === 'WAITING') return;
+
+        const nextBattle = advanceBattleTournament({
+          battle,
+          updatedMatch: outcome.updatedMatch,
+          participantNames,
+          rpsTimeLimitSec: evt.rpsTimeLimitSec,
+          nowMs,
+        });
+
+        // Perform seat read BEFORE any transaction writes (Firestore transaction rule)
+        const seatRef = doc(db, 'events', eventId, 'seats', nextBattle.targetSeatId);
+        const seatSnap =
+          nextBattle.status === BattleStatus.COMPLETED && nextBattle.winnerStudentId
+            ? await tx.get(seatRef)
+            : null;
+
+        tx.update(battleRef, {
+          status: nextBattle.status,
+          winnerStudentId: nextBattle.winnerStudentId,
+          currentMatchId: nextBattle.currentMatchId,
+          matches: nextBattle.matches,
+          updatedAt: serverTimestamp(),
+        });
+
+        if (
+          nextBattle.status === BattleStatus.COMPLETED &&
+          nextBattle.winnerStudentId &&
+          seatSnap?.exists() &&
+          !seatSnap.data().assignedStudentId
+        ) {
+          const winnerId = nextBattle.winnerStudentId;
+          const sData = seatSnap.data();
+          tx.set(doc(db, 'events', eventId, 'assignments', winnerId), {
             studentId: winnerId,
             displayName: participantNames[winnerId] ?? winnerId,
             seatId: nextBattle.targetSeatId,
@@ -1021,15 +1114,13 @@ export const firestoreRepository: SeatLiveRepository = {
             assignmentType: AssignmentType.MINI_GAME,
             confirmedAt: serverTimestamp(),
           });
-          batch.update(doc(db, 'events', eventId, 'seats', nextBattle.targetSeatId), {
+          tx.update(seatRef, {
             assignedStudentId: winnerId,
             assignedStudentName: participantNames[winnerId] ?? winnerId,
             assignmentType: AssignmentType.MINI_GAME,
           });
         }
-      }
-
-      await batch.commit();
+      });
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, path);
     }
@@ -1134,26 +1225,51 @@ export const firestoreRepository: SeatLiveRepository = {
 
       if (randomNew.length === 0) return 0;
 
-      const batch = writeBatch(db);
-      for (const a of randomNew) {
-        batch.set(doc(db, 'events', eventId, 'assignments', a.studentId), {
-          studentId: a.studentId,
-          displayName: a.displayName,
-          seatId: a.seatId,
-          seatLabel: a.seatLabel,
-          row: a.row,
-          column: a.column,
-          assignmentType: a.assignmentType,
-          confirmedAt: serverTimestamp(),
-        });
-        batch.update(doc(db, 'events', eventId, 'seats', a.seatId), {
-          assignedStudentId: a.studentId,
-          assignedStudentName: a.displayName,
-          assignmentType: a.assignmentType,
-        });
-      }
-      await batch.commit();
-      return randomNew.length;
+      const assignedCount = await runTransaction(db, async (tx) => {
+        const evtRef = doc(db, 'events', eventId);
+        const freshEvtSnap = await tx.get(evtRef);
+        if (!freshEvtSnap.exists() || freshEvtSnap.data().status !== EventStatus.FINAL_REVIEW) {
+          return 0;
+        }
+        // Verify none of the target seats/students were assigned concurrently
+        const seatSnaps = await Promise.all(
+          randomNew.map((a) => tx.get(doc(db, 'events', eventId, 'seats', a.seatId))),
+        );
+        const assignSnaps = await Promise.all(
+          randomNew.map((a) => tx.get(doc(db, 'events', eventId, 'assignments', a.studentId))),
+        );
+
+        let count = 0;
+        for (let i = 0; i < randomNew.length; i++) {
+          const a = randomNew[i];
+          const sSnap = seatSnaps[i];
+          const aSnap = assignSnaps[i];
+          if (!sSnap.exists() || !sSnap.data().enabled || sSnap.data().assignedStudentId) continue;
+          if (aSnap.exists()) continue;
+
+          tx.set(doc(db, 'events', eventId, 'assignments', a.studentId), {
+            studentId: a.studentId,
+            displayName: a.displayName,
+            seatId: a.seatId,
+            seatLabel: a.seatLabel,
+            row: a.row,
+            column: a.column,
+            assignmentType: a.assignmentType,
+            confirmedAt: serverTimestamp(),
+          });
+          tx.update(doc(db, 'events', eventId, 'seats', a.seatId), {
+            assignedStudentId: a.studentId,
+            assignedStudentName: a.displayName,
+            assignmentType: a.assignmentType,
+          });
+          count++;
+        }
+        if (count > 0) {
+          tx.update(evtRef, { updatedAt: serverTimestamp() });
+        }
+        return count;
+      });
+      return assignedCount;
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, path);
     }
@@ -1432,6 +1548,124 @@ export const firestoreRepository: SeatLiveRepository = {
     }
   },
 
+  async selfRegisterStudent(eventId, studentNumber, displayName, studentUid): Promise<JoinResult> {
+    const cleanName = displayName.trim().slice(0, SCHEMA_LIMITS.DISPLAY_NAME_MAX);
+    const num = Math.trunc(studentNumber);
+    if (!Number.isInteger(num) || num < 1 || num > 200) {
+      return { status: 'REJECTED', message: '出席番号は1〜200の半角数字で入力してください。' };
+    }
+    if (!cleanName) {
+      return { status: 'REJECTED', message: '氏名を入力してください。' };
+    }
+
+    const studentId = makeSelfEntryStudentId(num);
+    const path = `events/${eventId}/participants/${studentId}`;
+    try {
+      // Pre-check: current PRESENT count + detect if this device already registered under another number
+      const existingPresentSnap = await getDocs(
+        query(
+          collection(db, 'events', eventId, 'participants'),
+          where('attendance', '==', AttendanceStatus.PRESENT),
+          limit(150),
+        ),
+      );
+      const alreadyMine = existingPresentSnap.docs.find((d) => d.data().uid === studentUid);
+      if (alreadyMine) {
+        return {
+          status: 'JOINED',
+          studentId: alreadyMine.id,
+          message: `すでに登録済みの「${String(alreadyMine.data().displayName ?? '')}」で参加を復元しました。`,
+        };
+      }
+      const currentPresentCount = existingPresentSnap.size;
+
+      // Zero hot-document contention: ONLY writes to participants/num_{studentNumber} (never writes to events/{eventId})
+      return await runTransaction(db, async (tx) => {
+        const evtSnap = await tx.get(doc(db, 'events', eventId));
+        if (!evtSnap.exists()) {
+          return { status: 'REJECTED', message: 'イベントが見つかりません。' };
+        }
+        const evt = parseSeatEvent(evtSnap.id, evtSnap.data());
+        if (evt.status === EventStatus.CANCELLED) {
+          return { status: 'REJECTED', message: 'このイベントは中止されました。' };
+        }
+        if (evt.status === EventStatus.SETUP) {
+          return { status: 'REJECTED', message: '先生が参加受付を開始するまでお待ちください。' };
+        }
+        if (evt.registrationMode !== RegistrationMode.SELF_ENTRY) {
+          return { status: 'REJECTED', message: 'この席替えは名簿選択方式です。一覧から名前を選んでください。' };
+        }
+        if (evt.status !== EventStatus.CHECK_IN) {
+          return {
+            status: 'REJECTED',
+            message: '新規参加の受付は終了しました。すでに登録済みの場合は一覧から自分の名前を選んで再接続してください。',
+          };
+        }
+
+        const partRef = doc(db, 'events', eventId, 'participants', studentId);
+        const partSnap = await tx.get(partRef);
+        if (partSnap.exists()) {
+          const pData = partSnap.data();
+          const boundUid = (pData.uid as string | null) ?? null;
+          if (boundUid === studentUid) {
+            return {
+              status: 'JOINED',
+              studentId,
+              message: '前回の登録状態を復元しました。',
+            };
+          }
+          if (boundUid === null) {
+            // Teacher pre-added this student manually during CHECK_IN -> bind now
+            tx.update(partRef, {
+              uid: studentUid,
+              participantStatus: ParticipantStatus.JOINED,
+              updatedAt: serverTimestamp(),
+            });
+            return {
+              status: 'JOINED',
+              studentId,
+              message: 'イベントに参加しました。',
+            };
+          }
+          return {
+            status: 'NUMBER_TAKEN',
+            studentId,
+            conflictDisplayName: String(pData.displayName ?? ''),
+            message: `出席番号 ${num}番 はすでに登録されています。番号の間違いがないか確認してください。`,
+          };
+        }
+
+        if (currentPresentCount >= evt.availableSeatCount) {
+          return {
+            status: 'CAPACITY_FULL',
+            message: `参加人数が有効な座席数（${evt.availableSeatCount}席）の上限に達しています。先生にお知らせください。`,
+          };
+        }
+
+        tx.set(partRef, {
+          studentId,
+          displayName: cleanName,
+          studentNumber: num,
+          attendance: AttendanceStatus.PRESENT,
+          uid: studentUid,
+          participantStatus: ParticipantStatus.JOINED,
+          reconnectRequestedUid: null,
+          hasSubmittedRound1: false,
+          hasSubmittedRound2: false,
+          updatedAt: serverTimestamp(),
+        });
+
+        return {
+          status: 'JOINED',
+          studentId,
+          message: '登録してイベントに参加しました。',
+        };
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, path);
+    }
+  },
+
   async submitPreference(eventId, studentId, studentUid, round, seatId) {
     const prefId = `${studentId}_${round}`;
     const path = `events/${eventId}/preferences/${prefId}`;
@@ -1506,6 +1740,7 @@ function parseSeatEvent(id: string, data: Record<string, unknown>): SeatEvent {
     rows: Number(data.rows ?? 6),
     cols: Number(data.cols ?? 6),
     absentSeatPolicy: (data.absentSeatPolicy as AbsentSeatPolicy) ?? AbsentSeatPolicy.ALL_OPEN,
+    registrationMode: parseRegistrationMode(data.registrationMode),
     miniGameMode: parseMiniGameMode(data.miniGameMode),
     preferenceTimeLimitSec: Number(
       data.preferenceTimeLimitSec ?? SCHEMA_LIMITS.DEFAULT_PREF_TIME_SEC,

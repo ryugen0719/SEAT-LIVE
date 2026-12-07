@@ -24,10 +24,13 @@ import {
   isGroupMiniGame,
   makeSeatId,
   makeSeatLabel,
+  makeSelfEntryStudentId,
   MiniGameType,
   parseMiniGameMode,
   parseMiniGameType,
+  parseRegistrationMode,
   ParticipantStatus,
+  RegistrationMode,
   RpsHand,
   SCHEMA_LIMITS,
   SeatAssignment,
@@ -136,6 +139,7 @@ export const demoRepository: SeatLiveRepository = {
       const db = loadState();
       const list = Object.values(db.classes)
         .filter((c) => c.teacherUid === teacherUid)
+        .map((c) => ({ ...c, registrationMode: parseRegistrationMode(c.registrationMode) }))
         .sort((a, b) => b.updatedAtMs - a.updatedAtMs);
       onData(list);
     };
@@ -174,6 +178,7 @@ export const demoRepository: SeatLiveRepository = {
       cols: input.cols,
       disabledSeatIds: [...input.disabledSeatIds],
       studentCount: students.length,
+      registrationMode: input.registrationMode,
       createdAtMs: now,
       updatedAtMs: now,
     };
@@ -204,6 +209,7 @@ export const demoRepository: SeatLiveRepository = {
       cols: updates.cols,
       disabledSeatIds: [...updates.disabledSeatIds],
       studentCount: students.length,
+      registrationMode: updates.registrationMode,
       updatedAtMs: now,
     };
     db.classStudents[classId] = students;
@@ -222,6 +228,11 @@ export const demoRepository: SeatLiveRepository = {
       const db = loadState();
       const list = Object.values(db.events)
         .filter((e) => e.hostUid === hostUid)
+        .map((e) => ({
+          ...e,
+          miniGameMode: parseMiniGameMode(e.miniGameMode),
+          registrationMode: parseRegistrationMode(e.registrationMode),
+        }))
         .sort((a, b) => b.createdAtMs - a.createdAtMs);
       onData(list);
     };
@@ -237,18 +248,21 @@ export const demoRepository: SeatLiveRepository = {
     const absentSet = new Set(input.absentStudentIds);
     const disabledSet = new Set(input.disabledSeatIds);
 
-    const participants: EventParticipant[] = input.students.map((s) => ({
-      studentId: s.id,
-      displayName: s.displayName,
-      studentNumber: s.studentNumber,
-      attendance: absentSet.has(s.id) ? AttendanceStatus.ABSENT : AttendanceStatus.PRESENT,
-      uid: null,
-      participantStatus: ParticipantStatus.NOT_JOINED,
-      reconnectRequestedUid: null,
-      hasSubmittedRound1: false,
-      hasSubmittedRound2: false,
-      updatedAtMs: now,
-    }));
+    const isSelfEntry = input.registrationMode === RegistrationMode.SELF_ENTRY;
+    const participants: EventParticipant[] = isSelfEntry
+      ? []
+      : input.students.map((s) => ({
+          studentId: s.id,
+          displayName: s.displayName,
+          studentNumber: s.studentNumber,
+          attendance: absentSet.has(s.id) ? AttendanceStatus.ABSENT : AttendanceStatus.PRESENT,
+          uid: null,
+          participantStatus: ParticipantStatus.NOT_JOINED,
+          reconnectRequestedUid: null,
+          hasSubmittedRound1: false,
+          hasSubmittedRound2: false,
+          updatedAtMs: now,
+        }));
 
     const seats: EventSeat[] = [];
     for (let r = 0; r < input.classroom.rows; r++) {
@@ -279,6 +293,7 @@ export const demoRepository: SeatLiveRepository = {
       rows: input.classroom.rows,
       cols: input.classroom.cols,
       absentSeatPolicy: input.absentSeatPolicy,
+      registrationMode: input.registrationMode,
       miniGameMode: input.miniGameMode,
       preferenceTimeLimitSec: input.preferenceTimeLimitSec,
       rpsTimeLimitSec: input.rpsTimeLimitSec,
@@ -310,7 +325,11 @@ export const demoRepository: SeatLiveRepository = {
       const allChoices = db.choices[eventId] ?? [];
 
       const normalizedEvent = evt
-        ? { ...evt, miniGameMode: parseMiniGameMode(evt.miniGameMode) }
+        ? {
+            ...evt,
+            miniGameMode: parseMiniGameMode(evt.miniGameMode),
+            registrationMode: parseRegistrationMode(evt.registrationMode),
+          }
         : null;
       const normalizedBattles = (db.battles[eventId] ?? []).map((b) => ({
         ...b,
@@ -380,16 +399,73 @@ export const demoRepository: SeatLiveRepository = {
     saveState(db);
   },
 
+  async addManualParticipant(eventId, studentNumber, displayName) {
+    const db = loadState();
+    const evt = db.events[eventId];
+    if (!evt) throw new Error('イベントが見つかりません。');
+    const regMode = parseRegistrationMode(evt.registrationMode);
+    if (evt.status !== EventStatus.CHECK_IN || regMode !== RegistrationMode.SELF_ENTRY) {
+      throw new Error('生徒セルフ入力の参加受付中のみ手動追加できます。');
+    }
+    const cleanName = displayName.trim().slice(0, SCHEMA_LIMITS.DISPLAY_NAME_MAX);
+    const num = Math.trunc(studentNumber);
+    if (!cleanName) throw new Error('氏名を入力してください。');
+    if (!Number.isInteger(num) || num < 1 || num > 200) {
+      throw new Error('出席番号は1〜200の数字で入力してください。');
+    }
+    const studentId = makeSelfEntryStudentId(num);
+    const list = db.participants[eventId] ?? [];
+    if (list.some((p) => p.studentId === studentId)) {
+      throw new Error(`出席番号 ${num}番 はすでに登録されています。`);
+    }
+    const nextList = [
+      ...list,
+      {
+        studentId,
+        displayName: cleanName,
+        studentNumber: num,
+        attendance: AttendanceStatus.PRESENT,
+        uid: null,
+        participantStatus: ParticipantStatus.NOT_JOINED,
+        reconnectRequestedUid: null,
+        hasSubmittedRound1: false,
+        hasSubmittedRound2: false,
+        updatedAtMs: Date.now(),
+      },
+    ].sort((a, b) => a.studentNumber - b.studentNumber);
+    db.participants[eventId] = nextList;
+    saveState(db);
+    return studentId;
+  },
+
+  async removeSelfEntryParticipant(eventId, studentId) {
+    const db = loadState();
+    const evt = db.events[eventId];
+    if (!evt) return;
+    if (
+      evt.status !== EventStatus.CHECK_IN ||
+      parseRegistrationMode(evt.registrationMode) !== RegistrationMode.SELF_ENTRY
+    ) {
+      throw new Error('参加受付中のみ登録を取り消せます。');
+    }
+    db.participants[eventId] = (db.participants[eventId] ?? []).filter(
+      (p) => p.studentId !== studentId,
+    );
+    saveState(db);
+  },
+
   async startCheckIn(eventId) {
     const db = loadState();
     const evt = db.events[eventId];
     if (!evt) throw new Error('イベントが見つかりません。');
+    const regMode = parseRegistrationMode(evt.registrationMode);
     const check = canTransition(evt.status, EventStatus.CHECK_IN, {
       presentCount: evt.presentCount,
       availableSeatCount: evt.availableSeatCount,
       incompleteBattleCount: 0,
       unassignedPresentCount: evt.presentCount,
       integrityValid: false,
+      registrationMode: regMode,
     });
     if (!check.allowed) throw new Error(check.reason);
     db.events[eventId] = { ...evt, status: EventStatus.CHECK_IN, updatedAtMs: Date.now() };
@@ -405,12 +481,17 @@ export const demoRepository: SeatLiveRepository = {
       (b) => b.status !== BattleStatus.COMPLETED,
     ).length;
     const assignments = db.assignments[eventId] ?? [];
+    const presentCount = (db.participants[eventId] ?? []).filter(
+      (p) => p.attendance === AttendanceStatus.PRESENT,
+    ).length;
+    const regMode = parseRegistrationMode(evt.registrationMode);
     const check = canTransition(evt.status, target, {
-      presentCount: evt.presentCount,
+      presentCount,
       availableSeatCount: evt.availableSeatCount,
       incompleteBattleCount: incompleteBattles,
-      unassignedPresentCount: Math.max(0, evt.presentCount - assignments.length),
+      unassignedPresentCount: Math.max(0, presentCount - assignments.length),
       integrityValid: false,
+      registrationMode: regMode,
     });
     if (!check.allowed) throw new Error(check.reason);
     const now = Date.now();
@@ -418,6 +499,7 @@ export const demoRepository: SeatLiveRepository = {
       ...evt,
       status: target,
       round,
+      presentCount: evt.status === EventStatus.CHECK_IN ? presentCount : evt.presentCount,
       phaseDeadlineMs: now + evt.preferenceTimeLimitSec * 1000,
       updatedAtMs: now,
     };
@@ -817,6 +899,100 @@ export const demoRepository: SeatLiveRepository = {
     };
   },
 
+  async selfRegisterStudent(eventId, studentNumber, displayName, studentUid): Promise<JoinResult> {
+    const db = loadState();
+    const evt = db.events[eventId];
+    if (!evt) return { status: 'REJECTED', message: 'イベントが見つかりません。' };
+    if (evt.status === EventStatus.CANCELLED) {
+      return { status: 'REJECTED', message: 'このイベントは中止されました。' };
+    }
+    if (evt.status === EventStatus.SETUP) {
+      return { status: 'REJECTED', message: '先生が参加受付を開始するまでお待ちください。' };
+    }
+    if (parseRegistrationMode(evt.registrationMode) !== RegistrationMode.SELF_ENTRY) {
+      return { status: 'REJECTED', message: 'この席替えは名簿選択方式です。一覧から名前を選んでください。' };
+    }
+    if (evt.status !== EventStatus.CHECK_IN) {
+      return {
+        status: 'REJECTED',
+        message: '新規参加の受付は終了しました。すでに登録済みの場合は一覧から自分の名前を選んで再接続してください。',
+      };
+    }
+
+    const cleanName = displayName.trim().slice(0, SCHEMA_LIMITS.DISPLAY_NAME_MAX);
+    const num = Math.trunc(studentNumber);
+    if (!Number.isInteger(num) || num < 1 || num > 200) {
+      return { status: 'REJECTED', message: '出席番号は1〜200の半角数字で入力してください。' };
+    }
+    if (!cleanName) {
+      return { status: 'REJECTED', message: '氏名を入力してください。' };
+    }
+
+    const list = db.participants[eventId] ?? [];
+    const alreadyMine = list.find((p) => p.uid === studentUid);
+    if (alreadyMine) {
+      return {
+        status: 'JOINED',
+        studentId: alreadyMine.studentId,
+        message: `すでに登録済みの「${alreadyMine.displayName}」で参加を復元しました。`,
+      };
+    }
+
+    const studentId = makeSelfEntryStudentId(num);
+    const existing = list.find((p) => p.studentId === studentId);
+    if (existing) {
+      if (existing.uid === studentUid) {
+        return { status: 'JOINED', studentId, message: '前回の登録状態を復元しました。' };
+      }
+      if (existing.uid === null) {
+        db.participants[eventId] = list.map((p) =>
+          p.studentId === studentId
+            ? { ...p, uid: studentUid, participantStatus: ParticipantStatus.JOINED, updatedAtMs: Date.now() }
+            : p,
+        );
+        saveState(db);
+        return { status: 'JOINED', studentId, message: 'イベントに参加しました。' };
+      }
+      return {
+        status: 'NUMBER_TAKEN',
+        studentId,
+        conflictDisplayName: existing.displayName,
+        message: `出席番号 ${num}番 はすでに登録されています。番号の間違いがないか確認してください。`,
+      };
+    }
+
+    const presentNow = list.filter((p) => p.attendance === AttendanceStatus.PRESENT).length;
+    if (presentNow >= evt.availableSeatCount) {
+      return {
+        status: 'CAPACITY_FULL',
+        message: `参加人数が有効な座席数（${evt.availableSeatCount}席）の上限に達しています。先生にお知らせください。`,
+      };
+    }
+
+    db.participants[eventId] = [
+      ...list,
+      {
+        studentId,
+        displayName: cleanName,
+        studentNumber: num,
+        attendance: AttendanceStatus.PRESENT,
+        uid: studentUid,
+        participantStatus: ParticipantStatus.JOINED,
+        reconnectRequestedUid: null,
+        hasSubmittedRound1: false,
+        hasSubmittedRound2: false,
+        updatedAtMs: Date.now(),
+      },
+    ].sort((a, b) => a.studentNumber - b.studentNumber);
+    saveState(db);
+
+    return {
+      status: 'JOINED',
+      studentId,
+      message: '登録してイベントに参加しました。',
+    };
+  },
+
   async submitPreference(eventId, studentId, studentUid, round, seatId) {
     const db = loadState();
     const evt = db.events[eventId];
@@ -899,6 +1075,7 @@ export const demoRepository: SeatLiveRepository = {
         rows: 7,
         cols: 6,
         disabledSeatIds: ['R7C5', 'R7C6'], // 42 - 2 = 40 seats
+        registrationMode: RegistrationMode.PRE_REGISTERED,
         students: SAMPLE_JAPANESE_STUDENTS.map((name, idx) => ({
           displayName: name,
           studentNumber: idx + 1,
@@ -925,6 +1102,51 @@ export const demoRepository: SeatLiveRepository = {
           updatedAtMs: now,
         };
       });
+      saveState(db);
+    },
+
+    async simulateSelfEntryStudents(
+      eventId: string,
+      targetCount?: number,
+      excludeStudentNumber?: number,
+    ) {
+      const db = loadState();
+      const evt = db.events[eventId];
+      if (!evt) return;
+      const now = Date.now();
+      const existing = db.participants[eventId] ?? [];
+      const existingIds = new Set(existing.map((p) => p.studentId));
+      const maxTotal = Math.min(
+        targetCount ?? Math.max(1, evt.availableSeatCount - 1),
+        evt.availableSeatCount,
+      );
+
+      const additions: EventParticipant[] = [];
+      let currentTotal = existing.length;
+      for (let i = 0; i < SAMPLE_JAPANESE_STUDENTS.length && currentTotal < maxTotal; i++) {
+        const num = i + 1;
+        if (excludeStudentNumber && num === excludeStudentNumber) continue;
+        const studentId = makeSelfEntryStudentId(num);
+        if (existingIds.has(studentId)) continue;
+        additions.push({
+          studentId,
+          displayName: SAMPLE_JAPANESE_STUDENTS[i],
+          studentNumber: num,
+          attendance: AttendanceStatus.PRESENT,
+          uid: `demo_uid_${studentId}`,
+          participantStatus: ParticipantStatus.JOINED,
+          reconnectRequestedUid: null,
+          hasSubmittedRound1: false,
+          hasSubmittedRound2: false,
+          updatedAtMs: now + i,
+        });
+        existingIds.add(studentId);
+        currentTotal++;
+      }
+
+      db.participants[eventId] = [...existing, ...additions].sort(
+        (a, b) => a.studentNumber - b.studentNumber,
+      );
       saveState(db);
     },
 

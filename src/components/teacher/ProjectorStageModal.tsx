@@ -33,6 +33,7 @@ import {
   MINI_GAME_SHORT_LABELS,
   MiniGameType,
   ParticipantStatus,
+  RegistrationMode,
   RPS_HAND_LABELS,
   SCHEMA_LIMITS,
 } from '../../engine/types';
@@ -174,9 +175,11 @@ export function ProjectorStageModal({
   );
   const contestedSeatIds = new Set(incompleteBattles.map((b) => b.targetSeatId));
 
+  const isSelfEntry = event.registrationMode === RegistrationMode.SELF_ENTRY;
+  const checkInDenominator = isSelfEntry ? event.availableSeatCount : presentParticipants.length;
   const joinPercent =
-    presentParticipants.length > 0
-      ? Math.min(100, Math.round((joinedParticipants.length / presentParticipants.length) * 100))
+    checkInDenominator > 0
+      ? Math.min(100, Math.round((joinedParticipants.length / checkInDenominator) * 100))
       : 0;
   const prefPercent =
     roundTargetCount > 0
@@ -377,21 +380,39 @@ export function ProjectorStageModal({
                 <div className="space-y-3">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <h3 className="text-xl sm:text-2xl font-extrabold text-slate-900">
-                      参加確認状況
+                      {isSelfEntry ? '生徒セルフ登録状況' : '参加確認状況'}
                     </h3>
                     <div className="font-mono tabular-nums text-3xl sm:text-4xl font-extrabold text-[#143B2E]">
-                      {joinedParticipants.length}
+                      {isSelfEntry ? presentParticipants.length : joinedParticipants.length}
                       <span className="text-lg font-semibold text-slate-500">
-                        {' '}
-                        / {presentParticipants.length} 名（{joinPercent}%）
+                        {isSelfEntry
+                          ? ` 名登録済み（有効座席 ${event.availableSeatCount}席）`
+                          : ` / ${presentParticipants.length} 名（${joinPercent}%）`}
                       </span>
                     </div>
                   </div>
 
                   <div className="h-4 w-full bg-slate-100 rounded-full overflow-hidden border border-slate-200">
                     <div
-                      className="h-full bg-[#143B2E] transition-all duration-300 rounded-full"
-                      style={{ width: `${joinPercent}%` }}
+                      className={`h-full transition-all duration-300 rounded-full ${
+                        isSelfEntry && presentParticipants.length > event.availableSeatCount
+                          ? 'bg-red-500'
+                          : 'bg-[#143B2E]'
+                      }`}
+                      style={{
+                        width: `${
+                          isSelfEntry
+                            ? event.availableSeatCount > 0
+                              ? Math.min(
+                                  100,
+                                  Math.round(
+                                    (presentParticipants.length / event.availableSeatCount) * 100,
+                                  ),
+                                )
+                              : 0
+                            : joinPercent
+                        }%`,
+                      }}
                     />
                   </div>
                 </div>
@@ -399,28 +420,36 @@ export function ProjectorStageModal({
                 {/* Live Present Roster Check-in Grid (Absent students completely excluded!) */}
                 <div className="flex-1">
                   <div className="text-xs font-semibold text-slate-500 mb-3">
-                    参加済みの生徒が緑色に点灯します（欠席者は表示されません）
+                    {isSelfEntry
+                      ? 'QRコードから出席番号と氏名を入力すると、ここに名前が表示されます'
+                      : '参加済みの生徒が緑色に点灯します（欠席者は表示されません）'}
                   </div>
-                  <div className="grid grid-cols-3 sm:grid-cols-4 xl:grid-cols-5 gap-2">
-                    {presentParticipants.map((p) => {
-                      const joined = p.participantStatus === ParticipantStatus.JOINED;
-                      return (
-                        <div
-                          key={p.studentId}
-                          className={`rounded-xl border px-3 py-2.5 text-sm font-bold truncate transition-colors flex items-center gap-1.5 ${
-                            joined
-                              ? 'bg-[#EDF5F1] border-[#143B2E]/35 text-[#143B2E]'
-                              : 'bg-slate-50 border-slate-200 text-slate-400'
-                          }`}
-                        >
-                          <span className="font-mono tabular-nums text-xs opacity-75 shrink-0">
-                            {p.studentNumber}
-                          </span>
-                          <span className="truncate">{p.displayName}</span>
-                        </div>
-                      );
-                    })}
-                  </div>
+                  {presentParticipants.length === 0 ? (
+                    <div className="rounded-2xl border border-dashed border-slate-300 bg-[#F6F8F7] py-12 px-6 text-center text-sm text-slate-500">
+                      まだ登録者がいません。QRコードを読み取って「出席番号」と「氏名」を入力してください。
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-3 sm:grid-cols-4 xl:grid-cols-5 gap-2">
+                      {presentParticipants.map((p) => {
+                        const joined = p.participantStatus === ParticipantStatus.JOINED;
+                        return (
+                          <div
+                            key={p.studentId}
+                            className={`rounded-xl border px-3 py-2.5 text-sm font-bold truncate transition-colors flex items-center gap-1.5 ${
+                              joined
+                                ? 'bg-[#EDF5F1] border-[#143B2E]/35 text-[#143B2E]'
+                                : 'bg-slate-50 border-slate-200 text-slate-400'
+                            }`}
+                          >
+                            <span className="font-mono tabular-nums text-xs opacity-75 shrink-0">
+                              {p.studentNumber}
+                            </span>
+                            <span className="truncate">{p.displayName}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -439,7 +468,9 @@ export function ProjectorStageModal({
                   </p>
                 </div>
                 <div className="font-mono tabular-nums text-lg font-extrabold text-[#143B2E]">
-                  参加対象 {presentParticipants.length}名 / 有効 {event.availableSeatCount}席
+                  {isSelfEntry
+                    ? `生徒セルフ入力方式 / 有効 ${event.availableSeatCount}席`
+                    : `参加対象 ${presentParticipants.length}名 / 有効 ${event.availableSeatCount}席`}
                 </div>
               </div>
               <SeatMap

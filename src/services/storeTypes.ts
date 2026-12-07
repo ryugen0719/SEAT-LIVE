@@ -8,6 +8,7 @@ import {
   EventParticipant,
   EventSeat,
   MiniGameMode,
+  RegistrationMode,
   SeatAssignment,
   SeatBattle,
   SeatEvent,
@@ -30,6 +31,7 @@ export interface CreateClassInput {
   rows: number;
   cols: number;
   disabledSeatIds: string[];
+  registrationMode: RegistrationMode;
   students: { displayName: string; studentNumber: number }[];
 }
 
@@ -41,14 +43,17 @@ export interface CreateEventInput {
   absentStudentIds: string[];
   disabledSeatIds: string[];
   absentSeatPolicy: AbsentSeatPolicy;
+  registrationMode: RegistrationMode;
   miniGameMode: MiniGameMode;
   preferenceTimeLimitSec: number;
   rpsTimeLimitSec: number;
 }
 
 export interface JoinResult {
-  status: 'JOINED' | 'RECONNECT_REQUESTED' | 'REJECTED';
+  status: 'JOINED' | 'RECONNECT_REQUESTED' | 'NUMBER_TAKEN' | 'CAPACITY_FULL' | 'REJECTED';
   message: string;
+  studentId?: string;
+  conflictDisplayName?: string;
 }
 
 export type AppMode = 'firebase' | 'demo';
@@ -75,6 +80,7 @@ export interface SeatLiveRepository {
       rows: number;
       cols: number;
       disabledSeatIds: string[];
+      registrationMode: RegistrationMode;
       students: { id?: string; displayName: string; studentNumber: number }[];
     },
   ): Promise<void>;
@@ -106,11 +112,18 @@ export interface SeatLiveRepository {
     eventId: string,
     config: {
       absentSeatPolicy: AbsentSeatPolicy;
+      registrationMode?: RegistrationMode;
       miniGameMode?: MiniGameMode;
       preferenceTimeLimitSec: number;
       rpsTimeLimitSec: number;
     },
   ): Promise<void>;
+  addManualParticipant(
+    eventId: string,
+    studentNumber: number,
+    displayName: string,
+  ): Promise<string>;
+  removeSelfEntryParticipant(eventId: string, studentId: string): Promise<void>;
   startCheckIn(eventId: string): Promise<void>;
   startPreferenceRound(eventId: string, round: 1 | 2): Promise<void>;
   closePreferenceRound(
@@ -129,6 +142,12 @@ export interface SeatLiveRepository {
   // Student Actions
   lookupEventByJoinCode(joinCode: string): Promise<string | null>;
   joinAsStudent(eventId: string, studentId: string, studentUid: string): Promise<JoinResult>;
+  selfRegisterStudent(
+    eventId: string,
+    studentNumber: number,
+    displayName: string,
+    studentUid: string,
+  ): Promise<JoinResult>;
   submitPreference(
     eventId: string,
     studentId: string,
@@ -150,6 +169,11 @@ export interface SeatLiveRepository {
   demoHelpers?: {
     seedDemoClassroom(teacherUid: string): Promise<string>;
     simulateOtherStudentsCheckIn(eventId: string, excludeStudentId?: string): Promise<void>;
+    simulateSelfEntryStudents(
+      eventId: string,
+      targetCount?: number,
+      excludeStudentNumber?: number,
+    ): Promise<void>;
     simulateOtherStudentsPreferences(
       eventId: string,
       round: 1 | 2,

@@ -29,6 +29,11 @@
         "studentCount": {
           "type": "number"
         },
+        "registrationMode": {
+          "type": "string",
+          "enum": ["PRE_REGISTERED", "SELF_ENTRY"],
+          "description": "Default participant registration mode for this class."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -122,6 +127,11 @@
         "absentSeatPolicy": {
           "type": "string",
           "enum": ["ALL_OPEN", "LOCK_SPECIFIC"]
+        },
+        "registrationMode": {
+          "type": "string",
+          "enum": ["PRE_REGISTERED", "SELF_ENTRY"],
+          "description": "Whether teacher pre-registered the roster or students self-enter name and number on check-in."
         },
         "miniGameMode": {
           "type": "string",

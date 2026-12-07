@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { CheckCircle2, Clock, MapPin, Sparkles } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Clock, MapPin, Sparkles } from 'lucide-react';
 import {
   ASSIGNMENT_TYPE_LABELS,
   EVENT_STATUS_LABELS,
@@ -8,8 +8,10 @@ import {
   EventStatus,
   MINI_GAME_LABELS,
   ParticipantStatus,
+  RegistrationMode,
 } from '../../engine/types';
 import { EventBundle, SeatLiveRepository } from '../../services/storeTypes';
+import { formatUserErrorMessage } from '../../utils/errorFormat';
 import { CountdownTimer } from '../CountdownTimer';
 import { PhaseProgressBar } from '../PhaseProgressBar';
 import { SeatMap } from '../SeatMap';
@@ -23,23 +25,39 @@ interface Props {
   studentId: string;
   studentUid: string;
   onLeave: () => void;
+  onReconnect?: (joinCode?: string) => void;
 }
 
-export function StudentEventApp({ repo, eventId, studentId, studentUid, onLeave }: Props) {
+export function StudentEventApp({
+  repo,
+  eventId,
+  studentId,
+  studentUid,
+  onLeave,
+  onReconnect,
+}: Props) {
   const prefersReducedMotion = useReducedMotion();
   const [bundle, setBundle] = useState<EventBundle | null>(null);
+  const [hasLoadedSnapshot, setHasLoadedSnapshot] = useState(false);
   const [draftSeat, setDraftSeat] = useState<EventSeat | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   useEffect(() => {
+    setHasLoadedSnapshot(false);
     return repo.subscribeEventBundle(
       eventId,
       'student',
       studentUid,
-      (data) => setBundle(data),
-      (err) => setError(err.message),
+      (data) => {
+        setBundle(data);
+        setHasLoadedSnapshot(true);
+      },
+      (err) => {
+        setError(formatUserErrorMessage(err, 'イベントへの接続に失敗しました。'));
+        setHasLoadedSnapshot(true);
+      },
     );
   }, [repo, eventId, studentUid]);
 
@@ -49,7 +67,7 @@ export function StudentEventApp({ repo, eventId, studentId, studentUid, onLeave 
     setSuccessMsg(null);
   }, [bundle?.event?.status]);
 
-  if (!bundle || !bundle.event) {
+  if (!hasLoadedSnapshot) {
     return (
       <div className="max-w-lg mx-auto px-4 py-12">
         <div className="bg-white border border-slate-200 rounded-2xl p-6 text-center text-sm text-slate-600">
@@ -59,9 +77,78 @@ export function StudentEventApp({ repo, eventId, studentId, studentUid, onLeave 
     );
   }
 
+  if (!bundle || !bundle.event) {
+    return (
+      <div className="max-w-md mx-auto px-4 py-12">
+        <div className="bg-white border border-slate-200 rounded-2xl p-6 text-center space-y-4">
+          <AlertTriangle className="w-8 h-8 text-amber-600 mx-auto" />
+          <div className="space-y-1.5">
+            <h2 className="text-base font-bold text-slate-900">
+              イベントが見つかりませんでした
+            </h2>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              {error ?? '前回の席替えイベントが終了したか、接続情報が古くなっています。'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onLeave}
+            className="w-full min-h-[48px] rounded-xl bg-[#143B2E] text-white text-sm font-bold hover:bg-[#1B4F3E]"
+          >
+            トップページへ戻る
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   const { event, participants, seats, battles, assignments, preferences, choices } = bundle;
   const me = participants.find((p) => p.studentId === studentId);
   const myAssignment = assignments.find((a) => a.studentId === studentId) ?? null;
+
+  // Detect device binding loss (e.g., teacher reset binding, deleted self-entry, or Safari cleared anonymous UID)
+  const isBindingLost =
+    event.status !== EventStatus.COMPLETED &&
+    event.status !== EventStatus.CANCELLED &&
+    ((me !== undefined && me.uid !== studentUid) ||
+      (me === undefined && participants.length > 0));
+
+  if (isBindingLost) {
+    return (
+      <div className="max-w-md mx-auto px-4 py-12">
+        <div className="bg-white border border-amber-200 rounded-2xl p-6 text-center space-y-4">
+          <AlertTriangle className="w-8 h-8 text-amber-600 mx-auto" />
+          <div className="space-y-1.5">
+            <h2 className="text-base font-bold text-slate-900">
+              参加端末の紐づけが解除されました
+            </h2>
+            <p className="text-xs text-slate-600 leading-relaxed">
+              別端末への切り替え・ブラウザの再起動・または先生によるリセットが行われました。下のボタンから再度参加してください。
+            </p>
+          </div>
+          <div className="flex flex-col gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                if (onReconnect) onReconnect(event.joinCode);
+                else onLeave();
+              }}
+              className="w-full min-h-[48px] rounded-xl bg-[#143B2E] text-white text-sm font-bold hover:bg-[#1B4F3E]"
+            >
+              参加画面へ戻って再接続する
+            </button>
+            <button
+              type="button"
+              onClick={onLeave}
+              className="w-full min-h-[44px] rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              トップページへ戻る
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const currentRound: 1 | 2 =
     event.status === EventStatus.PREFERENCE_2 || event.status === EventStatus.BATTLE_2 ? 2 : 1;
@@ -80,6 +167,11 @@ export function StudentEventApp({ repo, eventId, studentId, studentUid, onLeave 
   const joinedCount = participants.filter(
     (p) => p.participantStatus === ParticipantStatus.JOINED,
   ).length;
+  const isSelfEntryCheckIn =
+    event.registrationMode === RegistrationMode.SELF_ENTRY &&
+    event.status === EventStatus.CHECK_IN;
+  const displayPresentTotal =
+    event.status === EventStatus.CHECK_IN ? participants.length : event.presentCount;
 
   const isSelectingPhase =
     (event.status === EventStatus.PREFERENCE_1 || event.status === EventStatus.PREFERENCE_2) &&
@@ -130,7 +222,7 @@ export function StudentEventApp({ repo, eventId, studentId, studentUid, onLeave 
       setDraftSeat(null);
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : '希望の提出に失敗しました。もう一度お試しください。',
+        formatUserErrorMessage(err, '希望の提出に失敗しました。もう一度お試しください。'),
       );
     } finally {
       setSubmitting(false);
@@ -207,7 +299,7 @@ export function StudentEventApp({ repo, eventId, studentId, studentUid, onLeave 
         </div>
       )}
 
-      {/* SCREEN 1: WAITING (CHECK_IN, FINAL_REVIEW, or already-assigned waiting during R2/Battles) */}
+      {/* SCREEN 1: WAITING */}
       {event.status !== EventStatus.CANCELLED &&
         event.status !== EventStatus.COMPLETED &&
         !isSelectingPhase &&
@@ -242,14 +334,15 @@ export function StudentEventApp({ repo, eventId, studentId, studentUid, onLeave 
               </p>
             </div>
 
-            {/* Only participant count is shown (Spec 8-2) */}
             <div className="pt-3 border-t border-slate-100 text-xs text-slate-500 font-mono tabular-nums">
-              参加準備状況：{joinedCount} / {event.presentCount} 名が参加済み
+              {isSelfEntryCheckIn
+                ? `登録状況：現在 ${participants.length} 名が登録済み（有効座席 ${event.availableSeatCount}席）`
+                : `参加準備状況：${joinedCount} / ${displayPresentTotal} 名が参加済み`}
             </div>
           </div>
         )}
 
-      {/* SCREEN 2: SEAT PREFERENCE SELECTION (Spec 4, 8-3) */}
+      {/* SCREEN 2: SEAT PREFERENCE SELECTION */}
       {isSelectingPhase && (
         <div className="bg-white border border-slate-200 rounded-2xl p-3.5 sm:p-5 space-y-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -282,7 +375,7 @@ export function StudentEventApp({ repo, eventId, studentId, studentUid, onLeave 
             }}
           />
 
-          {/* Compact Thumb-Zone Bottom Confirmation Sheet (<= 15% mobile height) */}
+          {/* Compact Thumb-Zone Bottom Confirmation Sheet */}
           {draftSeat && (
             <div
               className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-xs border-t border-slate-200 shadow-lg px-4 pt-3 pb-[max(0.875rem,env(safe-area-inset-bottom))]"
@@ -321,9 +414,10 @@ export function StudentEventApp({ repo, eventId, studentId, studentUid, onLeave 
         </div>
       )}
 
-      {/* SCREEN 3: MINI-GAME BATTLE ARENA */}
+      {/* SCREEN 3: MINI-GAME BATTLE ARENA (key={myBattle.battleId} resets local state across R1 -> R2!) */}
       {isBattlePhase && myBattle && (
         <StudentBattleArena
+          key={myBattle.battleId}
           battle={myBattle}
           myStudentId={studentId}
           myChoices={choices}
@@ -341,7 +435,7 @@ export function StudentEventApp({ repo, eventId, studentId, studentUid, onLeave 
         />
       )}
 
-      {/* SCREEN 4: FINAL COMPLETED RESULT (Spec 8-5) */}
+      {/* SCREEN 4: FINAL COMPLETED RESULT */}
       {event.status === EventStatus.COMPLETED && (
         <div className="space-y-4">
           {myAssignment && (

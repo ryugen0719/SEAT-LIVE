@@ -1,9 +1,11 @@
+import { useRef } from 'react';
 import {
   BattleChoice,
   BattleChoicePayload,
   MiniGameType,
   SeatBattle,
 } from '../../engine/types';
+import { formatUserErrorMessage } from '../../utils/errorFormat';
 import { StudentMemoryGridBattle } from './StudentMemoryGridBattle';
 import { StudentNumberCardBattle } from './StudentNumberCardBattle';
 import { StudentRpsBattle } from './StudentRpsBattle';
@@ -22,6 +24,21 @@ interface Props {
 
 export function StudentBattleArena({ battle, myStudentId, myChoices, onSubmitChoice }: Props) {
   const gameType = battle.gameType ?? MiniGameType.RPS;
+  const submittedKeysRef = useRef<Set<string>>(new Set());
+
+  const safeSubmit = async (matchId: string, subRound: number, payload: BattleChoicePayload) => {
+    const key = `${battle.battleId}_${matchId}_${subRound}`;
+    if (submittedKeysRef.current.has(key)) return;
+    submittedKeysRef.current.add(key);
+    try {
+      await onSubmitChoice(matchId, subRound, payload);
+    } catch (err) {
+      submittedKeysRef.current.delete(key);
+      throw new Error(
+        formatUserErrorMessage(err, '回答の送信に失敗しました。もう一度お試しください。'),
+      );
+    }
+  };
 
   if (gameType === MiniGameType.NUMBER_CARD) {
     return (
@@ -30,7 +47,7 @@ export function StudentBattleArena({ battle, myStudentId, myChoices, onSubmitCho
         myStudentId={myStudentId}
         myChoices={myChoices}
         onSubmitCard={(matchId, subRound, cardNumber) =>
-          onSubmitChoice(matchId, subRound, { cardNumber })
+          safeSubmit(matchId, subRound, { cardNumber })
         }
       />
     );
@@ -43,7 +60,7 @@ export function StudentBattleArena({ battle, myStudentId, myChoices, onSubmitCho
         myStudentId={myStudentId}
         myChoices={myChoices}
         onSubmitTime={(matchId, subRound, elapsedMs) =>
-          onSubmitChoice(matchId, subRound, { elapsedMs })
+          safeSubmit(matchId, subRound, { elapsedMs })
         }
       />
     );
@@ -56,7 +73,7 @@ export function StudentBattleArena({ battle, myStudentId, myChoices, onSubmitCho
         myStudentId={myStudentId}
         myChoices={myChoices}
         onSubmitMemoryResult={(matchId, subRound, memoryScore, elapsedMs) =>
-          onSubmitChoice(matchId, subRound, { memoryScore, elapsedMs })
+          safeSubmit(matchId, subRound, { memoryScore, elapsedMs })
         }
       />
     );
@@ -67,7 +84,7 @@ export function StudentBattleArena({ battle, myStudentId, myChoices, onSubmitCho
       battle={battle}
       myStudentId={myStudentId}
       myChoices={myChoices}
-      onSubmitHand={(matchId, subRound, hand) => onSubmitChoice(matchId, subRound, { hand })}
+      onSubmitHand={(matchId, subRound, hand) => safeSubmit(matchId, subRound, { hand })}
     />
   );
 }
