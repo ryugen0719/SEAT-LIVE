@@ -1,6 +1,6 @@
 {
-  "name": "",
-  "description": "",
+  "name": "SEAT LIVE",
+  "description": "クラス全員がスマートフォンから参加し、希望選択とじゃんけんミニゲームで安全・公平に席替えを行うリアルタイムWebアプリ。",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

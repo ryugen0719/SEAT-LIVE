@@ -1,0 +1,654 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Phase 3: Global Primitives & Helpers
+    // =========================================================================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidJoinCode(code) {
+      return code is string && code.size() >= 6 && code.size() <= 12 && code.matches('^[A-Z0-9]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function getEvent(eventId) {
+      return get(/databases/$(database)/documents/events/$(eventId));
+    }
+
+    function getClass(classId) {
+      return get(/databases/$(database)/documents/classes/$(classId));
+    }
+
+    function isClassTeacher(classId) {
+      return isVerifiedUser()
+        && exists(/databases/$(database)/documents/classes/$(classId))
+        && getClass(classId).data.teacherUid == request.auth.uid;
+    }
+
+    function isEventHost(eventId) {
+      return isVerifiedUser()
+        && exists(/databases/$(database)/documents/events/$(eventId))
+        && getEvent(eventId).data.hostUid == request.auth.uid;
+    }
+
+    function isEventOpenForMutation(eventId) {
+      return exists(/databases/$(database)/documents/events/$(eventId))
+        && !(getEvent(eventId).data.status in ['COMPLETED', 'CANCELLED']);
+    }
+
+    function isValidEventStatus(status) {
+      return status in [
+        'SETUP',
+        'CHECK_IN',
+        'PREFERENCE_1',
+        'BATTLE_1',
+        'PREFERENCE_2',
+        'BATTLE_2',
+        'FINAL_REVIEW',
+        'COMPLETED',
+        'CANCELLED'
+      ];
+    }
+
+    function isValidAssignmentType(t) {
+      return t in ['PREFERENCE', 'MINI_GAME', 'RANDOM', 'TEACHER_ADJUST'];
+    }
+
+    // =========================================================================
+    // Validation Blueprints (Anti-Update-Gap)
+    // =========================================================================
+
+    function isValidClassroom(data) {
+      return data.keys().hasAll([
+          'name', 'teacherUid', 'rows', 'cols', 'disabledSeatIds', 'studentCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'teacherUid', 'rows', 'cols', 'disabledSeatIds', 'studentCount', 'createdAt', 'updatedAt'
+        ])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
+        && data.teacherUid is string && data.teacherUid == request.auth.uid && isValidId(data.teacherUid)
+        && data.rows is int && data.rows >= 1 && data.rows <= 12
+        && data.cols is int && data.cols >= 1 && data.cols <= 12
+        && data.disabledSeatIds is list && data.disabledSeatIds.size() <= 144
+        && (data.disabledSeatIds.size() == 0 || data.disabledSeatIds[0] is string)
+        && data.studentCount is int && data.studentCount >= 0 && data.studentCount <= 200
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidClassStudent(data) {
+      return data.keys().hasAll(['displayName', 'studentNumber', 'enabled', 'createdAt'])
+        && data.keys().hasOnly(['displayName', 'studentNumber', 'enabled', 'createdAt'])
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40
+        && data.studentNumber is int && data.studentNumber >= 1 && data.studentNumber <= 200
+        && data.enabled is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidJoinCodeDoc(data) {
+      return data.keys().hasAll(['eventId', 'hostUid', 'active', 'createdAt'])
+        && data.keys().hasOnly(['eventId', 'hostUid', 'active', 'createdAt'])
+        && isValidId(data.eventId)
+        && data.hostUid is string && data.hostUid == request.auth.uid && isValidId(data.hostUid)
+        && data.active is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSeatEvent(data) {
+      return data.keys().hasAll([
+          'title', 'classId', 'className', 'hostUid', 'joinCode', 'status', 'round',
+          'rows', 'cols', 'absentSeatPolicy', 'preferenceTimeLimitSec', 'rpsTimeLimitSec',
+          'presentCount', 'availableSeatCount', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'classId', 'className', 'hostUid', 'joinCode', 'status', 'round',
+          'rows', 'cols', 'absentSeatPolicy', 'preferenceTimeLimitSec', 'rpsTimeLimitSec',
+          'phaseDeadlineMs', 'presentCount', 'availableSeatCount', 'createdAt', 'updatedAt'
+        ])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 80
+        && isValidId(data.classId)
+        && data.className is string && data.className.size() >= 1 && data.className.size() <= 60
+        && data.hostUid is string && data.hostUid == request.auth.uid && isValidId(data.hostUid)
+        && isValidJoinCode(data.joinCode)
+        && isValidEventStatus(data.status)
+        && data.round is int && data.round >= 0 && data.round <= 2
+        && data.rows is int && data.rows >= 1 && data.rows <= 12
+        && data.cols is int && data.cols >= 1 && data.cols <= 12
+        && data.absentSeatPolicy in ['ALL_OPEN', 'LOCK_SPECIFIC']
+        && data.preferenceTimeLimitSec is int && data.preferenceTimeLimitSec >= 15 && data.preferenceTimeLimitSec <= 600
+        && data.rpsTimeLimitSec is int && data.rpsTimeLimitSec >= 10 && data.rpsTimeLimitSec <= 120
+        && (!('phaseDeadlineMs' in data) || data.phaseDeadlineMs == null || data.phaseDeadlineMs is int)
+        && data.presentCount is int && data.presentCount >= 0 && data.presentCount <= 200
+        && data.availableSeatCount is int && data.availableSeatCount >= 0 && data.availableSeatCount <= 144
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidParticipant(data) {
+      return data.keys().hasAll([
+          'studentId', 'displayName', 'studentNumber', 'attendance',
+          'participantStatus', 'hasSubmittedRound1', 'hasSubmittedRound2', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'studentId', 'displayName', 'studentNumber', 'attendance',
+          'uid', 'participantStatus', 'reconnectRequestedUid',
+          'hasSubmittedRound1', 'hasSubmittedRound2', 'updatedAt'
+        ])
+        && isValidId(data.studentId)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40
+        && data.studentNumber is int && data.studentNumber >= 1 && data.studentNumber <= 200
+        && data.attendance in ['PRESENT', 'ABSENT']
+        && (!('uid' in data) || data.uid == null || (data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128))
+        && data.participantStatus in ['NOT_JOINED', 'JOINED', 'RECONNECT_REQUESTED']
+        && (!('reconnectRequestedUid' in data) || data.reconnectRequestedUid == null || (data.reconnectRequestedUid is string && data.reconnectRequestedUid.size() >= 1 && data.reconnectRequestedUid.size() <= 128))
+        && data.hasSubmittedRound1 is bool
+        && data.hasSubmittedRound2 is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSeat(data) {
+      return data.keys().hasAll(['seatId', 'row', 'column', 'label', 'enabled'])
+        && data.keys().hasOnly([
+          'seatId', 'row', 'column', 'label', 'enabled',
+          'assignedStudentId', 'assignedStudentName', 'assignmentType'
+        ])
+        && isValidId(data.seatId) && data.seatId.size() <= 32
+        && data.row is int && data.row >= 0 && data.row < 12
+        && data.column is int && data.column >= 0 && data.column < 12
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 20
+        && data.enabled is bool
+        && (!('assignedStudentId' in data) || data.assignedStudentId == null || isValidId(data.assignedStudentId))
+        && (!('assignedStudentName' in data) || data.assignedStudentName == null || (data.assignedStudentName is string && data.assignedStudentName.size() <= 40))
+        && (!('assignmentType' in data) || data.assignmentType == null || isValidAssignmentType(data.assignmentType));
+    }
+
+    function isValidPreference(data) {
+      return data.keys().hasAll(['studentId', 'uid', 'round', 'seatId', 'submittedAt'])
+        && data.keys().hasOnly(['studentId', 'uid', 'round', 'seatId', 'submittedAt'])
+        && isValidId(data.studentId)
+        && data.uid is string && data.uid == request.auth.uid && isValidId(data.uid)
+        && data.round is int && (data.round == 1 || data.round == 2)
+        && isValidId(data.seatId) && data.seatId.size() <= 32
+        && data.submittedAt is timestamp;
+    }
+
+    function isValidBattle(data) {
+      return data.keys().hasAll([
+          'battleId', 'round', 'targetSeatId', 'targetSeatLabel',
+          'participantIds', 'status', 'matches', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'battleId', 'round', 'targetSeatId', 'targetSeatLabel',
+          'participantIds', 'status', 'winnerStudentId', 'currentMatchId',
+          'matches', 'updatedAt'
+        ])
+        && isValidId(data.battleId) && data.battleId.size() <= 64
+        && data.round is int && (data.round == 1 || data.round == 2)
+        && isValidId(data.targetSeatId) && data.targetSeatId.size() <= 32
+        && data.targetSeatLabel is string && data.targetSeatLabel.size() >= 1 && data.targetSeatLabel.size() <= 20
+        && data.participantIds is list && data.participantIds.size() >= 2 && data.participantIds.size() <= 50
+        && data.participantIds[0] is string
+        && data.status in ['PENDING', 'IN_PROGRESS', 'COMPLETED']
+        && (!('winnerStudentId' in data) || data.winnerStudentId == null || isValidId(data.winnerStudentId))
+        && (!('currentMatchId' in data) || data.currentMatchId == null || (data.currentMatchId is string && data.currentMatchId.size() <= 64))
+        && data.matches is list && data.matches.size() <= 100
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBattleChoice(data) {
+      return data.keys().hasAll(['battleId', 'matchId', 'subRound', 'studentId', 'uid', 'hand', 'submittedAt'])
+        && data.keys().hasOnly(['battleId', 'matchId', 'subRound', 'studentId', 'uid', 'hand', 'submittedAt'])
+        && isValidId(data.battleId) && data.battleId.size() <= 64
+        && isValidId(data.matchId) && data.matchId.size() <= 64
+        && data.subRound is int && data.subRound >= 1 && data.subRound <= 10
+        && isValidId(data.studentId)
+        && data.uid is string && data.uid == request.auth.uid && isValidId(data.uid)
+        && data.hand in ['ROCK', 'PAPER', 'SCISSORS']
+        && data.submittedAt is timestamp;
+    }
+
+    function isValidAssignment(data) {
+      return data.keys().hasAll([
+          'studentId', 'displayName', 'seatId', 'seatLabel',
+          'row', 'column', 'assignmentType', 'confirmedAt'
+        ])
+        && data.keys().hasOnly([
+          'studentId', 'displayName', 'seatId', 'seatLabel',
+          'row', 'column', 'assignmentType', 'confirmedAt'
+        ])
+        && isValidId(data.studentId)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40
+        && isValidId(data.seatId) && data.seatId.size() <= 32
+        && data.seatLabel is string && data.seatLabel.size() >= 1 && data.seatLabel.size() <= 20
+        && data.row is int && data.row >= 0 && data.row < 12
+        && data.column is int && data.column >= 0 && data.column < 12
+        && isValidAssignmentType(data.assignmentType)
+        && data.confirmedAt is timestamp;
+    }
+
+    // =========================================================================
+    // 1. Classes & Student Roster
+    // =========================================================================
+
+    match /classes/{classId} {
+      allow get: if isVerifiedUser() && isValidId(classId) && existing().teacherUid == request.auth.uid;
+      allow list: if isVerifiedUser() && resource.data.teacherUid == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(classId)
+        && isValidClassroom(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(classId)
+        && isValidClassroom(incoming())
+        && existing().teacherUid == request.auth.uid
+        && incoming().teacherUid == existing().teacherUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'rows', 'cols', 'disabledSeatIds', 'studentCount', 'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedUser()
+        && isValidId(classId)
+        && existing().teacherUid == request.auth.uid;
+
+      match /students/{studentId} {
+        allow get: if isValidId(classId) && isValidId(studentId) && isClassTeacher(classId);
+        allow list: if isValidId(classId) && isClassTeacher(classId);
+
+        allow create: if isValidId(classId)
+          && isValidId(studentId)
+          && isValidClassStudent(incoming())
+          && incoming().createdAt == request.time
+          && isClassTeacher(classId);
+
+        allow update: if isValidId(classId)
+          && isValidId(studentId)
+          && isValidClassStudent(incoming())
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'studentNumber', 'enabled'])
+          && isClassTeacher(classId);
+
+        allow delete: if isValidId(classId) && isValidId(studentId) && isClassTeacher(classId);
+      }
+    }
+
+    // =========================================================================
+    // 2. Join Code Lookup (Direct Get Only — No Scraping)
+    // =========================================================================
+
+    match /joinCodes/{code} {
+      allow get: if isSignedIn() && isValidJoinCode(code);
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidJoinCode(code)
+        && isValidJoinCodeDoc(incoming())
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/events/$(incoming().eventId));
+
+      allow update: if isVerifiedUser()
+        && isValidJoinCode(code)
+        && isValidJoinCodeDoc(incoming())
+        && existing().hostUid == request.auth.uid
+        && incoming().hostUid == existing().hostUid
+        && incoming().eventId == existing().eventId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['active']);
+
+      allow delete: if isVerifiedUser()
+        && isValidJoinCode(code)
+        && existing().hostUid == request.auth.uid;
+    }
+
+    // =========================================================================
+    // 3. Events & Subcollections
+    // =========================================================================
+
+    match /events/{eventId} {
+      // Host teacher can list/get own events; signed-in students with joinCode can get specific event
+      allow get: if isSignedIn() && isValidId(eventId);
+      allow list: if isVerifiedUser() && resource.data.hostUid == request.auth.uid;
+
+      allow create: if isVerifiedUser()
+        && isValidId(eventId)
+        && isValidSeatEvent(incoming())
+        && incoming().status == 'SETUP'
+        && incoming().round == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isClassTeacher(incoming().classId);
+
+      // Terminal State Locking: COMPLETED and CANCELLED events are read-only
+      allow update: if isVerifiedUser()
+        && isValidId(eventId)
+        && isValidSeatEvent(incoming())
+        && existing().hostUid == request.auth.uid
+        && !(existing().status in ['COMPLETED', 'CANCELLED'])
+        && incoming().hostUid == existing().hostUid
+        && incoming().classId == existing().classId
+        && incoming().joinCode == existing().joinCode
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action A: Setup edits while in SETUP
+          (
+            existing().status == 'SETUP'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'title', 'rows', 'cols', 'absentSeatPolicy', 'preferenceTimeLimitSec',
+              'rpsTimeLimitSec', 'presentCount', 'availableSeatCount', 'status', 'phaseDeadlineMs', 'updatedAt'
+            ])
+          ) ||
+          // Action B: Phase transitions after SETUP
+          (
+            existing().status != 'SETUP'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'round', 'phaseDeadlineMs', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if false;
+
+      // -----------------------------------------------------------------------
+      // 3a. Participants (Absent Privacy Enforced at DB Rule Level)
+      // -----------------------------------------------------------------------
+      match /participants/{studentId} {
+        allow get: if isValidId(eventId) && isValidId(studentId) && (
+          isEventHost(eventId) ||
+          (isSignedIn() && existing().attendance == 'PRESENT')
+        );
+        allow list: if isValidId(eventId) && (
+          isEventHost(eventId) ||
+          (isSignedIn() && resource.data.attendance == 'PRESENT')
+        );
+
+        allow create: if isValidId(eventId)
+          && isValidId(studentId)
+          && isValidParticipant(incoming())
+          && incoming().studentId == studentId
+          && incoming().updatedAt == request.time
+          && isEventHost(eventId)
+          && getEvent(eventId).data.status == 'SETUP';
+
+        allow update: if isSignedIn()
+          && isValidId(eventId)
+          && isValidId(studentId)
+          && isValidParticipant(incoming())
+          && incoming().studentId == existing().studentId
+          && incoming().displayName == existing().displayName
+          && incoming().studentNumber == existing().studentNumber
+          && incoming().updatedAt == request.time
+          && isEventOpenForMutation(eventId)
+          && (
+            // Tier 1a: Host changes attendance ONLY during SETUP
+            (
+              isEventHost(eventId)
+              && getEvent(eventId).data.status == 'SETUP'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['attendance', 'updatedAt'])
+            ) ||
+            // Tier 1b: Host approves reconnect or resets device binding (never alters attendance)
+            (
+              isEventHost(eventId)
+              && incoming().attendance == existing().attendance
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'uid', 'participantStatus', 'reconnectRequestedUid',
+                'hasSubmittedRound1', 'hasSubmittedRound2', 'updatedAt'
+              ])
+            ) ||
+            // Tier 2a: Student initial join (only if PRESENT and unclaimed, not in SETUP)
+            (
+              existing().attendance == 'PRESENT'
+              && existing().uid == null
+              && getEvent(eventId).data.status != 'SETUP'
+              && incoming().uid == request.auth.uid
+              && incoming().participantStatus == 'JOINED'
+              && incoming().attendance == existing().attendance
+              && incoming().diff(existing()).affectedKeys().hasOnly(['uid', 'participantStatus', 'updatedAt'])
+            ) ||
+            // Tier 2b: Second device requests teacher reconnect approval
+            (
+              existing().attendance == 'PRESENT'
+              && existing().uid != null
+              && existing().uid != request.auth.uid
+              && getEvent(eventId).data.status != 'SETUP'
+              && incoming().uid == existing().uid
+              && incoming().reconnectRequestedUid == request.auth.uid
+              && incoming().participantStatus == 'RECONNECT_REQUESTED'
+              && incoming().attendance == existing().attendance
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'reconnectRequestedUid', 'participantStatus', 'updatedAt'
+              ])
+            ) ||
+            // Tier 2c: Bound student marks own preference submitted flag
+            (
+              existing().attendance == 'PRESENT'
+              && existing().uid == request.auth.uid
+              && incoming().attendance == existing().attendance
+              && incoming().uid == existing().uid
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'hasSubmittedRound1', 'hasSubmittedRound2', 'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isValidId(eventId)
+          && isValidId(studentId)
+          && isEventHost(eventId)
+          && getEvent(eventId).data.status == 'SETUP';
+      }
+
+      // -----------------------------------------------------------------------
+      // 3b. Seats
+      // -----------------------------------------------------------------------
+      match /seats/{seatId} {
+        allow get: if isSignedIn() && isValidId(eventId) && isValidId(seatId);
+        allow list: if isSignedIn() && isValidId(eventId);
+
+        allow create: if isValidId(eventId)
+          && isValidId(seatId)
+          && isValidSeat(incoming())
+          && incoming().seatId == seatId
+          && isEventHost(eventId)
+          && getEvent(eventId).data.status == 'SETUP';
+
+        allow update: if isValidId(eventId)
+          && isValidId(seatId)
+          && isValidSeat(incoming())
+          && incoming().seatId == existing().seatId
+          && incoming().row == existing().row
+          && incoming().column == existing().column
+          && isEventHost(eventId)
+          && isEventOpenForMutation(eventId)
+          && (
+            (
+              getEvent(eventId).data.status == 'SETUP'
+              && incoming().diff(existing()).affectedKeys().hasOnly(['enabled', 'label'])
+            ) ||
+            (
+              getEvent(eventId).data.status != 'SETUP'
+              && incoming().enabled == existing().enabled
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'assignedStudentId', 'assignedStudentName', 'assignmentType'
+              ])
+            )
+          );
+
+        allow delete: if isValidId(eventId)
+          && isValidId(seatId)
+          && isEventHost(eventId)
+          && getEvent(eventId).data.status == 'SETUP';
+      }
+
+      // -----------------------------------------------------------------------
+      // 3c. Preferences (Private to Submitter & Host Teacher)
+      // -----------------------------------------------------------------------
+      match /preferences/{prefId} {
+        allow get: if isValidId(eventId) && isValidId(prefId) && (
+          isEventHost(eventId) ||
+          (isSignedIn() && existing().uid == request.auth.uid)
+        );
+        allow list: if isValidId(eventId) && (
+          isEventHost(eventId) ||
+          (isSignedIn() && resource.data.uid == request.auth.uid)
+        );
+
+        allow create: if isSignedIn()
+          && isValidId(eventId)
+          && isValidId(prefId)
+          && isValidPreference(incoming())
+          && incoming().submittedAt == request.time
+          && prefId == (incoming().studentId + '_' + string(incoming().round))
+          && (
+            (incoming().round == 1 && getEvent(eventId).data.status == 'PREFERENCE_1') ||
+            (incoming().round == 2 && getEvent(eventId).data.status == 'PREFERENCE_2')
+          )
+          && exists(/databases/$(database)/documents/events/$(eventId)/participants/$(incoming().studentId))
+          && get(/databases/$(database)/documents/events/$(eventId)/participants/$(incoming().studentId)).data.uid == request.auth.uid
+          && get(/databases/$(database)/documents/events/$(eventId)/participants/$(incoming().studentId)).data.attendance == 'PRESENT';
+
+        allow update: if isSignedIn()
+          && isValidId(eventId)
+          && isValidId(prefId)
+          && isValidPreference(incoming())
+          && existing().uid == request.auth.uid
+          && incoming().studentId == existing().studentId
+          && incoming().uid == existing().uid
+          && incoming().round == existing().round
+          && incoming().submittedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['seatId', 'submittedAt'])
+          && (
+            (existing().round == 1 && getEvent(eventId).data.status == 'PREFERENCE_1') ||
+            (existing().round == 2 && getEvent(eventId).data.status == 'PREFERENCE_2')
+          );
+
+        allow delete: if false;
+      }
+
+      // -----------------------------------------------------------------------
+      // 3d. Battles (Public Bracket State; Unrevealed Hands in Subcollection)
+      // -----------------------------------------------------------------------
+      match /battles/{battleId} {
+        allow get: if isSignedIn() && isValidId(eventId) && isValidId(battleId);
+        allow list: if isSignedIn() && isValidId(eventId);
+
+        allow create: if isValidId(eventId)
+          && isValidId(battleId)
+          && isValidBattle(incoming())
+          && incoming().battleId == battleId
+          && incoming().updatedAt == request.time
+          && isEventHost(eventId)
+          && isEventOpenForMutation(eventId);
+
+        allow update: if isValidId(eventId)
+          && isValidId(battleId)
+          && isValidBattle(incoming())
+          && existing().status != 'COMPLETED'
+          && incoming().battleId == existing().battleId
+          && incoming().round == existing().round
+          && incoming().targetSeatId == existing().targetSeatId
+          && incoming().participantIds == existing().participantIds
+          && incoming().updatedAt == request.time
+          && isEventHost(eventId)
+          && isEventOpenForMutation(eventId)
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'winnerStudentId', 'currentMatchId', 'matches', 'updatedAt'
+          ]);
+
+        allow delete: if false;
+
+        // ---------------------------------------------------------------------
+        // 3e. Battle Choices (Private & Immutable Once Submitted)
+        // ---------------------------------------------------------------------
+        match /choices/{choiceId} {
+          allow get: if isValidId(eventId) && isValidId(battleId) && isValidId(choiceId) && (
+            isEventHost(eventId) ||
+            (isSignedIn() && existing().uid == request.auth.uid)
+          );
+          allow list: if isValidId(eventId) && isValidId(battleId) && (
+            isEventHost(eventId) ||
+            (isSignedIn() && resource.data.uid == request.auth.uid)
+          );
+
+          allow create: if isSignedIn()
+            && isValidId(eventId)
+            && isValidId(battleId)
+            && isValidId(choiceId)
+            && isValidBattleChoice(incoming())
+            && incoming().battleId == battleId
+            && incoming().submittedAt == request.time
+            && getEvent(eventId).data.status in ['BATTLE_1', 'BATTLE_2']
+            && exists(/databases/$(database)/documents/events/$(eventId)/battles/$(battleId))
+            && get(/databases/$(database)/documents/events/$(eventId)/battles/$(battleId)).data.status != 'COMPLETED'
+            && exists(/databases/$(database)/documents/events/$(eventId)/participants/$(incoming().studentId))
+            && get(/databases/$(database)/documents/events/$(eventId)/participants/$(incoming().studentId)).data.uid == request.auth.uid
+            && get(/databases/$(database)/documents/events/$(eventId)/participants/$(incoming().studentId)).data.attendance == 'PRESENT';
+
+          // Strictly immutable once submitted (Spec 5-3)
+          allow update: if false;
+          allow delete: if false;
+        }
+      }
+
+      // -----------------------------------------------------------------------
+      // 3f. Assignments (Host-Only Writes, Read-Only Once Event Completed)
+      // -----------------------------------------------------------------------
+      match /assignments/{studentId} {
+        allow get: if isSignedIn() && isValidId(eventId) && isValidId(studentId);
+        allow list: if isSignedIn() && isValidId(eventId);
+
+        allow create: if isValidId(eventId)
+          && isValidId(studentId)
+          && isValidAssignment(incoming())
+          && incoming().studentId == studentId
+          && incoming().confirmedAt == request.time
+          && isEventHost(eventId)
+          && isEventOpenForMutation(eventId);
+
+        allow update: if isValidId(eventId)
+          && isValidId(studentId)
+          && isValidAssignment(incoming())
+          && incoming().studentId == existing().studentId
+          && incoming().confirmedAt == request.time
+          && isEventHost(eventId)
+          && getEvent(eventId).data.status == 'FINAL_REVIEW'
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'seatId', 'seatLabel', 'row', 'column', 'assignmentType', 'confirmedAt'
+          ]);
+
+        allow delete: if isValidId(eventId)
+          && isValidId(studentId)
+          && isEventHost(eventId)
+          && getEvent(eventId).data.status == 'FINAL_REVIEW';
+      }
+    }
+  }
+}

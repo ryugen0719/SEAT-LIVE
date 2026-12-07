@@ -1,0 +1,1014 @@
+import {
+  resolvePreferencesRound,
+  runFinalRandomAssignment,
+  verifyDataIntegrity,
+} from '../engine/allocation';
+import { generateJoinCode, secureRandomInt } from '../engine/random';
+import { advanceBattleTournament, resolveMatchSubRound } from '../engine/rps';
+import { canTransition } from '../engine/stateMachine';
+import {
+  AbsentSeatPolicy,
+  AssignmentType,
+  AttendanceStatus,
+  BattleChoice,
+  BattleStatus,
+  Classroom,
+  ClassStudent,
+  EventParticipant,
+  EventSeat,
+  EventStatus,
+  makeSeatId,
+  makeSeatLabel,
+  ParticipantStatus,
+  RpsHand,
+  SCHEMA_LIMITS,
+  SeatAssignment,
+  SeatBattle,
+  SeatEvent,
+  SeatPreference,
+} from '../engine/types';
+import {
+  CreateClassInput,
+  CreateEventInput,
+  EventBundle,
+  JoinResult,
+  SeatLiveRepository,
+} from './storeTypes';
+
+const STORAGE_KEY = 'seat_live_demo_db_v1';
+const CHANNEL_NAME = 'seat_live_demo_sync_v1';
+
+interface DemoDbState {
+  classes: Record<string, Classroom>;
+  classStudents: Record<string, ClassStudent[]>;
+  joinCodes: Record<string, { eventId: string; active: boolean }>;
+  events: Record<string, SeatEvent>;
+  participants: Record<string, EventParticipant[]>;
+  seats: Record<string, EventSeat[]>;
+  preferences: Record<string, SeatPreference[]>;
+  battles: Record<string, SeatBattle[]>;
+  choices: Record<string, BattleChoice[]>;
+  assignments: Record<string, SeatAssignment[]>;
+}
+
+const SAMPLE_JAPANESE_STUDENTS = [
+  '青木 陽菜', '石井 蓮', '伊藤 結衣', '井上 湊', '上田 凛',
+  '岡田 悠真', '加藤 芽依', '木村 陽翔', '小林 紬', '斎藤 樹',
+  '佐々木 陽葵', '佐藤 朝陽', '清水 莉子', '鈴木 悠人', '高橋 さくら',
+  '田中 律', '谷口 葵', '中川 碧', '中村 結愛', '西村 颯太',
+  '橋本 杏', '林 暖', '原田 詩', '藤田 湊斗', '前田 琴音',
+  '松本 陸', '三浦 心春', '宮崎 瑛太', '村上 美月', '森 蓮司',
+  '山口 結菜', '山田 蒼大', '山本 陽菜乃', '吉田 悠', '渡辺 蒼',
+  '阿部 栞', '遠藤 優斗', '大野 美咲', '近藤 健太', '坂本 真央',
+];
+
+function emptyState(): DemoDbState {
+  return {
+    classes: {},
+    classStudents: {},
+    joinCodes: {},
+    events: {},
+    participants: {},
+    seats: {},
+    preferences: {},
+    battles: {},
+    choices: {},
+    assignments: {},
+  };
+}
+
+function loadState(): DemoDbState {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return emptyState();
+    return { ...emptyState(), ...JSON.parse(raw) };
+  } catch {
+    return emptyState();
+  }
+}
+
+const listeners = new Set<() => void>();
+let bc: BroadcastChannel | null = null;
+if (typeof window !== 'undefined' && 'BroadcastChannel' in window) {
+  bc = new BroadcastChannel(CHANNEL_NAME);
+  bc.onmessage = () => {
+    for (const fn of listeners) fn();
+  };
+}
+
+function saveState(next: DemoDbState) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  for (const fn of listeners) fn();
+  bc?.postMessage({ type: 'sync', ts: Date.now() });
+}
+
+function subscribe(cb: () => void): () => void {
+  listeners.add(cb);
+  const onStorage = (e: StorageEvent) => {
+    if (e.key === STORAGE_KEY) cb();
+  };
+  window.addEventListener('storage', onStorage);
+  return () => {
+    listeners.delete(cb);
+    window.removeEventListener('storage', onStorage);
+  };
+}
+
+function makeId(prefix: string): string {
+  const bytes = new Uint8Array(5);
+  globalThis.crypto.getRandomValues(bytes);
+  return `${prefix}_${Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')}`;
+}
+
+export const demoRepository: SeatLiveRepository = {
+  mode: 'demo',
+
+  subscribeClasses(teacherUid, onData) {
+    const emit = () => {
+      const db = loadState();
+      const list = Object.values(db.classes)
+        .filter((c) => c.teacherUid === teacherUid)
+        .sort((a, b) => b.updatedAtMs - a.updatedAtMs);
+      onData(list);
+    };
+    emit();
+    return subscribe(emit);
+  },
+
+  subscribeClassStudents(classId, onData) {
+    const emit = () => {
+      const db = loadState();
+      onData([...(db.classStudents[classId] ?? [])].sort((a, b) => a.studentNumber - b.studentNumber));
+    };
+    emit();
+    return subscribe(emit);
+  },
+
+  async createClass(input: CreateClassInput): Promise<string> {
+    const db = loadState();
+    const id = makeId('cls');
+    const now = Date.now();
+    const students: ClassStudent[] = input.students
+      .map((s, idx) => ({
+        id: `stu_${String(idx + 1).padStart(3, '0')}`,
+        displayName: s.displayName.trim().slice(0, SCHEMA_LIMITS.DISPLAY_NAME_MAX),
+        studentNumber: s.studentNumber || idx + 1,
+        enabled: true,
+        createdAtMs: now,
+      }))
+      .filter((s) => s.displayName.length > 0);
+
+    db.classes[id] = {
+      id,
+      name: input.name.trim().slice(0, SCHEMA_LIMITS.CLASS_NAME_MAX),
+      teacherUid: input.teacherUid,
+      rows: input.rows,
+      cols: input.cols,
+      disabledSeatIds: [...input.disabledSeatIds],
+      studentCount: students.length,
+      createdAtMs: now,
+      updatedAtMs: now,
+    };
+    db.classStudents[id] = students;
+    saveState(db);
+    return id;
+  },
+
+  async updateClass(classId, updates) {
+    const db = loadState();
+    const existing = db.classes[classId];
+    if (!existing) return;
+    const now = Date.now();
+    const students: ClassStudent[] = updates.students
+      .map((s, idx) => ({
+        id: s.id ?? `stu_${String(idx + 1).padStart(3, '0')}`,
+        displayName: s.displayName.trim().slice(0, SCHEMA_LIMITS.DISPLAY_NAME_MAX),
+        studentNumber: s.studentNumber || idx + 1,
+        enabled: true,
+        createdAtMs: now,
+      }))
+      .filter((s) => s.displayName.length > 0);
+
+    db.classes[classId] = {
+      ...existing,
+      name: updates.name.trim().slice(0, SCHEMA_LIMITS.CLASS_NAME_MAX),
+      rows: updates.rows,
+      cols: updates.cols,
+      disabledSeatIds: [...updates.disabledSeatIds],
+      studentCount: students.length,
+      updatedAtMs: now,
+    };
+    db.classStudents[classId] = students;
+    saveState(db);
+  },
+
+  async deleteClass(classId) {
+    const db = loadState();
+    delete db.classes[classId];
+    delete db.classStudents[classId];
+    saveState(db);
+  },
+
+  subscribeTeacherEvents(hostUid, onData) {
+    const emit = () => {
+      const db = loadState();
+      const list = Object.values(db.events)
+        .filter((e) => e.hostUid === hostUid)
+        .sort((a, b) => b.createdAtMs - a.createdAtMs);
+      onData(list);
+    };
+    emit();
+    return subscribe(emit);
+  },
+
+  async createEvent(input: CreateEventInput): Promise<SeatEvent> {
+    const db = loadState();
+    const id = makeId('evt');
+    const joinCode = generateJoinCode(6);
+    const now = Date.now();
+    const absentSet = new Set(input.absentStudentIds);
+    const disabledSet = new Set(input.disabledSeatIds);
+
+    const participants: EventParticipant[] = input.students.map((s) => ({
+      studentId: s.id,
+      displayName: s.displayName,
+      studentNumber: s.studentNumber,
+      attendance: absentSet.has(s.id) ? AttendanceStatus.ABSENT : AttendanceStatus.PRESENT,
+      uid: null,
+      participantStatus: ParticipantStatus.NOT_JOINED,
+      reconnectRequestedUid: null,
+      hasSubmittedRound1: false,
+      hasSubmittedRound2: false,
+      updatedAtMs: now,
+    }));
+
+    const seats: EventSeat[] = [];
+    for (let r = 0; r < input.classroom.rows; r++) {
+      for (let c = 0; c < input.classroom.cols; c++) {
+        const seatId = makeSeatId(r, c);
+        seats.push({
+          seatId,
+          row: r,
+          column: c,
+          label: makeSeatLabel(r, c),
+          enabled: !disabledSet.has(seatId),
+          assignedStudentId: null,
+          assignedStudentName: null,
+          assignmentType: null,
+        });
+      }
+    }
+
+    const event: SeatEvent = {
+      id,
+      title: input.title.trim().slice(0, SCHEMA_LIMITS.EVENT_TITLE_MAX),
+      classId: input.classroom.id,
+      className: input.classroom.name,
+      hostUid: input.hostUid,
+      joinCode,
+      status: EventStatus.SETUP,
+      round: 0,
+      rows: input.classroom.rows,
+      cols: input.classroom.cols,
+      absentSeatPolicy: input.absentSeatPolicy,
+      preferenceTimeLimitSec: input.preferenceTimeLimitSec,
+      rpsTimeLimitSec: input.rpsTimeLimitSec,
+      phaseDeadlineMs: null,
+      presentCount: participants.filter((p) => p.attendance === AttendanceStatus.PRESENT).length,
+      availableSeatCount: seats.filter((s) => s.enabled).length,
+      createdAtMs: now,
+      updatedAtMs: now,
+    };
+
+    db.events[id] = event;
+    db.joinCodes[joinCode] = { eventId: id, active: true };
+    db.participants[id] = participants;
+    db.seats[id] = seats;
+    db.preferences[id] = [];
+    db.battles[id] = [];
+    db.choices[id] = [];
+    db.assignments[id] = [];
+    saveState(db);
+    return event;
+  },
+
+  subscribeEventBundle(eventId, role, viewerUid, onData) {
+    const emit = () => {
+      const db = loadState();
+      const evt = db.events[eventId] ?? null;
+      const allParticipants = db.participants[eventId] ?? [];
+      const allPrefs = db.preferences[eventId] ?? [];
+      const allChoices = db.choices[eventId] ?? [];
+
+      const bundle: EventBundle = {
+        event: evt,
+        // Mirror Firestore privacy rule: students NEVER receive absent participants
+        participants:
+          role === 'teacher'
+            ? allParticipants
+            : allParticipants.filter((p) => p.attendance === AttendanceStatus.PRESENT),
+        seats: db.seats[eventId] ?? [],
+        battles: db.battles[eventId] ?? [],
+        assignments: db.assignments[eventId] ?? [],
+        // Mirror Firestore privacy rule: students ONLY receive own preferences & own choices
+        preferences: role === 'teacher' ? allPrefs : allPrefs.filter((p) => p.uid === viewerUid),
+        choices: role === 'teacher' ? allChoices : allChoices.filter((c) => c.uid === viewerUid),
+      };
+      onData(bundle);
+    };
+    emit();
+    return subscribe(emit);
+  },
+
+  async setParticipantAttendance(eventId, studentId, attendance) {
+    const db = loadState();
+    const evt = db.events[eventId];
+    if (!evt || evt.status !== EventStatus.SETUP) {
+      throw new Error('受付開始後は出席状況を変更できません。');
+    }
+    const list = db.participants[eventId] ?? [];
+    db.participants[eventId] = list.map((p) =>
+      p.studentId === studentId ? { ...p, attendance, updatedAtMs: Date.now() } : p,
+    );
+    db.events[eventId] = {
+      ...evt,
+      presentCount: db.participants[eventId].filter((p) => p.attendance === AttendanceStatus.PRESENT)
+        .length,
+      updatedAtMs: Date.now(),
+    };
+    saveState(db);
+  },
+
+  async setSeatEnabled(eventId, seatId, enabled) {
+    const db = loadState();
+    const evt = db.events[eventId];
+    if (!evt || evt.status !== EventStatus.SETUP) {
+      throw new Error('受付開始後は使用不可座席を変更できません。');
+    }
+    const seats = db.seats[eventId] ?? [];
+    db.seats[eventId] = seats.map((s) => (s.seatId === seatId ? { ...s, enabled } : s));
+    db.events[eventId] = {
+      ...evt,
+      availableSeatCount: db.seats[eventId].filter((s) => s.enabled).length,
+      updatedAtMs: Date.now(),
+    };
+    saveState(db);
+  },
+
+  async updateSetupConfig(eventId, config) {
+    const db = loadState();
+    const evt = db.events[eventId];
+    if (!evt || evt.status !== EventStatus.SETUP) return;
+    db.events[eventId] = { ...evt, ...config, updatedAtMs: Date.now() };
+    saveState(db);
+  },
+
+  async startCheckIn(eventId) {
+    const db = loadState();
+    const evt = db.events[eventId];
+    if (!evt) throw new Error('イベントが見つかりません。');
+    const check = canTransition(evt.status, EventStatus.CHECK_IN, {
+      presentCount: evt.presentCount,
+      availableSeatCount: evt.availableSeatCount,
+      incompleteBattleCount: 0,
+      unassignedPresentCount: evt.presentCount,
+      integrityValid: false,
+    });
+    if (!check.allowed) throw new Error(check.reason);
+    db.events[eventId] = { ...evt, status: EventStatus.CHECK_IN, updatedAtMs: Date.now() };
+    saveState(db);
+  },
+
+  async startPreferenceRound(eventId, round) {
+    const db = loadState();
+    const evt = db.events[eventId];
+    if (!evt) throw new Error('イベントが見つかりません。');
+    const target = round === 1 ? EventStatus.PREFERENCE_1 : EventStatus.PREFERENCE_2;
+    const incompleteBattles = (db.battles[eventId] ?? []).filter(
+      (b) => b.status !== BattleStatus.COMPLETED,
+    ).length;
+    const assignments = db.assignments[eventId] ?? [];
+    const check = canTransition(evt.status, target, {
+      presentCount: evt.presentCount,
+      availableSeatCount: evt.availableSeatCount,
+      incompleteBattleCount: incompleteBattles,
+      unassignedPresentCount: Math.max(0, evt.presentCount - assignments.length),
+      integrityValid: false,
+    });
+    if (!check.allowed) throw new Error(check.reason);
+    const now = Date.now();
+    db.events[eventId] = {
+      ...evt,
+      status: target,
+      round,
+      phaseDeadlineMs: now + evt.preferenceTimeLimitSec * 1000,
+      updatedAtMs: now,
+    };
+    saveState(db);
+  },
+
+  async closePreferenceRound(eventId, round) {
+    const db = loadState();
+    const evt = db.events[eventId];
+    if (!evt) throw new Error('イベントが見つかりません。');
+    const expected = round === 1 ? EventStatus.PREFERENCE_1 : EventStatus.PREFERENCE_2;
+    if (evt.status !== expected) throw new Error('希望受付中ではありません。');
+
+    const now = Date.now();
+    const participants = db.participants[eventId] ?? [];
+    const seats = db.seats[eventId] ?? [];
+    const preferences = db.preferences[eventId] ?? [];
+    const existingAssignments = db.assignments[eventId] ?? [];
+
+    const result = resolvePreferencesRound({
+      round,
+      participants,
+      seats,
+      preferences,
+      existingAssignments,
+      rpsTimeLimitSec: evt.rpsTimeLimitSec,
+      nowMs: now,
+    });
+
+    const nextAssignments = [...existingAssignments, ...result.newAssignments];
+    const newBySeat = new Map(result.newAssignments.map((a) => [a.seatId, a]));
+    db.assignments[eventId] = nextAssignments;
+    db.seats[eventId] = seats.map((s) => {
+      const a = newBySeat.get(s.seatId);
+      return a
+        ? {
+            ...s,
+            assignedStudentId: a.studentId,
+            assignedStudentName: a.displayName,
+            assignmentType: a.assignmentType,
+          }
+        : s;
+    });
+    db.battles[eventId] = [...(db.battles[eventId] ?? []), ...result.newBattles];
+
+    let nextStatus: EventStatus;
+    if (result.newBattles.length > 0) {
+      nextStatus = round === 1 ? EventStatus.BATTLE_1 : EventStatus.BATTLE_2;
+    } else if (round === 1 && nextAssignments.length < evt.presentCount) {
+      nextStatus = EventStatus.PREFERENCE_2;
+    } else {
+      nextStatus = EventStatus.FINAL_REVIEW;
+    }
+
+    db.events[eventId] = {
+      ...evt,
+      status: nextStatus,
+      round: nextStatus === EventStatus.PREFERENCE_2 ? 2 : round,
+      phaseDeadlineMs:
+        nextStatus === EventStatus.PREFERENCE_2 ? now + evt.preferenceTimeLimitSec * 1000 : null,
+      updatedAtMs: now,
+    };
+    saveState(db);
+    return {
+      autoAssignedCount: result.newAssignments.length,
+      battleCount: result.newBattles.length,
+    };
+  },
+
+  async resolveBattleMatch(eventId, battleId, forceTimeout = false) {
+    const db = loadState();
+    const evt = db.events[eventId];
+    const battles = db.battles[eventId] ?? [];
+    const battle = battles.find((b) => b.battleId === battleId);
+    if (!evt || !battle || battle.status === BattleStatus.COMPLETED || !battle.currentMatchId) {
+      return;
+    }
+
+    const activeMatch = battle.matches.find((m) => m.matchId === battle.currentMatchId);
+    if (!activeMatch || !activeMatch.playerAId || !activeMatch.playerBId) return;
+
+    const allChoices = db.choices[eventId] ?? [];
+    const handA =
+      allChoices.find(
+        (c) =>
+          c.battleId === battleId &&
+          c.matchId === activeMatch.matchId &&
+          c.subRound === activeMatch.subRound &&
+          c.studentId === activeMatch.playerAId,
+      )?.hand ?? null;
+    const handB =
+      allChoices.find(
+        (c) =>
+          c.battleId === battleId &&
+          c.matchId === activeMatch.matchId &&
+          c.subRound === activeMatch.subRound &&
+          c.studentId === activeMatch.playerBId,
+      )?.hand ?? null;
+
+    const now = Date.now();
+    const timedOut = forceTimeout || (activeMatch.deadlineMs !== null && now >= activeMatch.deadlineMs);
+    if ((!handA || !handB) && !timedOut) return;
+
+    const participants = db.participants[eventId] ?? [];
+    const participantNames = Object.fromEntries(participants.map((p) => [p.studentId, p.displayName]));
+
+    const outcome = resolveMatchSubRound({
+      match: activeMatch,
+      handA,
+      handB,
+      timedOut,
+      rpsTimeLimitSec: evt.rpsTimeLimitSec,
+      nowMs: now,
+    });
+
+    const nextBattle = advanceBattleTournament({
+      battle,
+      updatedMatch: outcome.updatedMatch,
+      participantNames,
+      rpsTimeLimitSec: evt.rpsTimeLimitSec,
+      nowMs: now,
+    });
+
+    db.battles[eventId] = battles.map((b) => (b.battleId === battleId ? nextBattle : b));
+
+    if (nextBattle.status === BattleStatus.COMPLETED && nextBattle.winnerStudentId) {
+      const winnerId = nextBattle.winnerStudentId;
+      const seat = (db.seats[eventId] ?? []).find((s) => s.seatId === nextBattle.targetSeatId);
+      if (seat) {
+        const assignment: SeatAssignment = {
+          studentId: winnerId,
+          displayName: participantNames[winnerId] ?? winnerId,
+          seatId: seat.seatId,
+          seatLabel: seat.label,
+          row: seat.row,
+          column: seat.column,
+          assignmentType: AssignmentType.MINI_GAME,
+          confirmedAtMs: now,
+        };
+        db.assignments[eventId] = [
+          ...(db.assignments[eventId] ?? []).filter((a) => a.studentId !== winnerId),
+          assignment,
+        ];
+        db.seats[eventId] = (db.seats[eventId] ?? []).map((s) =>
+          s.seatId === seat.seatId
+            ? {
+                ...s,
+                assignedStudentId: winnerId,
+                assignedStudentName: assignment.displayName,
+                assignmentType: AssignmentType.MINI_GAME,
+              }
+            : s,
+        );
+      }
+    }
+
+    saveState(db);
+  },
+
+  async enterFinalReview(eventId) {
+    const db = loadState();
+    const evt = db.events[eventId];
+    if (!evt) return;
+    const incompleteBattles = (db.battles[eventId] ?? []).filter(
+      (b) => b.status !== BattleStatus.COMPLETED,
+    ).length;
+    const assignments = db.assignments[eventId] ?? [];
+    const check = canTransition(evt.status, EventStatus.FINAL_REVIEW, {
+      presentCount: evt.presentCount,
+      availableSeatCount: evt.availableSeatCount,
+      incompleteBattleCount: incompleteBattles,
+      unassignedPresentCount: Math.max(0, evt.presentCount - assignments.length),
+      integrityValid: false,
+    });
+    if (!check.allowed) throw new Error(check.reason);
+
+    db.events[eventId] = {
+      ...evt,
+      status: EventStatus.FINAL_REVIEW,
+      phaseDeadlineMs: null,
+      updatedAtMs: Date.now(),
+    };
+    saveState(db);
+  },
+
+  async runFinalRandom(eventId) {
+    const db = loadState();
+    const evt = db.events[eventId];
+    if (!evt || evt.status !== EventStatus.FINAL_REVIEW) {
+      throw new Error('最終確認フェーズでのみ実行できます。');
+    }
+    const randomNew = runFinalRandomAssignment({
+      participants: db.participants[eventId] ?? [],
+      seats: db.seats[eventId] ?? [],
+      existingAssignments: db.assignments[eventId] ?? [],
+      nowMs: Date.now(),
+    });
+    if (randomNew.length === 0) return 0;
+
+    db.assignments[eventId] = [...(db.assignments[eventId] ?? []), ...randomNew];
+    const bySeat = new Map(randomNew.map((a) => [a.seatId, a]));
+    db.seats[eventId] = (db.seats[eventId] ?? []).map((s) => {
+      const a = bySeat.get(s.seatId);
+      return a
+        ? {
+            ...s,
+            assignedStudentId: a.studentId,
+            assignedStudentName: a.displayName,
+            assignmentType: a.assignmentType,
+          }
+        : s;
+    });
+    saveState(db);
+    return randomNew.length;
+  },
+
+  async manualAdjustSeat(eventId, studentId, targetSeatId) {
+    const db = loadState();
+    const evt = db.events[eventId];
+    if (!evt || evt.status !== EventStatus.FINAL_REVIEW) {
+      throw new Error('最終確認フェーズでのみ手動調整できます。');
+    }
+    const part = (db.participants[eventId] ?? []).find((p) => p.studentId === studentId);
+    const seat = (db.seats[eventId] ?? []).find((s) => s.seatId === targetSeatId);
+    if (!part || part.attendance !== AttendanceStatus.PRESENT) {
+      throw new Error('出席者のみ割り当てできます。');
+    }
+    if (!seat || !seat.enabled || (seat.assignedStudentId && seat.assignedStudentId !== studentId)) {
+      throw new Error('使用可能な空席を選択してください。');
+    }
+
+    const prev = (db.assignments[eventId] ?? []).find((a) => a.studentId === studentId);
+    const nextAssignment: SeatAssignment = {
+      studentId,
+      displayName: part.displayName,
+      seatId: seat.seatId,
+      seatLabel: seat.label,
+      row: seat.row,
+      column: seat.column,
+      assignmentType: AssignmentType.TEACHER_ADJUST,
+      confirmedAtMs: Date.now(),
+    };
+
+    db.assignments[eventId] = [
+      ...(db.assignments[eventId] ?? []).filter((a) => a.studentId !== studentId),
+      nextAssignment,
+    ];
+    db.seats[eventId] = (db.seats[eventId] ?? []).map((s) => {
+      if (prev && s.seatId === prev.seatId && prev.seatId !== targetSeatId) {
+        return { ...s, assignedStudentId: null, assignedStudentName: null, assignmentType: null };
+      }
+      if (s.seatId === targetSeatId) {
+        return {
+          ...s,
+          assignedStudentId: studentId,
+          assignedStudentName: part.displayName,
+          assignmentType: AssignmentType.TEACHER_ADJUST,
+        };
+      }
+      return s;
+    });
+    saveState(db);
+  },
+
+  async confirmFinalSeating(eventId) {
+    const db = loadState();
+    const evt = db.events[eventId];
+    if (!evt) return;
+
+    const report = verifyDataIntegrity({
+      participants: db.participants[eventId] ?? [],
+      seats: db.seats[eventId] ?? [],
+      assignments: db.assignments[eventId] ?? [],
+    });
+
+    const check = canTransition(evt.status, EventStatus.COMPLETED, {
+      presentCount: report.presentCount,
+      availableSeatCount: report.enabledSeatCount,
+      incompleteBattleCount: 0,
+      unassignedPresentCount: report.unassignedCount,
+      integrityValid: report.valid,
+    });
+    if (!check.allowed) throw new Error(check.reason);
+
+    db.events[eventId] = {
+      ...evt,
+      status: EventStatus.COMPLETED,
+      phaseDeadlineMs: null,
+      updatedAtMs: Date.now(),
+    };
+    if (db.joinCodes[evt.joinCode]) {
+      db.joinCodes[evt.joinCode].active = false;
+    }
+    saveState(db);
+  },
+
+  async cancelEvent(eventId) {
+    const db = loadState();
+    const evt = db.events[eventId];
+    if (!evt || evt.status === EventStatus.COMPLETED || evt.status === EventStatus.CANCELLED) return;
+    db.events[eventId] = {
+      ...evt,
+      status: EventStatus.CANCELLED,
+      phaseDeadlineMs: null,
+      updatedAtMs: Date.now(),
+    };
+    if (db.joinCodes[evt.joinCode]) {
+      db.joinCodes[evt.joinCode].active = false;
+    }
+    saveState(db);
+  },
+
+  async approveReconnect(eventId, studentId) {
+    const db = loadState();
+    db.participants[eventId] = (db.participants[eventId] ?? []).map((p) => {
+      if (p.studentId === studentId && p.reconnectRequestedUid) {
+        return {
+          ...p,
+          uid: p.reconnectRequestedUid,
+          participantStatus: ParticipantStatus.JOINED,
+          reconnectRequestedUid: null,
+          updatedAtMs: Date.now(),
+        };
+      }
+      return p;
+    });
+    saveState(db);
+  },
+
+  async resetStudentBinding(eventId, studentId) {
+    const db = loadState();
+    db.participants[eventId] = (db.participants[eventId] ?? []).map((p) =>
+      p.studentId === studentId
+        ? {
+            ...p,
+            uid: null,
+            participantStatus: ParticipantStatus.NOT_JOINED,
+            reconnectRequestedUid: null,
+            updatedAtMs: Date.now(),
+          }
+        : p,
+    );
+    saveState(db);
+  },
+
+  async lookupEventByJoinCode(joinCode) {
+    const db = loadState();
+    const entry = db.joinCodes[joinCode.trim().toUpperCase()];
+    return entry ? entry.eventId : null;
+  },
+
+  async joinAsStudent(eventId, studentId, studentUid): Promise<JoinResult> {
+    const db = loadState();
+    const evt = db.events[eventId];
+    if (!evt) return { status: 'REJECTED', message: 'イベントが見つかりません。' };
+    if (evt.status === EventStatus.CANCELLED) {
+      return { status: 'REJECTED', message: 'このイベントは中止されました。' };
+    }
+    if (evt.status === EventStatus.SETUP) {
+      return { status: 'REJECTED', message: '先生が参加受付を開始するまでお待ちください。' };
+    }
+
+    const list = db.participants[eventId] ?? [];
+    const target = list.find((p) => p.studentId === studentId);
+    if (!target || target.attendance !== AttendanceStatus.PRESENT) {
+      return { status: 'REJECTED', message: '欠席登録されているため参加できません。' };
+    }
+    if (target.uid === studentUid) {
+      return { status: 'JOINED', message: '前回の参加状態を復元しました。' };
+    }
+    if (target.uid === null) {
+      if (evt.status === EventStatus.COMPLETED) {
+        return { status: 'REJECTED', message: 'すでに終了したイベントです。' };
+      }
+      db.participants[eventId] = list.map((p) =>
+        p.studentId === studentId
+          ? {
+              ...p,
+              uid: studentUid,
+              participantStatus: ParticipantStatus.JOINED,
+              updatedAtMs: Date.now(),
+            }
+          : p,
+      );
+      saveState(db);
+      return { status: 'JOINED', message: 'イベントに参加しました。' };
+    }
+
+    if (evt.status !== EventStatus.COMPLETED) {
+      db.participants[eventId] = list.map((p) =>
+        p.studentId === studentId
+          ? {
+              ...p,
+              reconnectRequestedUid: studentUid,
+              participantStatus: ParticipantStatus.RECONNECT_REQUESTED,
+              updatedAtMs: Date.now(),
+            }
+          : p,
+      );
+      saveState(db);
+    }
+    return {
+      status: 'RECONNECT_REQUESTED',
+      message:
+        'この名前はすでに別端末で参加済みです。先生に再接続の承認リクエストを送信しました。',
+    };
+  },
+
+  async submitPreference(eventId, studentId, studentUid, round, seatId) {
+    const db = loadState();
+    const evt = db.events[eventId];
+    const expected = round === 1 ? EventStatus.PREFERENCE_1 : EventStatus.PREFERENCE_2;
+    if (!evt || evt.status !== expected) {
+      throw new Error('希望受付期間外のため送信できません。');
+    }
+    const prefId = `${studentId}_${round}`;
+    const existing = db.preferences[eventId] ?? [];
+    const nextPref: SeatPreference = {
+      id: prefId,
+      studentId,
+      uid: studentUid,
+      round,
+      seatId,
+      submittedAtMs: Date.now(),
+    };
+    db.preferences[eventId] = [...existing.filter((p) => p.id !== prefId), nextPref];
+    db.participants[eventId] = (db.participants[eventId] ?? []).map((p) =>
+      p.studentId === studentId
+        ? {
+            ...p,
+            ...(round === 1 ? { hasSubmittedRound1: true } : { hasSubmittedRound2: true }),
+            updatedAtMs: Date.now(),
+          }
+        : p,
+    );
+    saveState(db);
+  },
+
+  async submitBattleChoice(eventId, battleId, matchId, subRound, studentId, studentUid, hand) {
+    const db = loadState();
+    const choiceId = `${matchId}_${subRound}_${studentId}`;
+    const existing = db.choices[eventId] ?? [];
+    if (existing.some((c) => c.id === choiceId)) {
+      return; // Immutable once submitted
+    }
+    db.choices[eventId] = [
+      ...existing,
+      {
+        id: choiceId,
+        battleId,
+        matchId,
+        subRound,
+        studentId,
+        uid: studentUid,
+        hand,
+        submittedAtMs: Date.now(),
+      },
+    ];
+    saveState(db);
+  },
+
+  demoHelpers: {
+    async seedDemoClassroom(teacherUid: string): Promise<string> {
+      const db = loadState();
+      const existing = Object.values(db.classes).find(
+        (c) => c.teacherUid === teacherUid && c.name === '2年3組（体験クラス）',
+      );
+      if (existing) return existing.id;
+
+      return demoRepository.createClass({
+        name: '2年3組（体験クラス）',
+        teacherUid,
+        rows: 7,
+        cols: 6,
+        disabledSeatIds: ['R7C5', 'R7C6'], // 42 - 2 = 40 seats
+        students: SAMPLE_JAPANESE_STUDENTS.map((name, idx) => ({
+          displayName: name,
+          studentNumber: idx + 1,
+        })),
+      });
+    },
+
+    async simulateOtherStudentsCheckIn(eventId: string, excludeStudentId?: string) {
+      const db = loadState();
+      const now = Date.now();
+      const participants = db.participants[eventId] ?? [];
+      const reservedId =
+        excludeStudentId ??
+        participants.find((p) => p.attendance === AttendanceStatus.PRESENT && !p.uid)?.studentId;
+
+      db.participants[eventId] = participants.map((p) => {
+        if (p.attendance !== AttendanceStatus.PRESENT) return p;
+        if (p.studentId === reservedId) return p;
+        if (p.uid) return p;
+        return {
+          ...p,
+          uid: `demo_uid_${p.studentId}`,
+          participantStatus: ParticipantStatus.JOINED,
+          updatedAtMs: now,
+        };
+      });
+      saveState(db);
+    },
+
+    async simulateOtherStudentsPreferences(
+      eventId: string,
+      round: 1 | 2,
+      excludeStudentId?: string,
+    ) {
+      const db = loadState();
+      const evt = db.events[eventId];
+      if (!evt) return;
+      const participants = db.participants[eventId] ?? [];
+      const seats = (db.seats[eventId] ?? []).filter((s) => s.enabled && !s.assignedStudentId);
+      const assignedIds = new Set((db.assignments[eventId] ?? []).map((a) => a.studentId));
+      const existingPrefs = db.preferences[eventId] ?? [];
+      const alreadySubmittedIds = new Set(
+        existingPrefs.filter((p) => p.round === round).map((p) => p.studentId),
+      );
+
+      if (seats.length === 0) return;
+
+      const eligible = participants.filter(
+        (p) =>
+          p.attendance === AttendanceStatus.PRESENT &&
+          !assignedIds.has(p.studentId) &&
+          p.studentId !== excludeStudentId &&
+          !alreadySubmittedIds.has(p.studentId),
+      );
+
+      // Leave 2 students intentionally unsubmitted in Round 1 to demonstrate Spec 4-3
+      const submitters = round === 1 && eligible.length > 5 ? eligible.slice(0, -2) : eligible;
+      const now = Date.now();
+
+      // If the tester student already picked a seat, put 1-2 other students on that same seat so they experience RPS!
+      const excludedPref = excludeStudentId
+        ? existingPrefs.find((p) => p.round === round && p.studentId === excludeStudentId)
+        : undefined;
+
+      const nextPrefs = [...existingPrefs];
+      const submittedIds = new Set<string>();
+
+      submitters.forEach((student, idx) => {
+        let targetSeatId: string;
+        if (excludedPref && idx < 2 && round === 1) {
+          // Create a 3-person tournament on the tester's chosen seat
+          targetSeatId = excludedPref.seatId;
+        } else if (idx < 3 && seats.length > 2) {
+          // Create a 3-person contested seat at the back-left corner (popular seat!)
+          targetSeatId = seats[seats.length - 1].seatId;
+        } else {
+          targetSeatId = seats[secureRandomInt(seats.length)].seatId;
+        }
+        const prefId = `${student.studentId}_${round}`;
+        nextPrefs.push({
+          id: prefId,
+          studentId: student.studentId,
+          uid: student.uid ?? `demo_uid_${student.studentId}`,
+          round,
+          seatId: targetSeatId,
+          submittedAtMs: now + idx,
+        });
+        submittedIds.add(student.studentId);
+      });
+
+      db.preferences[eventId] = nextPrefs;
+      db.participants[eventId] = participants.map((p) => {
+        if (!submittedIds.has(p.studentId)) return p;
+        return {
+          ...p,
+          ...(round === 1 ? { hasSubmittedRound1: true } : { hasSubmittedRound2: true }),
+          updatedAtMs: now,
+        };
+      });
+      saveState(db);
+    },
+
+    async simulateOtherStudentsRpsChoices(eventId: string, excludeStudentId?: string) {
+      const db = loadState();
+      const battles = db.battles[eventId] ?? [];
+      const existingChoices = [...(db.choices[eventId] ?? [])];
+      const hands = [RpsHand.ROCK, RpsHand.PAPER, RpsHand.SCISSORS];
+      const now = Date.now();
+
+      for (const battle of battles) {
+        if (battle.status === BattleStatus.COMPLETED || !battle.currentMatchId) continue;
+        const active = battle.matches.find((m) => m.matchId === battle.currentMatchId);
+        if (!active || !active.playerAId || !active.playerBId) continue;
+
+        for (const pid of [active.playerAId, active.playerBId]) {
+          if (pid === excludeStudentId) continue;
+          const choiceId = `${active.matchId}_${active.subRound}_${pid}`;
+          if (existingChoices.some((c) => c.id === choiceId)) continue;
+          existingChoices.push({
+            id: choiceId,
+            battleId: battle.battleId,
+            matchId: active.matchId,
+            subRound: active.subRound,
+            studentId: pid,
+            uid: `demo_uid_${pid}`,
+            hand: hands[secureRandomInt(3)],
+            submittedAtMs: now,
+          });
+        }
+      }
+
+      db.choices[eventId] = existingChoices;
+      saveState(db);
+    },
+  },
+};

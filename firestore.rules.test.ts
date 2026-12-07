@@ -1,0 +1,64 @@
+/**
+ * Security Rules Verification Suite for SEAT LIVE (Phase 0 / Phase 5 TDD)
+ * Validates static rule structure and Dirty Dozen security invariants against firestore.rules.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const rulesPath = path.resolve(process.cwd(), 'firestore.rules');
+const draftPath = path.resolve(process.cwd(), 'DRAFT_firestore.rules');
+const activePath = fs.existsSync(rulesPath) ? rulesPath : draftPath;
+const rulesSource = fs.readFileSync(activePath, 'utf8');
+
+test('rules use version 2 and start with default-deny catch-all', () => {
+  assert.match(rulesSource, /rules_version\s*=\s*'2'/);
+  assert.match(rulesSource, /match \/\{document=\*\*\}\s*\{\s*allow read, write: if false;/);
+});
+
+test('all 10 collections from firebase-blueprint.json have explicit match blocks', () => {
+  const requiredMatches = [
+    'match /classes/{classId}',
+    'match /students/{studentId}',
+    'match /joinCodes/{code}',
+    'match /events/{eventId}',
+    'match /participants/{studentId}',
+    'match /seats/{seatId}',
+    'match /preferences/{prefId}',
+    'match /battles/{battleId}',
+    'match /choices/{choiceId}',
+    'match /assignments/{studentId}',
+  ];
+  for (const block of requiredMatches) {
+    assert.ok(rulesSource.includes(block), `Missing match block: ${block}`);
+  }
+});
+
+test('Dirty Dozen #1/#2/#12: validation blueprints enforce hasAll, hasOnly, isValidId, and string size bounds', () => {
+  assert.match(rulesSource, /function isValidClassroom\(data\)/);
+  assert.match(rulesSource, /function isValidSeatEvent\(data\)/);
+  assert.match(rulesSource, /function isValidParticipant\(data\)/);
+  assert.match(rulesSource, /function isValidPreference\(data\)/);
+  assert.match(rulesSource, /function isValidBattleChoice\(data\)/);
+  assert.match(rulesSource, /data\.keys\(\)\.hasOnly\(/);
+  assert.match(rulesSource, /id\.size\(\) <= 128/);
+});
+
+test('Dirty Dozen #3/#4/#5: teacher actions require verified email and terminal states lock updates', () => {
+  assert.match(rulesSource, /request\.auth\.token\.email_verified == true/);
+  assert.match(rulesSource, /!\(existing\(\)\.status in \['COMPLETED', 'CANCELLED'\]\)/);
+});
+
+test('Dirty Dozen #6/#7/#8: attendance locked after SETUP, absent students hidden, duplicate join blocked', () => {
+  assert.match(rulesSource, /getEvent\(eventId\)\.data\.status == 'SETUP'/);
+  assert.match(rulesSource, /resource\.data\.attendance == 'PRESENT'/);
+  assert.match(rulesSource, /existing\(\)\.uid == null/);
+  assert.match(rulesSource, /incoming\(\)\.participantStatus == 'RECONNECT_REQUESTED'/);
+});
+
+test('Dirty Dozen #9/#10/#11: preferences and RPS choices are private and RPS choices are immutable', () => {
+  assert.match(rulesSource, /resource\.data\.uid == request\.auth\.uid/);
+  assert.match(rulesSource, /match \/choices\/\{choiceId\}[\s\S]*allow update: if false;/);
+  assert.match(rulesSource, /match \/choices\/\{choiceId\}[\s\S]*allow delete: if false;/);
+});

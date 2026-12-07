@@ -1,0 +1,329 @@
+import { useEffect, useState } from 'react';
+import { Plus, Users, Grid3X3, ArrowRight, Pencil, Trash2 } from 'lucide-react';
+import {
+  Classroom,
+  ClassStudent,
+  EVENT_STATUS_LABELS,
+  EventStatus,
+  SeatEvent,
+} from '../../engine/types';
+import { SeatLiveRepository } from '../../services/storeTypes';
+import { ClassEditorModal } from './ClassEditorModal';
+import { CreateEventModal } from './CreateEventModal';
+
+interface Props {
+  repo: SeatLiveRepository;
+  teacherUid: string;
+  onOpenEvent: (eventId: string) => void;
+}
+
+export function TeacherHome({ repo, teacherUid, onOpenEvent }: Props) {
+  const [classes, setClasses] = useState<Classroom[]>([]);
+  const [events, setEvents] = useState<SeatEvent[]>([]);
+  const [selectedClassId, setSelectedClassId] = useState<string | null>(null);
+  const [selectedClassStudents, setSelectedClassStudents] = useState<ClassStudent[]>([]);
+  const [editingClass, setEditingClass] = useState<Classroom | null | 'new'>(null);
+  const [creatingEventForClass, setCreatingEventForClass] = useState<Classroom | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setLoading(true);
+    const u1 = repo.subscribeClasses(
+      teacherUid,
+      (list) => {
+        setClasses(list);
+        setLoading(false);
+        setSelectedClassId((prev) => {
+          if (prev && list.some((c) => c.id === prev)) return prev;
+          return list[0]?.id ?? null;
+        });
+      },
+      (err) => {
+        setError(err.message);
+        setLoading(false);
+      },
+    );
+    const u2 = repo.subscribeTeacherEvents(
+      teacherUid,
+      (list) => setEvents(list),
+      (err) => setError(err.message),
+    );
+    return () => {
+      u1();
+      u2();
+    };
+  }, [repo, teacherUid]);
+
+  useEffect(() => {
+    if (!selectedClassId) {
+      setSelectedClassStudents([]);
+      return;
+    }
+    return repo.subscribeClassStudents(
+      selectedClassId,
+      (list) => setSelectedClassStudents(list),
+      (err) => setError(err.message),
+    );
+  }, [repo, selectedClassId]);
+
+  const activeClass = classes.find((c) => c.id === selectedClassId) ?? null;
+
+  const handleSeedDemo = async () => {
+    if (!repo.demoHelpers) return;
+    const id = await repo.demoHelpers.seedDemoClassroom(teacherUid);
+    setSelectedClassId(id);
+  };
+
+  return (
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-8">
+      {error && (
+        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          {error}
+        </div>
+      )}
+
+      {/* Top Welcome & Primary Action */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-slate-200">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+            先生用 管理ホーム
+          </h1>
+          <p className="mt-1.5 text-sm text-slate-600">
+            クラス名簿・座席表の管理と、席替えイベントの作成・履歴確認を行います。
+          </p>
+        </div>
+        <div className="flex items-center gap-3 shrink-0">
+          <button
+            type="button"
+            onClick={() => setEditingClass('new')}
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg border border-slate-300 bg-white text-sm font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap"
+          >
+            <Plus className="w-4 h-4" />
+            クラスを作成
+          </button>
+          {activeClass && (
+            <button
+              type="button"
+              onClick={() => setCreatingEventForClass(activeClass)}
+              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#143B2E] text-white text-sm font-semibold hover:bg-[#1B4F3E] whitespace-nowrap"
+            >
+              新しい席替えを作成
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Main 2-column Workspace: Classes & Event History */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+        {/* Classes Section */}
+        <section className="lg:col-span-5 space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-bold text-slate-900">登録クラス</h2>
+            <span className="text-xs text-slate-500 tabular-nums">{classes.length} クラス</span>
+          </div>
+
+          {loading ? (
+            <div className="space-y-3">
+              {[1, 2].map((n) => (
+                <div key={n} className="h-24 rounded-xl bg-white border border-slate-200 animate-pulse" />
+              ))}
+            </div>
+          ) : classes.length === 0 ? (
+            <div className="bg-white border border-slate-200 rounded-2xl p-6 text-center space-y-4">
+              <p className="text-sm text-slate-600">
+                まだクラスが登録されていません。名簿と座席配置を登録して席替えを開始しましょう。
+              </p>
+              <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setEditingClass('new')}
+                  className="px-4 py-2.5 rounded-lg bg-[#143B2E] text-white text-sm font-semibold hover:bg-[#1B4F3E]"
+                >
+                  最初のクラスを作成
+                </button>
+                {repo.demoHelpers && (
+                  <button
+                    type="button"
+                    onClick={handleSeedDemo}
+                    className="px-4 py-2.5 rounded-lg border border-slate-300 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    サンプル（2年3組・40名）を読込
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {classes.map((cls) => {
+                const isSelected = cls.id === selectedClassId;
+                const enabledSeatCount = cls.rows * cls.cols - cls.disabledSeatIds.length;
+                return (
+                  <div
+                    key={cls.id}
+                    className={`rounded-xl border transition-colors bg-white p-4 ${
+                      isSelected ? 'border-[#143B2E] ring-1 ring-[#143B2E]/20' : 'border-slate-200'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedClassId(cls.id)}
+                        className="text-left flex-1 min-w-0"
+                      >
+                        <h3 className="text-base font-bold text-slate-900 truncate">{cls.name}</h3>
+                        <div className="mt-1.5 flex items-center gap-2 text-xs text-slate-600 tabular-nums">
+                          <span className="inline-flex items-center gap-1">
+                            <Users className="w-3.5 h-3.5 text-slate-400" />
+                            登録 {cls.studentCount}名
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span className="inline-flex items-center gap-1">
+                            <Grid3X3 className="w-3.5 h-3.5 text-slate-400" />
+                            有効座席 {enabledSeatCount}席（{cls.cols}×{cls.rows}）
+                          </span>
+                        </div>
+                      </button>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedClassId(cls.id);
+                            setEditingClass(cls);
+                          }}
+                          aria-label={`${cls.name}を編集`}
+                          className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void repo.deleteClass(cls.id);
+                          }}
+                          aria-label={`${cls.name}を削除`}
+                          className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-700"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {isSelected && (
+                      <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between">
+                        <span className="text-xs text-slate-500">
+                          選択中のクラス
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setCreatingEventForClass(cls)}
+                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#143B2E] hover:underline"
+                        >
+                          このクラスで席替えを作成
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {/* Event History Section */}
+        <section className="lg:col-span-7 space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-base font-bold text-slate-900">席替えイベント履歴</h2>
+            <span className="text-xs text-slate-500 tabular-nums">{events.length} 件</span>
+          </div>
+
+          {events.length === 0 ? (
+            <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center">
+              <p className="text-sm text-slate-600">
+                まだ席替えイベントがありません。「新しい席替えを作成」から開始してください。
+              </p>
+            </div>
+          ) : (
+            <div className="bg-white border border-slate-200 rounded-2xl divide-y divide-slate-100 overflow-hidden">
+              {events.map((evt) => {
+                const statusColor =
+                  evt.status === EventStatus.COMPLETED
+                    ? 'text-[#143B2E]'
+                    : evt.status === EventStatus.CANCELLED
+                      ? 'text-red-700'
+                      : 'text-[#1D4ED8]';
+                return (
+                  <button
+                    key={evt.id}
+                    type="button"
+                    onClick={() => onOpenEvent(evt.id)}
+                    className="w-full text-left px-5 py-4 hover:bg-slate-50 transition-colors flex items-center justify-between gap-4"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold text-slate-900 truncate">{evt.title}</div>
+                      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 tabular-nums">
+                        <span className={`font-semibold ${statusColor}`}>
+                          {EVENT_STATUS_LABELS[evt.status]}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span>{evt.className}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>出席 {evt.presentCount}名 / 有効 {evt.availableSeatCount}席</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono">コード: {evt.joinCode}</span>
+                      </div>
+                    </div>
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 whitespace-nowrap shrink-0">
+                      開く
+                      <ArrowRight className="w-4 h-4" />
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Modals */}
+      {editingClass !== null && (
+        <ClassEditorModal
+          initialClass={editingClass === 'new' ? null : editingClass}
+          initialStudents={editingClass === 'new' ? [] : selectedClassStudents}
+          onClose={() => setEditingClass(null)}
+          onSave={async (payload) => {
+            if (editingClass === 'new') {
+              const id = await repo.createClass({
+                ...payload,
+                teacherUid,
+              });
+              setSelectedClassId(id);
+            } else {
+              await repo.updateClass(editingClass.id, payload);
+            }
+          }}
+        />
+      )}
+
+      {creatingEventForClass && (
+        <CreateEventModal
+          classroom={creatingEventForClass}
+          students={selectedClassStudents}
+          onClose={() => setCreatingEventForClass(null)}
+          onCreate={async (payload) => {
+            const evt = await repo.createEvent({
+              ...payload,
+              classroom: creatingEventForClass,
+              students: selectedClassStudents,
+              hostUid: teacherUid,
+            });
+            onOpenEvent(evt.id);
+          }}
+        />
+      )}
+    </div>
+  );
+}

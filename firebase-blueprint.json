@@ -1,0 +1,515 @@
+{
+  "entities": {
+    "Classroom": {
+      "title": "Classroom",
+      "description": "A school class managed by a teacher with seating grid dimensions.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Class display name (e.g. 2年3組)"
+        },
+        "teacherUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "rows": {
+          "type": "number"
+        },
+        "cols": {
+          "type": "number"
+        },
+        "disabledSeatIds": {
+          "type": "array"
+        },
+        "studentCount": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "teacherUid", "rows", "cols", "disabledSeatIds", "studentCount", "createdAt", "updatedAt"]
+    },
+    "ClassStudent": {
+      "title": "ClassStudent",
+      "description": "A student roster entry belonging to a class.",
+      "type": "object",
+      "properties": {
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "studentNumber": {
+          "type": "number"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["displayName", "studentNumber", "enabled", "createdAt"]
+    },
+    "SeatEvent": {
+      "title": "SeatEvent",
+      "description": "A seat-change event with explicit state machine status.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "classId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "className": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "hostUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "joinCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 12,
+          "pattern": "^[A-Z0-9]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "SETUP",
+            "CHECK_IN",
+            "PREFERENCE_1",
+            "BATTLE_1",
+            "PREFERENCE_2",
+            "BATTLE_2",
+            "FINAL_REVIEW",
+            "COMPLETED",
+            "CANCELLED"
+          ]
+        },
+        "round": {
+          "type": "number"
+        },
+        "rows": {
+          "type": "number"
+        },
+        "cols": {
+          "type": "number"
+        },
+        "absentSeatPolicy": {
+          "type": "string",
+          "enum": ["ALL_OPEN", "LOCK_SPECIFIC"]
+        },
+        "preferenceTimeLimitSec": {
+          "type": "number"
+        },
+        "rpsTimeLimitSec": {
+          "type": "number"
+        },
+        "phaseDeadlineMs": {
+          "type": "number"
+        },
+        "presentCount": {
+          "type": "number"
+        },
+        "availableSeatCount": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "title",
+        "classId",
+        "className",
+        "hostUid",
+        "joinCode",
+        "status",
+        "round",
+        "rows",
+        "cols",
+        "absentSeatPolicy",
+        "preferenceTimeLimitSec",
+        "rpsTimeLimitSec",
+        "presentCount",
+        "availableSeatCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "JoinCodeLookup": {
+      "title": "JoinCodeLookup",
+      "description": "Maps a unique join code to an eventId without exposing list queries on events.",
+      "type": "object",
+      "properties": {
+        "eventId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "hostUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["eventId", "hostUid", "active", "createdAt"]
+    },
+    "EventParticipant": {
+      "title": "EventParticipant",
+      "description": "Attendance and device binding state for a student in an event.",
+      "type": "object",
+      "properties": {
+        "studentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "studentNumber": {
+          "type": "number"
+        },
+        "attendance": {
+          "type": "string",
+          "enum": ["PRESENT", "ABSENT"]
+        },
+        "uid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "participantStatus": {
+          "type": "string",
+          "enum": ["NOT_JOINED", "JOINED", "RECONNECT_REQUESTED"]
+        },
+        "reconnectRequestedUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "hasSubmittedRound1": {
+          "type": "boolean"
+        },
+        "hasSubmittedRound2": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "studentId",
+        "displayName",
+        "studentNumber",
+        "attendance",
+        "participantStatus",
+        "hasSubmittedRound1",
+        "hasSubmittedRound2",
+        "updatedAt"
+      ]
+    },
+    "EventSeat": {
+      "title": "EventSeat",
+      "description": "Individual seat cell in an event classroom grid.",
+      "type": "object",
+      "properties": {
+        "seatId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "row": {
+          "type": "number"
+        },
+        "column": {
+          "type": "number"
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "assignedStudentId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "assignedStudentName": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "assignmentType": {
+          "type": "string",
+          "enum": ["PREFERENCE", "MINI_GAME", "RANDOM", "TEACHER_ADJUST"]
+        }
+      },
+      "required": ["seatId", "row", "column", "label", "enabled"]
+    },
+    "SeatPreference": {
+      "title": "SeatPreference",
+      "description": "Private seat preference submitted by a student for round 1 or 2.",
+      "type": "object",
+      "properties": {
+        "studentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "round": {
+          "type": "number"
+        },
+        "seatId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "submittedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["studentId", "uid", "round", "seatId", "submittedAt"]
+    },
+    "SeatBattle": {
+      "title": "SeatBattle",
+      "description": "Public RPS battle/tournament state for a contested seat.",
+      "type": "object",
+      "properties": {
+        "battleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "round": {
+          "type": "number"
+        },
+        "targetSeatId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "targetSeatLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "participantIds": {
+          "type": "array"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["PENDING", "IN_PROGRESS", "COMPLETED"]
+        },
+        "winnerStudentId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "currentMatchId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "matches": {
+          "type": "array"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "battleId",
+        "round",
+        "targetSeatId",
+        "targetSeatLabel",
+        "participantIds",
+        "status",
+        "matches",
+        "updatedAt"
+      ]
+    },
+    "BattleChoice": {
+      "title": "BattleChoice",
+      "description": "Private, immutable RPS hand submitted by a student for a battle match sub-round.",
+      "type": "object",
+      "properties": {
+        "battleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "matchId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "subRound": {
+          "type": "number"
+        },
+        "studentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "hand": {
+          "type": "string",
+          "enum": ["ROCK", "PAPER", "SCISSORS"]
+        },
+        "submittedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["battleId", "matchId", "subRound", "studentId", "uid", "hand", "submittedAt"]
+    },
+    "SeatAssignment": {
+      "title": "SeatAssignment",
+      "description": "Confirmed seat assignment for a single present student.",
+      "type": "object",
+      "properties": {
+        "studentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "seatId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "seatLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20
+        },
+        "row": {
+          "type": "number"
+        },
+        "column": {
+          "type": "number"
+        },
+        "assignmentType": {
+          "type": "string",
+          "enum": ["PREFERENCE", "MINI_GAME", "RANDOM", "TEACHER_ADJUST"]
+        },
+        "confirmedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["studentId", "displayName", "seatId", "seatLabel", "row", "column", "assignmentType", "confirmedAt"]
+    }
+  },
+  "firestore": {
+    "/classes/{classId}": {
+      "schema": { "$ref": "#/entities/Classroom" },
+      "description": "Teacher-owned classroom definitions."
+    },
+    "/classes/{classId}/students/{studentId}": {
+      "schema": { "$ref": "#/entities/ClassStudent" },
+      "description": "Student roster subcollection per class."
+    },
+    "/joinCodes/{code}": {
+      "schema": { "$ref": "#/entities/JoinCodeLookup" },
+      "description": "Direct lookup from 6-character join code to eventId."
+    },
+    "/events/{eventId}": {
+      "schema": { "$ref": "#/entities/SeatEvent" },
+      "description": "Seat-change event state and configuration."
+    },
+    "/events/{eventId}/participants/{studentId}": {
+      "schema": { "$ref": "#/entities/EventParticipant" },
+      "description": "Attendance, check-in, and device UID binding per student."
+    },
+    "/events/{eventId}/seats/{seatId}": {
+      "schema": { "$ref": "#/entities/EventSeat" },
+      "description": "Classroom seat grid cells and assignments."
+    },
+    "/events/{eventId}/preferences/{prefId}": {
+      "schema": { "$ref": "#/entities/SeatPreference" },
+      "description": "Private seat preferences readable only by student and host teacher."
+    },
+    "/events/{eventId}/battles/{battleId}": {
+      "schema": { "$ref": "#/entities/SeatBattle" },
+      "description": "Contested seat RPS battle and tournament state."
+    },
+    "/events/{eventId}/battles/{battleId}/choices/{choiceId}": {
+      "schema": { "$ref": "#/entities/BattleChoice" },
+      "description": "Private immutable RPS hand choices readable only by submitter and host teacher."
+    },
+    "/events/{eventId}/assignments/{studentId}": {
+      "schema": { "$ref": "#/entities/SeatAssignment" },
+      "description": "Confirmed seat assignments for present students."
+    }
+  }
+}
