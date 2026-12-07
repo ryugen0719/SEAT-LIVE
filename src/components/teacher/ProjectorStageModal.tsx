@@ -4,11 +4,13 @@ import { QRCodeSVG } from 'qrcode.react';
 import {
   ArrowRight,
   ArrowUpDown,
+  Brain,
   CheckCircle2,
   Clock,
   Columns2,
   Eye,
   EyeOff,
+  Layers,
   LayoutGrid,
   Lock,
   Maximize2,
@@ -17,22 +19,41 @@ import {
   Shuffle,
   Sparkles,
   Swords,
+  Timer,
   Trophy,
   X,
 } from 'lucide-react';
+import { isGiantKilling } from '../../engine/rps';
 import {
   AttendanceStatus,
   BattleStatus,
   EVENT_STATUS_LABELS,
   EventStatus,
+  isGroupMiniGame,
+  MINI_GAME_SHORT_LABELS,
+  MiniGameType,
   ParticipantStatus,
   RPS_HAND_LABELS,
+  SCHEMA_LIMITS,
 } from '../../engine/types';
 import { EventBundle } from '../../services/storeTypes';
 import { CountdownTimer } from '../CountdownTimer';
 import { PhaseProgressBar } from '../PhaseProgressBar';
 import { RpsHandIcon } from '../RpsHandIcon';
 import { SeatMap } from '../SeatMap';
+
+function MiniGameBadgeIcon({ gameType, className = 'w-4 h-4' }: { gameType: MiniGameType; className?: string }) {
+  switch (gameType) {
+    case MiniGameType.NUMBER_CARD:
+      return <Layers className={className} />;
+    case MiniGameType.TIMER_STOP:
+      return <Timer className={className} />;
+    case MiniGameType.MEMORY_GRID:
+      return <Brain className={className} />;
+    default:
+      return <Swords className={className} />;
+  }
+}
 
 interface PrimaryControl {
   label: string;
@@ -500,11 +521,11 @@ export function ProjectorStageModal({
                   </div>
                   <div>
                     <div className="text-xs font-bold text-amber-800">
-                      第{currentRound}希望 じゃんけん争奪戦
+                      第{currentRound}希望 ミニゲーム争奪戦
                     </div>
                     <h2 className="text-lg sm:text-2xl font-extrabold text-slate-900 leading-tight">
                       {incompleteBattles.length > 0
-                        ? `残り ${incompleteBattles.length} 件の対戦が進行中`
+                        ? `残り ${incompleteBattles.length} 件の争奪戦が進行中`
                         : 'すべての争奪戦が決着しました！'}
                     </h2>
                   </div>
@@ -570,7 +591,7 @@ export function ProjectorStageModal({
                     : 'space-y-4'
                 }
               >
-                {/* Live VS Arena Cards */}
+                {/* Live Multi-Game Arena Cards */}
                 {battleLayout !== 'map' && (
                   <div
                     className={
@@ -583,6 +604,7 @@ export function ProjectorStageModal({
                       const activeMatch = battle.matches.find(
                         (m) => m.matchId === battle.currentMatchId,
                       );
+                      const isGroup = isGroupMiniGame(battle.gameType);
                       const matchChoices = activeMatch
                         ? bundle.choices.filter(
                             (c) =>
@@ -591,13 +613,12 @@ export function ProjectorStageModal({
                               c.subRound === activeMatch.subRound,
                           )
                         : [];
+                      const submittedIds = new Set(matchChoices.map((c) => c.studentId));
                       const playerASubmitted = Boolean(
-                        activeMatch?.playerAId &&
-                          matchChoices.some((c) => c.studentId === activeMatch.playerAId),
+                        activeMatch?.playerAId && submittedIds.has(activeMatch.playerAId),
                       );
                       const playerBSubmitted = Boolean(
-                        activeMatch?.playerBId &&
-                          matchChoices.some((c) => c.studentId === activeMatch.playerBId),
+                        activeMatch?.playerBId && submittedIds.has(activeMatch.playerBId),
                       );
                       const winnerName = battle.winnerStudentId
                         ? presentParticipants.find((p) => p.studentId === battle.winnerStudentId)
@@ -607,6 +628,9 @@ export function ProjectorStageModal({
                         .reverse()
                         .find((m) => m.resolution !== null);
                       const isCompleted = battle.status === BattleStatus.COMPLETED;
+                      const groupParticipantIds =
+                        activeMatch?.groupParticipantIds ?? battle.participantIds;
+                      const groupResults = lastFinished?.revealedGroupResults ?? [];
 
                       return (
                         <motion.div
@@ -623,7 +647,7 @@ export function ProjectorStageModal({
                         >
                           {/* Battle Card Header */}
                           <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
                               <span
                                 className={`font-mono text-lg sm:text-xl font-extrabold ${
                                   isCompleted ? 'text-[#143B2E]' : 'text-slate-900'
@@ -631,8 +655,12 @@ export function ProjectorStageModal({
                               >
                                 座席 {battle.targetSeatLabel}
                               </span>
+                              <span className="inline-flex items-center gap-1 text-xs font-extrabold text-amber-900 bg-amber-50 border border-amber-200 rounded-md px-2 py-0.5">
+                                <MiniGameBadgeIcon gameType={battle.gameType} className="w-3.5 h-3.5" />
+                                {MINI_GAME_SHORT_LABELS[battle.gameType]}
+                              </span>
                               <span className="text-xs font-semibold text-slate-500 tabular-nums">
-                                対象 {battle.participantIds.length}名
+                                {battle.participantIds.length}名
                               </span>
                             </div>
                             {activeMatch?.deadlineMs && !isCompleted && (
@@ -667,146 +695,293 @@ export function ProjectorStageModal({
                                 </div>
                               </div>
 
-                              {lastFinished?.revealedHandA && lastFinished?.revealedHandB && (
-                                <div className="pt-2.5 border-t border-white/15 flex items-center justify-between gap-2 text-xs text-white/90">
-                                  <span className="inline-flex items-center gap-1.5 font-semibold truncate">
-                                    <RpsHandIcon
-                                      hand={lastFinished.revealedHandA}
-                                      className="w-5 h-5 text-amber-200 shrink-0"
-                                    />
-                                    <span className="truncate">
-                                      {lastFinished.playerAName}（{RPS_HAND_LABELS[lastFinished.revealedHandA]}）
+                              {/* RPS Final Reveal */}
+                              {battle.gameType === MiniGameType.RPS &&
+                                lastFinished?.revealedHandA &&
+                                lastFinished?.revealedHandB && (
+                                  <div className="pt-2.5 border-t border-white/15 flex items-center justify-between gap-2 text-xs text-white/90">
+                                    <span className="inline-flex items-center gap-1.5 font-semibold truncate">
+                                      <RpsHandIcon
+                                        hand={lastFinished.revealedHandA}
+                                        className="w-5 h-5 text-amber-200 shrink-0"
+                                      />
+                                      <span className="truncate">
+                                        {lastFinished.playerAName}（{RPS_HAND_LABELS[lastFinished.revealedHandA]}）
+                                      </span>
                                     </span>
-                                  </span>
-                                  <span className="text-white/50 font-bold shrink-0">vs</span>
-                                  <span className="inline-flex items-center gap-1.5 font-semibold truncate">
-                                    <span className="truncate">
-                                      {lastFinished.playerBName}（{RPS_HAND_LABELS[lastFinished.revealedHandB]}）
+                                    <span className="text-white/50 font-bold shrink-0">vs</span>
+                                    <span className="inline-flex items-center gap-1.5 font-semibold truncate">
+                                      <span className="truncate">
+                                        {lastFinished.playerBName}（{RPS_HAND_LABELS[lastFinished.revealedHandB]}）
+                                      </span>
+                                      <RpsHandIcon
+                                        hand={lastFinished.revealedHandB}
+                                        className="w-5 h-5 text-amber-200 shrink-0"
+                                      />
                                     </span>
-                                    <RpsHandIcon
-                                      hand={lastFinished.revealedHandB}
-                                      className="w-5 h-5 text-amber-200 shrink-0"
-                                    />
-                                  </span>
+                                  </div>
+                                )}
+
+                              {/* Number Card Final Reveal */}
+                              {battle.gameType === MiniGameType.NUMBER_CARD &&
+                                lastFinished?.revealedCardA != null &&
+                                lastFinished?.revealedCardB != null && (
+                                  <div className="pt-2.5 border-t border-white/15 space-y-1.5">
+                                    {isGiantKilling(
+                                      lastFinished.revealedCardA,
+                                      lastFinished.revealedCardB,
+                                    ) && (
+                                      <div className="text-center text-xs font-extrabold text-amber-300">
+                                        ジャイアントキリング！ 1が5を撃破！
+                                      </div>
+                                    )}
+                                    <div className="flex items-center justify-between gap-2 text-xs sm:text-sm text-white/95 font-mono tabular-nums">
+                                      <span className="font-bold truncate">
+                                        {lastFinished.playerAName}［{lastFinished.revealedCardA}］
+                                      </span>
+                                      <span className="text-white/50 shrink-0">vs</span>
+                                      <span className="font-bold truncate">
+                                        {lastFinished.playerBName}［{lastFinished.revealedCardB}］
+                                      </span>
+                                    </div>
+                                  </div>
+                                )}
+
+                              {/* Group Game Ranked Podium (TIMER_STOP & MEMORY_GRID) */}
+                              {isGroup && groupResults.length > 0 && (
+                                <div className="pt-2.5 border-t border-white/15 space-y-1">
+                                  {groupResults.slice(0, 5).map((entry) => (
+                                    <div
+                                      key={entry.studentId}
+                                      className={`flex items-center justify-between gap-2 text-xs sm:text-sm rounded-lg px-2 py-1 ${
+                                        entry.studentId === battle.winnerStudentId
+                                          ? 'bg-white/15 font-extrabold text-amber-200'
+                                          : 'text-white/85'
+                                      }`}
+                                    >
+                                      <span className="truncate">
+                                        <span className="font-mono mr-1.5">
+                                          {entry.submitted ? `${entry.rank}位` : '未'}
+                                        </span>
+                                        {entry.displayName}
+                                      </span>
+                                      <span className="font-mono tabular-nums shrink-0">
+                                        {!entry.submitted
+                                          ? '未提出'
+                                          : battle.gameType === MiniGameType.TIMER_STOP &&
+                                              entry.elapsedMs != null
+                                            ? `${(entry.elapsedMs / 1000).toFixed(2)}秒 (${
+                                                entry.elapsedMs >= SCHEMA_LIMITS.TIMER_TARGET_MS
+                                                  ? '+'
+                                                  : '-'
+                                              }${(
+                                                Math.abs(
+                                                  entry.elapsedMs - SCHEMA_LIMITS.TIMER_TARGET_MS,
+                                                ) / 1000
+                                              ).toFixed(2)}s)`
+                                            : `${entry.memoryScore ?? 0}/5問${
+                                                entry.elapsedMs != null
+                                                  ? ` (${(entry.elapsedMs / 1000).toFixed(1)}s)`
+                                                  : ''
+                                              }`}
+                                      </span>
+                                    </div>
+                                  ))}
                                 </div>
                               )}
                             </motion.div>
                           ) : activeMatch ? (
-                            <div className="space-y-3">
-                              {/* Draw Callout if consecutive draws occurred */}
-                              {activeMatch.consecutiveDraws > 0 && (
-                                <div className="rounded-xl bg-amber-100 border border-amber-300 px-3.5 py-2 flex items-center justify-between gap-2 text-amber-950">
-                                  <span className="text-xs sm:text-sm font-extrabold">
-                                    あいこ {activeMatch.consecutiveDraws}回目！もう一回！
+                            isGroup ? (
+                              /* Simultaneous Group Showdown Progress (Times/Scores strictly hidden until finished!) */
+                              <div className="space-y-3">
+                                <div className="rounded-xl bg-[#F6F8F7] border border-slate-200 px-3.5 py-2 text-xs font-bold text-slate-700 flex items-center justify-between gap-2">
+                                  <span>
+                                    {battle.gameType === MiniGameType.TIMER_STOP
+                                      ? '5.00秒ピッタリ止め 全員一斉計測中（結果非公開）'
+                                      : '12マス位置記憶（8秒暗記→全5問）全員一斉挑戦中'}
                                   </span>
-                                  {activeMatch.revealedHandA && (
-                                    <span className="inline-flex items-center gap-1 text-xs font-bold">
-                                      <RpsHandIcon
-                                        hand={activeMatch.revealedHandA}
-                                        className="w-4 h-4"
-                                      />
-                                      お互い{RPS_HAND_LABELS[activeMatch.revealedHandA]}
+                                  <span className="font-mono tabular-nums text-[#143B2E] shrink-0">
+                                    {submittedIds.size}/{groupParticipantIds.length}名完了
+                                  </span>
+                                </div>
+
+                                <div className="grid grid-cols-2 gap-2">
+                                  {groupParticipantIds.map((pid) => {
+                                    const pName =
+                                      presentParticipants.find((p) => p.studentId === pid)
+                                        ?.displayName ?? pid;
+                                    const done = submittedIds.has(pid);
+                                    return (
+                                      <div
+                                        key={pid}
+                                        className={`rounded-xl border px-3 py-2.5 flex items-center justify-between gap-2 transition-colors ${
+                                          done
+                                            ? 'bg-[#EDF5F1] border-[#143B2E]/40'
+                                            : 'bg-[#F6F8F7] border-slate-200'
+                                        }`}
+                                      >
+                                        <span className="text-sm sm:text-base font-extrabold text-slate-900 truncate">
+                                          {pName}
+                                        </span>
+                                        <span
+                                          className={`inline-flex items-center gap-1 text-xs font-bold shrink-0 ${
+                                            done ? 'text-[#143B2E]' : 'text-amber-700'
+                                          }`}
+                                        >
+                                          {done ? (
+                                            <>
+                                              <CheckCircle2 className="w-3.5 h-3.5" />
+                                              完了！
+                                            </>
+                                          ) : (
+                                            <>
+                                              <Clock className="w-3.5 h-3.5" />
+                                              挑戦中
+                                            </>
+                                          )}
+                                        </span>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+
+                                <div className="flex items-center justify-between text-xs text-slate-500 pt-0.5">
+                                  <span>全員完了すると自動でランキングを発表します</span>
+                                  <button
+                                    type="button"
+                                    disabled={busyAction !== null}
+                                    onClick={() => onResolveBattleTimeout(battle.battleId)}
+                                    className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 shrink-0"
+                                  >
+                                    時間切れ判定
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              /* 1v1 Head-to-Head VS Showdown (RPS & Number Card) */
+                              <div className="space-y-3">
+                                {activeMatch.consecutiveDraws > 0 && (
+                                  <div className="rounded-xl bg-amber-100 border border-amber-300 px-3.5 py-2 flex items-center justify-between gap-2 text-amber-950">
+                                    <span className="text-xs sm:text-sm font-extrabold">
+                                      {battle.gameType === MiniGameType.NUMBER_CARD
+                                        ? `引き分け ${activeMatch.consecutiveDraws}回目！もう一回！`
+                                        : `あいこ ${activeMatch.consecutiveDraws}回目！もう一回！`}
                                     </span>
-                                  )}
-                                </div>
-                              )}
+                                    {battle.gameType === MiniGameType.RPS &&
+                                      activeMatch.revealedHandA && (
+                                        <span className="inline-flex items-center gap-1 text-xs font-bold">
+                                          <RpsHandIcon
+                                            hand={activeMatch.revealedHandA}
+                                            className="w-4 h-4"
+                                          />
+                                          お互い{RPS_HAND_LABELS[activeMatch.revealedHandA]}
+                                        </span>
+                                      )}
+                                    {battle.gameType === MiniGameType.NUMBER_CARD &&
+                                      activeMatch.revealedCardA != null && (
+                                        <span className="font-mono text-xs font-bold">
+                                          お互い［{activeMatch.revealedCardA}］
+                                        </span>
+                                      )}
+                                  </div>
+                                )}
 
-                              {/* High-Contrast VS Showdown Box */}
-                              <div className="grid grid-cols-11 items-stretch gap-2">
-                                {/* Player A */}
-                                <div
-                                  className={`col-span-5 rounded-xl border p-3 text-center flex flex-col items-center justify-center gap-1.5 transition-colors ${
-                                    playerASubmitted
-                                      ? 'bg-[#EDF5F1] border-[#143B2E]/40'
-                                      : 'bg-[#F6F8F7] border-slate-200'
-                                  }`}
-                                >
+                                <div className="grid grid-cols-11 items-stretch gap-2">
                                   <div
-                                    className={`font-extrabold text-slate-950 leading-tight break-words w-full ${
-                                      battleLayout === 'arena'
-                                        ? 'text-xl sm:text-2xl'
-                                        : 'text-lg sm:text-xl'
+                                    className={`col-span-5 rounded-xl border p-3 text-center flex flex-col items-center justify-center gap-1.5 transition-colors ${
+                                      playerASubmitted
+                                        ? 'bg-[#EDF5F1] border-[#143B2E]/40'
+                                        : 'bg-[#F6F8F7] border-slate-200'
                                     }`}
                                   >
-                                    {activeMatch.playerAName}
+                                    <div
+                                      className={`font-extrabold text-slate-950 leading-tight break-words w-full ${
+                                        battleLayout === 'arena'
+                                          ? 'text-xl sm:text-2xl'
+                                          : 'text-lg sm:text-xl'
+                                      }`}
+                                    >
+                                      {activeMatch.playerAName}
+                                    </div>
+                                    <div
+                                      className={`inline-flex items-center gap-1 text-xs font-bold ${
+                                        playerASubmitted ? 'text-[#143B2E]' : 'text-amber-700'
+                                      }`}
+                                    >
+                                      {playerASubmitted ? (
+                                        <>
+                                          <CheckCircle2 className="w-3.5 h-3.5" />
+                                          準備完了！
+                                        </>
+                                      ) : (
+                                        <>
+                                          <Clock className="w-3.5 h-3.5" />
+                                          選択中...
+                                        </>
+                                      )}
+                                    </div>
                                   </div>
+
+                                  <div className="col-span-1 flex items-center justify-center">
+                                    <span className="font-display text-sm sm:text-base font-black text-amber-600">
+                                      VS
+                                    </span>
+                                  </div>
+
                                   <div
-                                    className={`inline-flex items-center gap-1 text-xs font-bold ${
-                                      playerASubmitted ? 'text-[#143B2E]' : 'text-amber-700'
+                                    className={`col-span-5 rounded-xl border p-3 text-center flex flex-col items-center justify-center gap-1.5 transition-colors ${
+                                      playerBSubmitted
+                                        ? 'bg-[#EDF5F1] border-[#143B2E]/40'
+                                        : 'bg-[#F6F8F7] border-slate-200'
                                     }`}
                                   >
-                                    {playerASubmitted ? (
-                                      <>
-                                        <CheckCircle2 className="w-3.5 h-3.5" />
-                                        準備完了！
-                                      </>
-                                    ) : (
-                                      <>
-                                        <Clock className="w-3.5 h-3.5" />
-                                        選択中...
-                                      </>
-                                    )}
+                                    <div
+                                      className={`font-extrabold text-slate-950 leading-tight break-words w-full ${
+                                        battleLayout === 'arena'
+                                          ? 'text-xl sm:text-2xl'
+                                          : 'text-lg sm:text-xl'
+                                      }`}
+                                    >
+                                      {activeMatch.playerBName}
+                                    </div>
+                                    <div
+                                      className={`inline-flex items-center gap-1 text-xs font-bold ${
+                                        playerBSubmitted ? 'text-[#143B2E]' : 'text-amber-700'
+                                      }`}
+                                    >
+                                      {playerBSubmitted ? (
+                                        <>
+                                          <CheckCircle2 className="w-3.5 h-3.5" />
+                                          準備完了！
+                                        </>
+                                      ) : (
+                                        <>
+                                          <Clock className="w-3.5 h-3.5" />
+                                          選択中...
+                                        </>
+                                      )}
+                                    </div>
                                   </div>
                                 </div>
 
-                                {/* VS Divider */}
-                                <div className="col-span-1 flex items-center justify-center">
-                                  <span className="font-display text-sm sm:text-base font-black text-amber-600">
-                                    VS
+                                <div className="flex items-center justify-between text-xs text-slate-500 pt-0.5">
+                                  <span className="tabular-nums font-medium">
+                                    {activeMatch.bracketRound}回戦 · {activeMatch.subRound}本目
+                                    {battle.gameType === MiniGameType.NUMBER_CARD
+                                      ? ' · 1は5に勝つ'
+                                      : ''}
                                   </span>
-                                </div>
-
-                                {/* Player B */}
-                                <div
-                                  className={`col-span-5 rounded-xl border p-3 text-center flex flex-col items-center justify-center gap-1.5 transition-colors ${
-                                    playerBSubmitted
-                                      ? 'bg-[#EDF5F1] border-[#143B2E]/40'
-                                      : 'bg-[#F6F8F7] border-slate-200'
-                                  }`}
-                                >
-                                  <div
-                                    className={`font-extrabold text-slate-950 leading-tight break-words w-full ${
-                                      battleLayout === 'arena'
-                                        ? 'text-xl sm:text-2xl'
-                                        : 'text-lg sm:text-xl'
-                                    }`}
+                                  <button
+                                    type="button"
+                                    disabled={busyAction !== null}
+                                    onClick={() => onResolveBattleTimeout(battle.battleId)}
+                                    className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50"
                                   >
-                                    {activeMatch.playerBName}
-                                  </div>
-                                  <div
-                                    className={`inline-flex items-center gap-1 text-xs font-bold ${
-                                      playerBSubmitted ? 'text-[#143B2E]' : 'text-amber-700'
-                                    }`}
-                                  >
-                                    {playerBSubmitted ? (
-                                      <>
-                                        <CheckCircle2 className="w-3.5 h-3.5" />
-                                        準備完了！
-                                      </>
-                                    ) : (
-                                      <>
-                                        <Clock className="w-3.5 h-3.5" />
-                                        選択中...
-                                      </>
-                                    )}
-                                  </div>
+                                    時間切れ判定
+                                  </button>
                                 </div>
                               </div>
-
-                              <div className="flex items-center justify-between text-xs text-slate-500 pt-0.5">
-                                <span className="tabular-nums font-medium">
-                                  {activeMatch.bracketRound}回戦 · {activeMatch.subRound}本目
-                                </span>
-                                <button
-                                  type="button"
-                                  disabled={busyAction !== null}
-                                  onClick={() => onResolveBattleTimeout(battle.battleId)}
-                                  className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                                >
-                                  時間切れ判定
-                                </button>
-                              </div>
-                            </div>
+                            )
                           ) : null}
                         </motion.div>
                       );

@@ -19,6 +19,7 @@ import {
   Maximize2,
 } from 'lucide-react';
 import { verifyDataIntegrity } from '../../engine/allocation';
+import { areAllActiveMatchChoicesSubmitted, isGiantKilling } from '../../engine/rps';
 import { isAttendanceEditable, isEventReadOnly } from '../../engine/stateMachine';
 import {
   ASSIGNMENT_TYPE_LABELS,
@@ -27,9 +28,15 @@ import {
   EVENT_STATUS_LABELS,
   EventSeat,
   EventStatus,
+  isGroupMiniGame,
   MatchResolution,
+  MINI_GAME_LABELS,
+  MINI_GAME_MODE_LABELS,
+  MiniGameMode,
+  MiniGameType,
   ParticipantStatus,
   RPS_HAND_LABELS,
+  SCHEMA_LIMITS,
 } from '../../engine/types';
 import { EventBundle, SeatLiveRepository } from '../../services/storeTypes';
 import { CountdownTimer } from '../CountdownTimer';
@@ -87,7 +94,7 @@ export function TeacherEventConsole({
     }
   }, [bundle?.event?.status]);
 
-  // Host auto-resolution engine for RPS matches when both players have submitted (Spec 10-1)
+  // Host auto-resolution engine for all 4 mini-games (both 1v1 and simultaneous group matches)
   useEffect(() => {
     if (!bundle?.event) return;
     if (
@@ -100,25 +107,11 @@ export function TeacherEventConsole({
     for (const battle of bundle.battles) {
       if (battle.status === BattleStatus.COMPLETED || !battle.currentMatchId) continue;
       const activeMatch = battle.matches.find((m) => m.matchId === battle.currentMatchId);
-      if (!activeMatch || !activeMatch.playerAId || !activeMatch.playerBId) continue;
+      if (!activeMatch) continue;
 
-      const hasA = bundle.choices.some(
-        (c) =>
-          c.battleId === battle.battleId &&
-          c.matchId === activeMatch.matchId &&
-          c.subRound === activeMatch.subRound &&
-          c.studentId === activeMatch.playerAId,
-      );
-      const hasB = bundle.choices.some(
-        (c) =>
-          c.battleId === battle.battleId &&
-          c.matchId === activeMatch.matchId &&
-          c.subRound === activeMatch.subRound &&
-          c.studentId === activeMatch.playerBId,
-      );
-
+      const allReady = areAllActiveMatchChoicesSubmitted(battle, activeMatch, bundle.choices);
       const lockKey = `${battle.battleId}_${activeMatch.matchId}_${activeMatch.subRound}`;
-      if (hasA && hasB && !resolvingMatchesRef.current.has(lockKey)) {
+      if (allReady && !resolvingMatchesRef.current.has(lockKey)) {
         resolvingMatchesRef.current.add(lockKey);
         void repo
           .resolveBattleMatch(eventId, battle.battleId, false)
@@ -417,14 +410,14 @@ export function TeacherEventConsole({
     }
     if (event.status === EventStatus.BATTLE_1 || event.status === EventStatus.BATTLE_2) {
       return {
-        label: '他生徒のじゃんけんの手を送信',
+        label: '他生徒のミニゲーム回答を送信',
         onClick: () =>
           void runAction('demo-rps', async () => {
             await repo.demoHelpers!.simulateOtherStudentsRpsChoices(
               event.id,
               demoActiveStudentId ?? undefined,
             );
-            setNotice('進行中のじゃんけんに他生徒の手を送信しました。');
+            setNotice('進行中のミニゲームに他生徒の回答を送信しました。');
           }),
       };
     }
@@ -462,7 +455,7 @@ export function TeacherEventConsole({
     }
     if (event.status === EventStatus.BATTLE_1 || event.status === EventStatus.BATTLE_2) {
       return {
-        label: 'じゃんけん争奪戦',
+        label: 'ミニゲーム争奪戦',
         value: `${completedBattlesCount}`,
         sub: `/ ${battles.length}件完了（残 ${incompleteBattles.length}）`,
         percent: battlePercent,
@@ -486,11 +479,11 @@ export function TeacherEventConsole({
       return `QRコードまたは参加コード（${event.joinCode}）を共有し、準備ができたら第1希望受付を開始してください。`;
     }
     if (event.status === EventStatus.PREFERENCE_1 || event.status === EventStatus.PREFERENCE_2) {
-      return '生徒が希望席を提出中です。締め切ると単独希望は即確定し、重複席のみじゃんけん争奪戦が生成されます。';
+      return `生徒が希望席を提出中です。締め切ると単独希望は即確定し、重複席は「${MINI_GAME_MODE_LABELS[event.miniGameMode]}」で争奪戦を行います。`;
     }
     if (event.status === EventStatus.BATTLE_1 || event.status === EventStatus.BATTLE_2) {
       return incompleteBattles.length > 0
-        ? `残り ${incompleteBattles.length} 件の争奪戦が進行中です。両者が手を出すと自動で勝敗が確定します。`
+        ? `残り ${incompleteBattles.length} 件の争奪戦が進行中です。参加者の回答が揃うと自動で勝敗が確定します。`
         : 'すべての争奪戦が完了しました！次のフェーズへ進んでください。';
     }
     if (event.status === EventStatus.FINAL_REVIEW) {
@@ -533,6 +526,10 @@ export function TeacherEventConsole({
               </span>
               <span aria-hidden="true">·</span>
               <span>有効 {event.availableSeatCount}席</span>
+              <span aria-hidden="true">·</span>
+              <span>
+                ミニゲーム <strong className="text-slate-900">{MINI_GAME_MODE_LABELS[event.miniGameMode]}</strong>
+              </span>
             </div>
           </div>
         </div>
@@ -799,7 +796,7 @@ export function TeacherEventConsole({
                   : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            じゃんけん争奪戦（{battles.length}件{incompleteBattles.length > 0 ? ` · 残${incompleteBattles.length}` : ''}）
+            ミニゲーム争奪戦（{battles.length}件{incompleteBattles.length > 0 ? ` · 残${incompleteBattles.length}` : ''}）
           </button>
         </div>
 
@@ -832,10 +829,42 @@ export function TeacherEventConsole({
           {/* Giant Full-Width Classroom Seat Map */}
           <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 lg:p-6">
             {(event.status === EventStatus.SETUP || adjustingStudentId) && (
-              <div className="mb-3 rounded-xl bg-[#F6F8F7] border border-slate-200 px-3.5 py-2 text-xs font-medium text-slate-700">
-                {event.status === EventStatus.SETUP
-                  ? '座席をクリックすると「使用不可（空席固定）」を切り替えられます。'
-                  : '空いている有効座席をクリックして、選択中の生徒を手動割り当てします。'}
+              <div className="mb-3 rounded-xl bg-[#F6F8F7] border border-slate-200 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs font-medium text-slate-700">
+                <span>
+                  {event.status === EventStatus.SETUP
+                    ? '座席をクリックすると「使用不可（空席固定）」を切り替えられます。'
+                    : '空いている有効座席をクリックして、選択中の生徒を手動割り当てします。'}
+                </span>
+                {event.status === EventStatus.SETUP && (
+                  <div className="flex items-center gap-2 shrink-0">
+                    <label htmlFor="setup-minigame-select" className="font-bold text-slate-700">
+                      ミニゲーム：
+                    </label>
+                    <select
+                      id="setup-minigame-select"
+                      value={event.miniGameMode}
+                      disabled={busyAction !== null}
+                      onChange={(e) => {
+                        const nextMode = e.target.value as MiniGameMode;
+                        void runAction('update-minigame', () =>
+                          repo.updateSetupConfig(event.id, {
+                            absentSeatPolicy: event.absentSeatPolicy,
+                            miniGameMode: nextMode,
+                            preferenceTimeLimitSec: event.preferenceTimeLimitSec,
+                            rpsTimeLimitSec: event.rpsTimeLimitSec,
+                          }),
+                        );
+                      }}
+                      className="h-8 px-2.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-900"
+                    >
+                      {(Object.values(MiniGameMode) as MiniGameMode[]).map((mode) => (
+                        <option key={mode} value={mode}>
+                          {MINI_GAME_MODE_LABELS[mode]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
               </div>
             )}
 
@@ -1145,7 +1174,7 @@ export function TeacherEventConsole({
         </div>
       )}
 
-      {/* TAB 3: Live RPS Battles Monitor */}
+      {/* TAB 3: Live Mini-Game Battles Monitor */}
       {activeTab === 'battles' && (
         <div className="space-y-4">
           {battles.length === 0 ? (
@@ -1156,17 +1185,26 @@ export function TeacherEventConsole({
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {battles.map((battle) => {
                 const activeMatch = battle.matches.find((m) => m.matchId === battle.currentMatchId);
-                const submittedCount = activeMatch
+                const isGroup = isGroupMiniGame(battle.gameType);
+                const matchChoices = activeMatch
                   ? choices.filter(
                       (c) =>
                         c.battleId === battle.battleId &&
                         c.matchId === activeMatch.matchId &&
                         c.subRound === activeMatch.subRound,
-                    ).length
-                  : 0;
+                    )
+                  : [];
+                const submittedIdSet = new Set(matchChoices.map((c) => c.studentId));
+                const expectedCount = isGroup
+                  ? (activeMatch?.groupParticipantIds ?? battle.participantIds).length
+                  : 2;
                 const winnerName = battle.winnerStudentId
                   ? participants.find((p) => p.studentId === battle.winnerStudentId)?.displayName
                   : null;
+                const groupResults =
+                  battle.matches[0]?.revealedGroupResults && battle.matches[0].revealedGroupResults.length > 0
+                    ? battle.matches[0].revealedGroupResults
+                    : null;
 
                 return (
                   <div
@@ -1175,14 +1213,17 @@ export function TeacherEventConsole({
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div>
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <Swords className="w-4 h-4 text-[#143B2E]" />
                           <h3 className="text-base font-bold text-slate-900">
                             座席 {battle.targetSeatLabel} 争奪戦（第{battle.round}希望）
                           </h3>
+                          <span className="text-xs font-extrabold text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-2 py-0.5">
+                            {MINI_GAME_LABELS[battle.gameType]}
+                          </span>
                         </div>
                         <p className="text-xs text-slate-500 mt-1 tabular-nums">
-                          対象者 {battle.participantIds.length}名 ·{' '}
+                          対象者 {battle.participantIds.length}名（{isGroup ? '全員一斉決着' : '1対1トーナメント'}） ·{' '}
                           {battle.status === BattleStatus.COMPLETED
                             ? winnerName
                               ? `勝者: ${winnerName}`
@@ -1207,20 +1248,47 @@ export function TeacherEventConsole({
                       <div className="bg-[#F6F8F7] border border-slate-200 rounded-xl p-3.5 space-y-2.5">
                         <div className="flex items-center justify-between text-xs text-slate-600">
                           <span>
-                            {activeMatch.bracketRound}回戦 · {activeMatch.subRound}本目
-                            {activeMatch.consecutiveDraws > 0
-                              ? `（あいこ ${activeMatch.consecutiveDraws}回）`
-                              : ''}
+                            {isGroup
+                              ? '全員同時チャレンジ中'
+                              : `${activeMatch.bracketRound}回戦 · ${activeMatch.subRound}本目${
+                                  activeMatch.consecutiveDraws > 0
+                                    ? `（引き分け ${activeMatch.consecutiveDraws}回）`
+                                    : ''
+                                }`}
                           </span>
                           <span className="font-mono tabular-nums font-semibold text-slate-900">
-                            提出 {submittedCount} / 2名
+                            提出 {submittedIdSet.size} / {expectedCount}名
                           </span>
                         </div>
-                        <div className="flex items-center justify-between text-sm font-bold text-slate-900">
-                          <span>{activeMatch.playerAName}</span>
-                          <span className="text-xs font-normal text-slate-400">VS</span>
-                          <span>{activeMatch.playerBName}</span>
-                        </div>
+
+                        {isGroup ? (
+                          <div className="flex flex-wrap gap-1.5">
+                            {(activeMatch.groupParticipantIds ?? battle.participantIds).map((pid) => {
+                              const pName =
+                                participants.find((p) => p.studentId === pid)?.displayName ?? pid;
+                              const done = submittedIdSet.has(pid);
+                              return (
+                                <span
+                                  key={pid}
+                                  className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${
+                                    done
+                                      ? 'bg-[#EDF5F1] border-[#143B2E]/30 text-[#143B2E]'
+                                      : 'bg-white border-slate-200 text-slate-600'
+                                  }`}
+                                >
+                                  {pName}：{done ? '提出済' : '挑戦中'}
+                                </span>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <div className="flex items-center justify-between text-sm font-bold text-slate-900">
+                            <span>{activeMatch.playerAName}</span>
+                            <span className="text-xs font-normal text-slate-400">VS</span>
+                            <span>{activeMatch.playerBName}</span>
+                          </div>
+                        )}
+
                         <div className="flex items-center justify-end gap-2 pt-1">
                           <button
                             type="button"
@@ -1238,37 +1306,73 @@ export function TeacherEventConsole({
                       </div>
                     )}
 
-                    {/* Match History / Bracket */}
-                    <div className="space-y-1.5">
-                      {battle.matches.map((m) => (
-                        <div
-                          key={m.matchId}
-                          className="flex items-center justify-between text-xs py-1.5 border-b border-slate-100 last:border-b-0"
-                        >
-                          <span className="text-slate-700">
-                            R{m.bracketRound}: {m.playerAName ?? '—'}
-                            {m.playerBName ? ` vs ${m.playerBName}` : '（不戦勝）'}
-                          </span>
-                          <span className="text-slate-500 tabular-nums">
-                            {m.resolution === MatchResolution.BYE
-                              ? '不戦勝'
-                              : m.winnerId
-                                ? `勝: ${
-                                    m.winnerId === m.playerAId ? m.playerAName : m.playerBName
-                                  }${
-                                    m.revealedHandA && m.revealedHandB
-                                      ? ` (${RPS_HAND_LABELS[m.revealedHandA]}/${RPS_HAND_LABELS[m.revealedHandB]})`
-                                      : ''
-                                  }`
-                                : m.resolution === MatchResolution.DOUBLE_FORFEIT
-                                  ? '両者不戦敗'
-                                  : m.matchId === battle.currentMatchId
-                                    ? '対戦中'
-                                    : '待機中'}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
+                    {/* Completed Group Podium OR Bracket Match History */}
+                    {isGroup && groupResults ? (
+                      <div className="space-y-1.5">
+                        {groupResults.map((r) => (
+                          <div
+                            key={r.studentId}
+                            className="flex items-center justify-between text-xs py-1.5 border-b border-slate-100 last:border-b-0"
+                          >
+                            <span
+                              className={
+                                r.studentId === battle.winnerStudentId
+                                  ? 'font-extrabold text-[#143B2E]'
+                                  : 'text-slate-700'
+                              }
+                            >
+                              {r.submitted ? `${r.rank}位` : '未'}: {r.displayName}
+                            </span>
+                            <span className="font-mono tabular-nums text-slate-600">
+                              {!r.submitted
+                                ? '未提出'
+                                : battle.gameType === MiniGameType.TIMER_STOP && r.elapsedMs != null
+                                  ? `${(r.elapsedMs / 1000).toFixed(2)}秒（誤差 ${
+                                      r.elapsedMs >= SCHEMA_LIMITS.TIMER_TARGET_MS ? '+' : '-'
+                                    }${(Math.abs(r.elapsedMs - SCHEMA_LIMITS.TIMER_TARGET_MS) / 1000).toFixed(2)}秒）`
+                                  : `${r.memoryScore ?? 0} / 5 問正解${
+                                      r.elapsedMs != null ? ` (${(r.elapsedMs / 1000).toFixed(1)}秒)` : ''
+                                    }`}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : !isGroup ? (
+                      <div className="space-y-1.5">
+                        {battle.matches.map((m) => (
+                          <div
+                            key={m.matchId}
+                            className="flex items-center justify-between text-xs py-1.5 border-b border-slate-100 last:border-b-0"
+                          >
+                            <span className="text-slate-700">
+                              R{m.bracketRound}: {m.playerAName ?? '—'}
+                              {m.playerBName ? ` vs ${m.playerBName}` : '（不戦勝）'}
+                            </span>
+                            <span className="text-slate-500 tabular-nums">
+                              {m.resolution === MatchResolution.BYE
+                                ? '不戦勝'
+                                : m.winnerId
+                                  ? `勝: ${
+                                      m.winnerId === m.playerAId ? m.playerAName : m.playerBName
+                                    }${
+                                      m.revealedHandA && m.revealedHandB
+                                        ? ` (${RPS_HAND_LABELS[m.revealedHandA]}/${RPS_HAND_LABELS[m.revealedHandB]})`
+                                        : m.revealedCardA != null && m.revealedCardB != null
+                                          ? ` ([${m.revealedCardA}] vs [${m.revealedCardB}]${
+                                              isGiantKilling(m.revealedCardA, m.revealedCardB) ? ' 逆転!' : ''
+                                            })`
+                                          : ''
+                                    }`
+                                  : m.resolution === MatchResolution.DOUBLE_FORFEIT
+                                    ? '両者不戦敗'
+                                    : m.matchId === battle.currentMatchId
+                                      ? '対戦中'
+                                      : '待機中'}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : null}
                   </div>
                 );
               })}

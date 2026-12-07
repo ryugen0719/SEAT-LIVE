@@ -4,7 +4,11 @@ import {
   verifyDataIntegrity,
 } from '../engine/allocation';
 import { generateJoinCode, secureRandomInt } from '../engine/random';
-import { advanceBattleTournament, resolveMatchSubRound } from '../engine/rps';
+import {
+  advanceBattleTournament,
+  areAllActiveMatchChoicesSubmitted,
+  resolveActiveBattleMatch,
+} from '../engine/rps';
 import { canTransition } from '../engine/stateMachine';
 import {
   AbsentSeatPolicy,
@@ -17,8 +21,12 @@ import {
   EventParticipant,
   EventSeat,
   EventStatus,
+  isGroupMiniGame,
   makeSeatId,
   makeSeatLabel,
+  MiniGameType,
+  parseMiniGameMode,
+  parseMiniGameType,
   ParticipantStatus,
   RpsHand,
   SCHEMA_LIMITS,
@@ -271,6 +279,7 @@ export const demoRepository: SeatLiveRepository = {
       rows: input.classroom.rows,
       cols: input.classroom.cols,
       absentSeatPolicy: input.absentSeatPolicy,
+      miniGameMode: input.miniGameMode,
       preferenceTimeLimitSec: input.preferenceTimeLimitSec,
       rpsTimeLimitSec: input.rpsTimeLimitSec,
       phaseDeadlineMs: null,
@@ -300,15 +309,23 @@ export const demoRepository: SeatLiveRepository = {
       const allPrefs = db.preferences[eventId] ?? [];
       const allChoices = db.choices[eventId] ?? [];
 
+      const normalizedEvent = evt
+        ? { ...evt, miniGameMode: parseMiniGameMode(evt.miniGameMode) }
+        : null;
+      const normalizedBattles = (db.battles[eventId] ?? []).map((b) => ({
+        ...b,
+        gameType: parseMiniGameType(b.gameType),
+      }));
+
       const bundle: EventBundle = {
-        event: evt,
+        event: normalizedEvent,
         // Mirror Firestore privacy rule: students NEVER receive absent participants
         participants:
           role === 'teacher'
             ? allParticipants
             : allParticipants.filter((p) => p.attendance === AttendanceStatus.PRESENT),
         seats: db.seats[eventId] ?? [],
-        battles: db.battles[eventId] ?? [],
+        battles: normalizedBattles,
         assignments: db.assignments[eventId] ?? [],
         // Mirror Firestore privacy rule: students ONLY receive own preferences & own choices
         preferences: role === 'teacher' ? allPrefs : allPrefs.filter((p) => p.uid === viewerUid),
@@ -427,6 +444,7 @@ export const demoRepository: SeatLiveRepository = {
       preferences,
       existingAssignments,
       rpsTimeLimitSec: evt.rpsTimeLimitSec,
+      miniGameMode: parseMiniGameMode(evt.miniGameMode),
       nowMs: now,
     });
 
@@ -474,47 +492,37 @@ export const demoRepository: SeatLiveRepository = {
     const db = loadState();
     const evt = db.events[eventId];
     const battles = db.battles[eventId] ?? [];
-    const battle = battles.find((b) => b.battleId === battleId);
-    if (!evt || !battle || battle.status === BattleStatus.COMPLETED || !battle.currentMatchId) {
+    const battleRaw = battles.find((b) => b.battleId === battleId);
+    if (!evt || !battleRaw || battleRaw.status === BattleStatus.COMPLETED || !battleRaw.currentMatchId) {
       return;
     }
+    const battle: SeatBattle = {
+      ...battleRaw,
+      gameType: parseMiniGameType(battleRaw.gameType),
+    };
 
     const activeMatch = battle.matches.find((m) => m.matchId === battle.currentMatchId);
-    if (!activeMatch || !activeMatch.playerAId || !activeMatch.playerBId) return;
+    if (!activeMatch) return;
 
     const allChoices = db.choices[eventId] ?? [];
-    const handA =
-      allChoices.find(
-        (c) =>
-          c.battleId === battleId &&
-          c.matchId === activeMatch.matchId &&
-          c.subRound === activeMatch.subRound &&
-          c.studentId === activeMatch.playerAId,
-      )?.hand ?? null;
-    const handB =
-      allChoices.find(
-        (c) =>
-          c.battleId === battleId &&
-          c.matchId === activeMatch.matchId &&
-          c.subRound === activeMatch.subRound &&
-          c.studentId === activeMatch.playerBId,
-      )?.hand ?? null;
-
     const now = Date.now();
     const timedOut = forceTimeout || (activeMatch.deadlineMs !== null && now >= activeMatch.deadlineMs);
-    if ((!handA || !handB) && !timedOut) return;
+    const allSubmitted = areAllActiveMatchChoicesSubmitted(battle, activeMatch, allChoices);
+    if (!allSubmitted && !timedOut) return;
 
     const participants = db.participants[eventId] ?? [];
     const participantNames = Object.fromEntries(participants.map((p) => [p.studentId, p.displayName]));
 
-    const outcome = resolveMatchSubRound({
+    const outcome = resolveActiveBattleMatch({
+      battle,
       match: activeMatch,
-      handA,
-      handB,
+      choices: allChoices,
+      participantNames,
       timedOut,
       rpsTimeLimitSec: evt.rpsTimeLimitSec,
       nowMs: now,
     });
+    if (outcome.outcome === 'WAITING') return;
 
     const nextBattle = advanceBattleTournament({
       battle,
@@ -839,7 +847,7 @@ export const demoRepository: SeatLiveRepository = {
     saveState(db);
   },
 
-  async submitBattleChoice(eventId, battleId, matchId, subRound, studentId, studentUid, hand) {
+  async submitBattleChoice(eventId, battleId, matchId, subRound, studentId, studentUid, payload) {
     const db = loadState();
     const choiceId = `${matchId}_${subRound}_${studentId}`;
     const existing = db.choices[eventId] ?? [];
@@ -855,7 +863,22 @@ export const demoRepository: SeatLiveRepository = {
         subRound,
         studentId,
         uid: studentUid,
-        hand,
+        hand: payload.hand ?? null,
+        cardNumber:
+          typeof payload.cardNumber === 'number'
+            ? Math.max(1, Math.min(5, Math.round(payload.cardNumber)))
+            : null,
+        elapsedMs:
+          typeof payload.elapsedMs === 'number'
+            ? Math.max(
+                SCHEMA_LIMITS.TIMER_MIN_MS,
+                Math.min(SCHEMA_LIMITS.TIMER_MAX_MS, Math.round(payload.elapsedMs)),
+              )
+            : null,
+        memoryScore:
+          typeof payload.memoryScore === 'number'
+            ? Math.max(0, Math.min(SCHEMA_LIMITS.MEMORY_QUESTION_COUNT, Math.round(payload.memoryScore)))
+            : null,
         submittedAtMs: Date.now(),
       },
     ];
@@ -988,22 +1011,69 @@ export const demoRepository: SeatLiveRepository = {
       for (const battle of battles) {
         if (battle.status === BattleStatus.COMPLETED || !battle.currentMatchId) continue;
         const active = battle.matches.find((m) => m.matchId === battle.currentMatchId);
-        if (!active || !active.playerAId || !active.playerBId) continue;
+        if (!active) continue;
 
-        for (const pid of [active.playerAId, active.playerBId]) {
+        const gameType = parseMiniGameType(battle.gameType);
+        const targetPlayerIds = isGroupMiniGame(gameType)
+          ? active.groupParticipantIds ?? battle.participantIds
+          : [active.playerAId, active.playerBId].filter((id): id is string => Boolean(id));
+
+        for (const pid of targetPlayerIds) {
           if (pid === excludeStudentId) continue;
           const choiceId = `${active.matchId}_${active.subRound}_${pid}`;
           if (existingChoices.some((c) => c.id === choiceId)) continue;
-          existingChoices.push({
-            id: choiceId,
-            battleId: battle.battleId,
-            matchId: active.matchId,
-            subRound: active.subRound,
-            studentId: pid,
-            uid: `demo_uid_${pid}`,
-            hand: hands[secureRandomInt(3)],
-            submittedAtMs: now,
-          });
+
+          if (gameType === MiniGameType.NUMBER_CARD) {
+            existingChoices.push({
+              id: choiceId,
+              battleId: battle.battleId,
+              matchId: active.matchId,
+              subRound: active.subRound,
+              studentId: pid,
+              uid: `demo_uid_${pid}`,
+              cardNumber: 1 + secureRandomInt(5),
+              submittedAtMs: now,
+            });
+          } else if (gameType === MiniGameType.TIMER_STOP) {
+            // Human-like timing around 5000ms (4250ms..5750ms)
+            const simulatedMs = 4250 + secureRandomInt(1501);
+            existingChoices.push({
+              id: choiceId,
+              battleId: battle.battleId,
+              matchId: active.matchId,
+              subRound: active.subRound,
+              studentId: pid,
+              uid: `demo_uid_${pid}`,
+              elapsedMs: simulatedMs,
+              submittedAtMs: now,
+            });
+          } else if (gameType === MiniGameType.MEMORY_GRID) {
+            // Human-like score (2..5 out of 5) & quiz duration (6500ms..16500ms)
+            const simulatedScore = 2 + secureRandomInt(4);
+            const simulatedMs = 6500 + secureRandomInt(10001);
+            existingChoices.push({
+              id: choiceId,
+              battleId: battle.battleId,
+              matchId: active.matchId,
+              subRound: active.subRound,
+              studentId: pid,
+              uid: `demo_uid_${pid}`,
+              memoryScore: simulatedScore,
+              elapsedMs: simulatedMs,
+              submittedAtMs: now,
+            });
+          } else {
+            existingChoices.push({
+              id: choiceId,
+              battleId: battle.battleId,
+              matchId: active.matchId,
+              subRound: active.subRound,
+              studentId: pid,
+              uid: `demo_uid_${pid}`,
+              hand: hands[secureRandomInt(3)],
+              submittedAtMs: now,
+            });
+          }
         }
       }
 

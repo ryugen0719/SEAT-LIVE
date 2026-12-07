@@ -57,8 +57,17 @@ test('Dirty Dozen #6/#7/#8: attendance locked after SETUP, absent students hidde
   assert.match(rulesSource, /incoming\(\)\.participantStatus == 'RECONNECT_REQUESTED'/);
 });
 
-test('Dirty Dozen #9/#10/#11: preferences and RPS choices are private and RPS choices are immutable', () => {
+test('Dirty Dozen #9/#10/#11: preferences and battle choices are private and choices are immutable', () => {
   assert.match(rulesSource, /resource\.data\.uid == request\.auth\.uid/);
   assert.match(rulesSource, /match \/choices\/\{choiceId\}[\s\S]*allow update: if false;/);
   assert.match(rulesSource, /match \/choices\/\{choiceId\}[\s\S]*allow delete: if false;/);
+});
+
+test('Multi-game validation enforces strict enums and numeric bounds for cardNumber, elapsedMs, and memoryScore', () => {
+  assert.match(rulesSource, /function isValidMiniGameMode\(m\)/);
+  assert.match(rulesSource, /function isValidMiniGameType\(t\)/);
+  assert.match(rulesSource, /'MEMORY_GRID'/);
+  assert.match(rulesSource, /data\.cardNumber >= 1 && data\.cardNumber <= 5/);
+  assert.match(rulesSource, /data\.elapsedMs >= 100 && data\.elapsedMs <= 60000/);
+  assert.match(rulesSource, /data\.memoryScore >= 0 && data\.memoryScore <= 5/);
 });

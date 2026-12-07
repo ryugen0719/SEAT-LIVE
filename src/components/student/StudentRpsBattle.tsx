@@ -182,7 +182,7 @@ export function StudentRpsBattle({ battle, myStudentId, myChoices, onSubmitHand 
             )}
           </div>
 
-          {mySubmittedChoice ? (
+          {mySubmittedChoice?.hand ? (
             <motion.div
               initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}

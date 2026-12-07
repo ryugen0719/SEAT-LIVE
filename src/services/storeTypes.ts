@@ -2,19 +2,17 @@ import {
   AbsentSeatPolicy,
   AttendanceStatus,
   BattleChoice,
+  BattleChoicePayload,
   Classroom,
   ClassStudent,
   EventParticipant,
   EventSeat,
-  EventStatus,
-  RpsHand,
+  MiniGameMode,
   SeatAssignment,
   SeatBattle,
   SeatEvent,
   SeatPreference,
 } from '../engine/types';
-
-export type AppMode = 'firebase' | 'demo';
 
 export interface EventBundle {
   event: SeatEvent | null;
@@ -22,8 +20,8 @@ export interface EventBundle {
   seats: EventSeat[];
   battles: SeatBattle[];
   assignments: SeatAssignment[];
-  preferences: SeatPreference[]; // host gets all; student gets only own
-  choices: BattleChoice[]; // host gets all; student gets only own
+  preferences: SeatPreference[];
+  choices: BattleChoice[];
 }
 
 export interface CreateClassInput {
@@ -43,6 +41,7 @@ export interface CreateEventInput {
   absentStudentIds: string[];
   disabledSeatIds: string[];
   absentSeatPolicy: AbsentSeatPolicy;
+  miniGameMode: MiniGameMode;
   preferenceTimeLimitSec: number;
   rpsTimeLimitSec: number;
 }
@@ -52,12 +51,22 @@ export interface JoinResult {
   message: string;
 }
 
+export type AppMode = 'firebase' | 'demo';
+
 export interface SeatLiveRepository {
   readonly mode: AppMode;
 
-  // Classes & Roster
-  subscribeClasses(teacherUid: string, onData: (classes: Classroom[]) => void, onError: (err: Error) => void): () => void;
-  subscribeClassStudents(classId: string, onData: (students: ClassStudent[]) => void, onError: (err: Error) => void): () => void;
+  // Classes
+  subscribeClasses(
+    teacherUid: string,
+    onData: (classes: Classroom[]) => void,
+    onError: (err: Error) => void,
+  ): () => void;
+  subscribeClassStudents(
+    classId: string,
+    onData: (students: ClassStudent[]) => void,
+    onError: (err: Error) => void,
+  ): () => void;
   createClass(input: CreateClassInput): Promise<string>;
   updateClass(
     classId: string,
@@ -72,7 +81,11 @@ export interface SeatLiveRepository {
   deleteClass(classId: string): Promise<void>;
 
   // Events (Teacher)
-  subscribeTeacherEvents(hostUid: string, onData: (events: SeatEvent[]) => void, onError: (err: Error) => void): () => void;
+  subscribeTeacherEvents(
+    hostUid: string,
+    onData: (events: SeatEvent[]) => void,
+    onError: (err: Error) => void,
+  ): () => void;
   createEvent(input: CreateEventInput): Promise<SeatEvent>;
   subscribeEventBundle(
     eventId: string,
@@ -82,33 +95,47 @@ export interface SeatLiveRepository {
     onError: (err: Error) => void,
   ): () => void;
 
-  // Setup modifications (strictly SETUP phase only)
-  setParticipantAttendance(eventId: string, studentId: string, attendance: AttendanceStatus): Promise<void>;
+  // Teacher Event Setup & Controls
+  setParticipantAttendance(
+    eventId: string,
+    studentId: string,
+    attendance: AttendanceStatus,
+  ): Promise<void>;
   setSeatEnabled(eventId: string, seatId: string, enabled: boolean): Promise<void>;
   updateSetupConfig(
     eventId: string,
-    config: { absentSeatPolicy: AbsentSeatPolicy; preferenceTimeLimitSec: number; rpsTimeLimitSec: number },
+    config: {
+      absentSeatPolicy: AbsentSeatPolicy;
+      miniGameMode?: MiniGameMode;
+      preferenceTimeLimitSec: number;
+      rpsTimeLimitSec: number;
+    },
   ): Promise<void>;
-
-  // Event Lifecycle Transitions
   startCheckIn(eventId: string): Promise<void>;
   startPreferenceRound(eventId: string, round: 1 | 2): Promise<void>;
-  closePreferenceRound(eventId: string, round: 1 | 2): Promise<{ autoAssignedCount: number; battleCount: number }>;
+  closePreferenceRound(
+    eventId: string,
+    round: 1 | 2,
+  ): Promise<{ autoAssignedCount: number; battleCount: number }>;
   resolveBattleMatch(eventId: string, battleId: string, forceTimeout?: boolean): Promise<void>;
   enterFinalReview(eventId: string): Promise<void>;
   runFinalRandom(eventId: string): Promise<number>;
   manualAdjustSeat(eventId: string, studentId: string, targetSeatId: string): Promise<void>;
   confirmFinalSeating(eventId: string): Promise<void>;
   cancelEvent(eventId: string): Promise<void>;
-
-  // Reconnect Approval
   approveReconnect(eventId: string, studentId: string): Promise<void>;
   resetStudentBinding(eventId: string, studentId: string): Promise<void>;
 
-  // Student Operations
+  // Student Actions
   lookupEventByJoinCode(joinCode: string): Promise<string | null>;
   joinAsStudent(eventId: string, studentId: string, studentUid: string): Promise<JoinResult>;
-  submitPreference(eventId: string, studentId: string, studentUid: string, round: 1 | 2, seatId: string): Promise<void>;
+  submitPreference(
+    eventId: string,
+    studentId: string,
+    studentUid: string,
+    round: 1 | 2,
+    seatId: string,
+  ): Promise<void>;
   submitBattleChoice(
     eventId: string,
     battleId: string,
@@ -116,14 +143,18 @@ export interface SeatLiveRepository {
     subRound: number,
     studentId: string,
     studentUid: string,
-    hand: RpsHand,
+    payload: BattleChoicePayload,
   ): Promise<void>;
 
-  // Optional Demo Helpers (undefined in Firebase mode)
+  // Optional Demo-only helpers (never present in Firebase mode)
   demoHelpers?: {
     seedDemoClassroom(teacherUid: string): Promise<string>;
     simulateOtherStudentsCheckIn(eventId: string, excludeStudentId?: string): Promise<void>;
-    simulateOtherStudentsPreferences(eventId: string, round: 1 | 2, excludeStudentId?: string): Promise<void>;
+    simulateOtherStudentsPreferences(
+      eventId: string,
+      round: 1 | 2,
+      excludeStudentId?: string,
+    ): Promise<void>;
     simulateOtherStudentsRpsChoices(eventId: string, excludeStudentId?: string): Promise<void>;
   };
 }

@@ -1,25 +1,3 @@
-// Synchronized verbatim with firebase-blueprint.json & firestore.rules
-export const SCHEMA_LIMITS = {
-  CLASS_NAME_MAX: 60,
-  EVENT_TITLE_MAX: 80,
-  DISPLAY_NAME_MAX: 40,
-  ID_MAX: 128,
-  JOIN_CODE_MIN: 6,
-  JOIN_CODE_MAX: 12,
-  MAX_ROWS: 12,
-  MAX_COLS: 12,
-  MIN_PREF_TIME_SEC: 15,
-  MAX_PREF_TIME_SEC: 600,
-  MIN_RPS_TIME_SEC: 10,
-  MAX_RPS_TIME_SEC: 120,
-  DEFAULT_PREF_TIME_SEC: 90,
-  DEFAULT_RPS_TIME_SEC: 20,
-  MAX_CONSECUTIVE_DRAWS: 3,
-} as const;
-
-export const ID_PATTERN = /^[a-zA-Z0-9_-]+$/;
-export const JOIN_CODE_PATTERN = /^[A-Z0-9]{6,12}$/;
-
 export enum EventStatus {
   SETUP = 'SETUP',
   CHECK_IN = 'CHECK_IN',
@@ -43,6 +21,11 @@ export enum ParticipantStatus {
   RECONNECT_REQUESTED = 'RECONNECT_REQUESTED',
 }
 
+export enum AbsentSeatPolicy {
+  ALL_OPEN = 'ALL_OPEN',
+  LOCK_SPECIFIC = 'LOCK_SPECIFIC',
+}
+
 export enum AssignmentType {
   PREFERENCE = 'PREFERENCE',
   MINI_GAME = 'MINI_GAME',
@@ -50,15 +33,25 @@ export enum AssignmentType {
   TEACHER_ADJUST = 'TEACHER_ADJUST',
 }
 
-export enum AbsentSeatPolicy {
-  ALL_OPEN = 'ALL_OPEN',
-  LOCK_SPECIFIC = 'LOCK_SPECIFIC',
-}
-
 export enum RpsHand {
   ROCK = 'ROCK',
   PAPER = 'PAPER',
   SCISSORS = 'SCISSORS',
+}
+
+export enum MiniGameType {
+  RPS = 'RPS',
+  NUMBER_CARD = 'NUMBER_CARD',
+  TIMER_STOP = 'TIMER_STOP',
+  MEMORY_GRID = 'MEMORY_GRID',
+}
+
+export enum MiniGameMode {
+  RPS = 'RPS',
+  NUMBER_CARD = 'NUMBER_CARD',
+  TIMER_STOP = 'TIMER_STOP',
+  MEMORY_GRID = 'MEMORY_GRID',
+  RANDOM = 'RANDOM',
 }
 
 export enum BattleStatus {
@@ -70,16 +63,73 @@ export enum BattleStatus {
 export enum MatchStatus {
   PENDING = 'PENDING',
   IN_PROGRESS = 'IN_PROGRESS',
-  REVEALED = 'REVEALED',
   COMPLETED = 'COMPLETED',
 }
 
 export enum MatchResolution {
   RPS_WIN = 'RPS_WIN',
+  NUMBER_CARD_WIN = 'NUMBER_CARD_WIN',
+  TIMER_STOP_WIN = 'TIMER_STOP_WIN',
+  MEMORY_GRID_WIN = 'MEMORY_GRID_WIN',
   BYE = 'BYE',
   FORFEIT_WIN = 'FORFEIT_WIN',
   DOUBLE_FORFEIT = 'DOUBLE_FORFEIT',
   DRAW_RANDOM_TIEBREAK = 'DRAW_RANDOM_TIEBREAK',
+}
+
+export const ALL_MINI_GAME_TYPES: readonly MiniGameType[] = [
+  MiniGameType.RPS,
+  MiniGameType.NUMBER_CARD,
+  MiniGameType.TIMER_STOP,
+  MiniGameType.MEMORY_GRID,
+] as const;
+
+export function isGroupMiniGame(gameType: MiniGameType): boolean {
+  return gameType === MiniGameType.TIMER_STOP || gameType === MiniGameType.MEMORY_GRID;
+}
+
+export const MEMORY_ICON_IDS = [
+  'APPLE',
+  'SUN',
+  'STAR',
+  'MUSIC',
+  'BOOK',
+  'BELL',
+  'UMBRELLA',
+  'HEART',
+  'CROWN',
+  'FLAME',
+  'CLOVER',
+  'ROCKET',
+] as const;
+
+export type MemoryIconId = (typeof MEMORY_ICON_IDS)[number];
+
+export interface MemoryGridPuzzle {
+  /** 12 icon IDs in row-major order (3 rows x 4 cols) */
+  boardIcons: MemoryIconId[];
+  /** 5 distinct icon IDs asked in sequence */
+  questionIconIds: MemoryIconId[];
+  /** Memorize duration in seconds (default 8) */
+  memorizeSec: number;
+}
+
+export interface GroupMatchResultEntry {
+  studentId: string;
+  displayName: string;
+  rank: number;
+  elapsedMs: number | null;
+  diffMs: number | null;
+  memoryScore: number | null;
+  submitted: boolean;
+  wonByTiebreak?: boolean;
+}
+
+export interface BattleChoicePayload {
+  hand?: RpsHand | null;
+  cardNumber?: number | null;
+  elapsedMs?: number | null;
+  memoryScore?: number | null;
 }
 
 export interface Classroom {
@@ -114,6 +164,7 @@ export interface SeatEvent {
   rows: number;
   cols: number;
   absentSeatPolicy: AbsentSeatPolicy;
+  miniGameMode: MiniGameMode;
   preferenceTimeLimitSec: number;
   rpsTimeLimitSec: number;
   phaseDeadlineMs: number | null;
@@ -148,7 +199,7 @@ export interface EventSeat {
 }
 
 export interface SeatPreference {
-  id: string; // `${studentId}_${round}`
+  id: string;
   studentId: string;
   uid: string;
   round: 1 | 2;
@@ -158,20 +209,24 @@ export interface SeatPreference {
 
 export interface BattleMatch {
   matchId: string;
-  bracketRound: number; // 1 = first round, 2 = semi, etc.
-  slotIndex: number;
+  bracketRound: number;
   playerAId: string | null;
-  playerBId: string | null;
   playerAName: string | null;
+  playerBId: string | null;
   playerBName: string | null;
-  subRound: number; // increments on draw rematches
+  subRound: number;
   consecutiveDraws: number;
   status: MatchStatus;
-  submittedPlayerIds: string[];
-  revealedHandA: RpsHand | null;
-  revealedHandB: RpsHand | null;
   winnerId: string | null;
   resolution: MatchResolution | null;
+  revealedHandA: RpsHand | null;
+  revealedHandB: RpsHand | null;
+  revealedCardA?: number | null;
+  revealedCardB?: number | null;
+  isGroupMatch?: boolean;
+  groupParticipantIds?: string[];
+  memoryPuzzle?: MemoryGridPuzzle | null;
+  revealedGroupResults?: GroupMatchResultEntry[];
   deadlineMs: number | null;
 }
 
@@ -180,6 +235,7 @@ export interface SeatBattle {
   round: 1 | 2;
   targetSeatId: string;
   targetSeatLabel: string;
+  gameType: MiniGameType;
   participantIds: string[];
   status: BattleStatus;
   winnerStudentId: string | null;
@@ -189,13 +245,16 @@ export interface SeatBattle {
 }
 
 export interface BattleChoice {
-  id: string; // `${matchId}_${subRound}_${studentId}`
+  id: string;
   battleId: string;
   matchId: string;
   subRound: number;
   studentId: string;
   uid: string;
-  hand: RpsHand;
+  hand?: RpsHand | null;
+  cardNumber?: number | null;
+  elapsedMs?: number | null;
+  memoryScore?: number | null;
   submittedAtMs: number;
 }
 
@@ -230,22 +289,22 @@ export interface IntegrityReport {
 }
 
 export const EVENT_STATUS_LABELS: Record<EventStatus, string> = {
-  [EventStatus.SETUP]: 'イベント設定中',
-  [EventStatus.CHECK_IN]: '参加受付中',
+  [EventStatus.SETUP]: '準備中（出欠・座席設定）',
+  [EventStatus.CHECK_IN]: '参加受付中（QR・コード）',
   [EventStatus.PREFERENCE_1]: '第1希望受付中',
-  [EventStatus.BATTLE_1]: '第1希望 争奪戦',
+  [EventStatus.BATTLE_1]: 'ミニゲーム争奪戦（第1希望）',
   [EventStatus.PREFERENCE_2]: '第2希望受付中',
-  [EventStatus.BATTLE_2]: '第2希望 争奪戦',
-  [EventStatus.FINAL_REVIEW]: '最終割り当て・確認',
-  [EventStatus.COMPLETED]: '座席表確定',
-  [EventStatus.CANCELLED]: 'イベント中止',
+  [EventStatus.BATTLE_2]: 'ミニゲーム争奪戦（第2希望）',
+  [EventStatus.FINAL_REVIEW]: '最終確認・ランダム割り当て',
+  [EventStatus.COMPLETED]: '確定済み',
+  [EventStatus.CANCELLED]: '中止済み',
 };
 
 export const ASSIGNMENT_TYPE_LABELS: Record<AssignmentType, string> = {
   [AssignmentType.PREFERENCE]: '希望確定',
   [AssignmentType.MINI_GAME]: 'ミニゲーム勝利',
   [AssignmentType.RANDOM]: 'ランダム',
-  [AssignmentType.TEACHER_ADJUST]: '先生による調整',
+  [AssignmentType.TEACHER_ADJUST]: '先生調整',
 };
 
 export const RPS_HAND_LABELS: Record<RpsHand, string> = {
@@ -254,10 +313,101 @@ export const RPS_HAND_LABELS: Record<RpsHand, string> = {
   [RpsHand.PAPER]: 'パー',
 };
 
+export const MINI_GAME_LABELS: Record<MiniGameType, string> = {
+  [MiniGameType.RPS]: 'じゃんけん',
+  [MiniGameType.NUMBER_CARD]: '数字カード心理戦',
+  [MiniGameType.TIMER_STOP]: '5秒ピッタリ止め',
+  [MiniGameType.MEMORY_GRID]: '記憶力対決（位置記憶）',
+};
+
+export const MINI_GAME_SHORT_LABELS: Record<MiniGameType, string> = {
+  [MiniGameType.RPS]: 'じゃんけん',
+  [MiniGameType.NUMBER_CARD]: '数字カード',
+  [MiniGameType.TIMER_STOP]: '5秒止め',
+  [MiniGameType.MEMORY_GRID]: '記憶力対決',
+};
+
+export const MINI_GAME_MODE_LABELS: Record<MiniGameMode, string> = {
+  [MiniGameMode.RPS]: 'じゃんけん',
+  [MiniGameMode.NUMBER_CARD]: '数字カード心理戦',
+  [MiniGameMode.TIMER_STOP]: '5秒ピッタリ止め',
+  [MiniGameMode.MEMORY_GRID]: '記憶力対決（位置記憶）',
+  [MiniGameMode.RANDOM]: 'おまかせランダム',
+};
+
+export const MINI_GAME_MODE_DESCRIPTIONS: Record<
+  MiniGameMode,
+  { summary: string; format: string }
+> = {
+  [MiniGameMode.RPS]: {
+    summary: 'グー・チョキ・パーの定番勝負。3回あいこで公平抽選。',
+    format: '1対1 トーナメント',
+  },
+  [MiniGameMode.NUMBER_CARD]: {
+    summary: '1〜5のカードで心理戦。大きい数が勝ち、ただし「1」は「5」に勝つ！',
+    format: '1対1 トーナメント',
+  },
+  [MiniGameMode.TIMER_STOP]: {
+    summary: '2秒後に隠れるタイマーを心で数え、5.00秒に最も近い人が勝利！',
+    format: '全員一斉 同時決着',
+  },
+  [MiniGameMode.MEMORY_GRID]: {
+    summary: '12マスのイラスト配置を8秒で記憶し、全5問の正解数で勝負！',
+    format: '全員一斉 同時決着',
+  },
+  [MiniGameMode.RANDOM]: {
+    summary: '争奪戦が発生した席ごとに、4種類のミニゲームからランダム選出！',
+    format: '席ごとに自動選出',
+  },
+};
+
+export const SCHEMA_LIMITS = {
+  CLASS_NAME_MAX: 60,
+  EVENT_TITLE_MAX: 80,
+  DISPLAY_NAME_MAX: 40,
+  MAX_ROWS: 12,
+  MAX_COLS: 12,
+  MAX_CONSECUTIVE_DRAWS: 3,
+  DEFAULT_PREF_TIME_SEC: 60,
+  DEFAULT_RPS_TIME_SEC: 20,
+  TIMER_TARGET_MS: 5000,
+  TIMER_MASK_AFTER_MS: 2000,
+  TIMER_MIN_MS: 100,
+  TIMER_MAX_MS: 60000,
+  MEMORY_MEMORIZE_SEC: 8,
+  MEMORY_QUESTION_COUNT: 5,
+  MEMORY_MIN_TIME_LIMIT_SEC: 50,
+} as const;
+
 export function makeSeatId(row: number, col: number): string {
   return `R${row + 1}C${col + 1}`;
 }
 
 export function makeSeatLabel(row: number, col: number): string {
-  return `${col + 1}-${row + 1}`;
+  return `${row + 1}-${col + 1}`;
+}
+
+export function parseMiniGameMode(raw: unknown): MiniGameMode {
+  if (
+    raw === MiniGameMode.RPS ||
+    raw === MiniGameMode.NUMBER_CARD ||
+    raw === MiniGameMode.TIMER_STOP ||
+    raw === MiniGameMode.MEMORY_GRID ||
+    raw === MiniGameMode.RANDOM
+  ) {
+    return raw;
+  }
+  return MiniGameMode.RPS;
+}
+
+export function parseMiniGameType(raw: unknown): MiniGameType {
+  if (
+    raw === MiniGameType.RPS ||
+    raw === MiniGameType.NUMBER_CARD ||
+    raw === MiniGameType.TIMER_STOP ||
+    raw === MiniGameType.MEMORY_GRID
+  ) {
+    return raw;
+  }
+  return MiniGameType.RPS;
 }

@@ -123,6 +123,11 @@
           "type": "string",
           "enum": ["ALL_OPEN", "LOCK_SPECIFIC"]
         },
+        "miniGameMode": {
+          "type": "string",
+          "enum": ["RPS", "NUMBER_CARD", "TIMER_STOP", "MEMORY_GRID", "RANDOM"],
+          "description": "Teacher-selected mini-game mode for contested seats."
+        },
         "preferenceTimeLimitSec": {
           "type": "number"
         },
@@ -348,6 +353,11 @@
           "minLength": 1,
           "maxLength": 20
         },
+        "gameType": {
+          "type": "string",
+          "enum": ["RPS", "NUMBER_CARD", "TIMER_STOP", "MEMORY_GRID"],
+          "description": "Concrete mini-game assigned to this contested seat."
+        },
         "participantIds": {
           "type": "array"
         },
@@ -418,12 +428,24 @@
           "type": "string",
           "enum": ["ROCK", "PAPER", "SCISSORS"]
         },
+        "cardNumber": {
+          "type": "number",
+          "description": "Chosen card 1-5 for NUMBER_CARD mini-game."
+        },
+        "elapsedMs": {
+          "type": "number",
+          "description": "Measured milliseconds (100-60000) for TIMER_STOP or MEMORY_GRID tiebreak."
+        },
+        "memoryScore": {
+          "type": "number",
+          "description": "Correct answers out of 5 (0-5) for MEMORY_GRID mini-game."
+        },
         "submittedAt": {
           "type": "string",
           "format": "date-time"
         }
       },
-      "required": ["battleId", "matchId", "subRound", "studentId", "uid", "hand", "submittedAt"]
+      "required": ["battleId", "matchId", "subRound", "studentId", "uid", "submittedAt"]
     },
     "SeatAssignment": {
       "title": "SeatAssignment",

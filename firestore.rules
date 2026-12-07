@@ -79,6 +79,14 @@ service cloud.firestore {
       return t in ['PREFERENCE', 'MINI_GAME', 'RANDOM', 'TEACHER_ADJUST'];
     }
 
+    function isValidMiniGameMode(m) {
+      return m in ['RPS', 'NUMBER_CARD', 'TIMER_STOP', 'MEMORY_GRID', 'RANDOM'];
+    }
+
+    function isValidMiniGameType(t) {
+      return t in ['RPS', 'NUMBER_CARD', 'TIMER_STOP', 'MEMORY_GRID'];
+    }
+
     // =========================================================================
     // Validation Blueprints (Anti-Update-Gap)
     // =========================================================================
@@ -127,7 +135,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'title', 'classId', 'className', 'hostUid', 'joinCode', 'status', 'round',
-          'rows', 'cols', 'absentSeatPolicy', 'preferenceTimeLimitSec', 'rpsTimeLimitSec',
+          'rows', 'cols', 'absentSeatPolicy', 'miniGameMode', 'preferenceTimeLimitSec', 'rpsTimeLimitSec',
           'phaseDeadlineMs', 'presentCount', 'availableSeatCount', 'createdAt', 'updatedAt'
         ])
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 80
@@ -140,6 +148,7 @@ service cloud.firestore {
         && data.rows is int && data.rows >= 1 && data.rows <= 12
         && data.cols is int && data.cols >= 1 && data.cols <= 12
         && data.absentSeatPolicy in ['ALL_OPEN', 'LOCK_SPECIFIC']
+        && (!('miniGameMode' in data) || isValidMiniGameMode(data.miniGameMode))
         && data.preferenceTimeLimitSec is int && data.preferenceTimeLimitSec >= 15 && data.preferenceTimeLimitSec <= 600
         && data.rpsTimeLimitSec is int && data.rpsTimeLimitSec >= 10 && data.rpsTimeLimitSec <= 120
         && (!('phaseDeadlineMs' in data) || data.phaseDeadlineMs == null || data.phaseDeadlineMs is int)
@@ -203,7 +212,7 @@ service cloud.firestore {
           'participantIds', 'status', 'matches', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'battleId', 'round', 'targetSeatId', 'targetSeatLabel',
+          'battleId', 'round', 'targetSeatId', 'targetSeatLabel', 'gameType',
           'participantIds', 'status', 'winnerStudentId', 'currentMatchId',
           'matches', 'updatedAt'
         ])
@@ -211,6 +220,7 @@ service cloud.firestore {
         && data.round is int && (data.round == 1 || data.round == 2)
         && isValidId(data.targetSeatId) && data.targetSeatId.size() <= 32
         && data.targetSeatLabel is string && data.targetSeatLabel.size() >= 1 && data.targetSeatLabel.size() <= 20
+        && (!('gameType' in data) || isValidMiniGameType(data.gameType))
         && data.participantIds is list && data.participantIds.size() >= 2 && data.participantIds.size() <= 50
         && data.participantIds[0] is string
         && data.status in ['PENDING', 'IN_PROGRESS', 'COMPLETED']
@@ -221,14 +231,26 @@ service cloud.firestore {
     }
 
     function isValidBattleChoice(data) {
-      return data.keys().hasAll(['battleId', 'matchId', 'subRound', 'studentId', 'uid', 'hand', 'submittedAt'])
-        && data.keys().hasOnly(['battleId', 'matchId', 'subRound', 'studentId', 'uid', 'hand', 'submittedAt'])
+      return data.keys().hasAll(['battleId', 'matchId', 'subRound', 'studentId', 'uid', 'submittedAt'])
+        && data.keys().hasOnly([
+          'battleId', 'matchId', 'subRound', 'studentId', 'uid',
+          'hand', 'cardNumber', 'elapsedMs', 'memoryScore', 'submittedAt'
+        ])
         && isValidId(data.battleId) && data.battleId.size() <= 64
         && isValidId(data.matchId) && data.matchId.size() <= 64
         && data.subRound is int && data.subRound >= 1 && data.subRound <= 10
         && isValidId(data.studentId)
         && data.uid is string && data.uid == request.auth.uid && isValidId(data.uid)
-        && data.hand in ['ROCK', 'PAPER', 'SCISSORS']
+        && (!('hand' in data) || data.hand == null || data.hand in ['ROCK', 'PAPER', 'SCISSORS'])
+        && (!('cardNumber' in data) || data.cardNumber == null || (data.cardNumber is int && data.cardNumber >= 1 && data.cardNumber <= 5))
+        && (!('elapsedMs' in data) || data.elapsedMs == null || (data.elapsedMs is int && data.elapsedMs >= 100 && data.elapsedMs <= 60000))
+        && (!('memoryScore' in data) || data.memoryScore == null || (data.memoryScore is int && data.memoryScore >= 0 && data.memoryScore <= 5))
+        && (
+          ('hand' in data && data.hand != null) ||
+          ('cardNumber' in data && data.cardNumber != null) ||
+          ('elapsedMs' in data && data.elapsedMs != null) ||
+          ('memoryScore' in data && data.memoryScore != null)
+        )
         && data.submittedAt is timestamp;
     }
 
@@ -363,7 +385,7 @@ service cloud.firestore {
           (
             existing().status == 'SETUP'
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'title', 'rows', 'cols', 'absentSeatPolicy', 'preferenceTimeLimitSec',
+              'title', 'rows', 'cols', 'absentSeatPolicy', 'miniGameMode', 'preferenceTimeLimitSec',
               'rpsTimeLimitSec', 'presentCount', 'availableSeatCount', 'status', 'phaseDeadlineMs', 'updatedAt'
             ])
           ) ||

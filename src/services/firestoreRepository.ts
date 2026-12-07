@@ -22,7 +22,11 @@ import {
   verifyDataIntegrity,
 } from '../engine/allocation';
 import { generateJoinCode } from '../engine/random';
-import { advanceBattleTournament, resolveMatchSubRound } from '../engine/rps';
+import {
+  advanceBattleTournament,
+  areAllActiveMatchChoicesSubmitted,
+  resolveActiveBattleMatch,
+} from '../engine/rps';
 import { canTransition } from '../engine/stateMachine';
 import {
   AbsentSeatPolicy,
@@ -37,6 +41,8 @@ import {
   EventStatus,
   makeSeatId,
   makeSeatLabel,
+  parseMiniGameMode,
+  parseMiniGameType,
   ParticipantStatus,
   RpsHand,
   SCHEMA_LIMITS,
@@ -312,6 +318,7 @@ export const firestoreRepository: SeatLiveRepository = {
         rows: input.classroom.rows,
         cols: input.classroom.cols,
         absentSeatPolicy: input.absentSeatPolicy,
+        miniGameMode: input.miniGameMode,
         preferenceTimeLimitSec: input.preferenceTimeLimitSec,
         rpsTimeLimitSec: input.rpsTimeLimitSec,
         phaseDeadlineMs: null,
@@ -378,6 +385,7 @@ export const firestoreRepository: SeatLiveRepository = {
         rows: input.classroom.rows,
         cols: input.classroom.cols,
         absentSeatPolicy: input.absentSeatPolicy,
+        miniGameMode: input.miniGameMode,
         preferenceTimeLimitSec: input.preferenceTimeLimitSec,
         rpsTimeLimitSec: input.rpsTimeLimitSec,
         phaseDeadlineMs: null,
@@ -559,6 +567,7 @@ export const firestoreRepository: SeatLiveRepository = {
               round: Number(data.round ?? 1) as 1 | 2,
               targetSeatId: String(data.targetSeatId ?? ''),
               targetSeatLabel: String(data.targetSeatLabel ?? ''),
+              gameType: parseMiniGameType(data.gameType),
               participantIds: Array.isArray(data.participantIds) ? data.participantIds : [],
               status: data.status as BattleStatus,
               winnerStudentId: (data.winnerStudentId as string | null) ?? null,
@@ -601,7 +610,10 @@ export const firestoreRepository: SeatLiveRepository = {
                       subRound: Number(cdata.subRound ?? 1),
                       studentId: String(cdata.studentId ?? ''),
                       uid: String(cdata.uid ?? ''),
-                      hand: cdata.hand as RpsHand,
+                      hand: (cdata.hand as RpsHand | null) ?? null,
+                      cardNumber: typeof cdata.cardNumber === 'number' ? cdata.cardNumber : null,
+                      elapsedMs: typeof cdata.elapsedMs === 'number' ? cdata.elapsedMs : null,
+                      memoryScore: typeof cdata.memoryScore === 'number' ? cdata.memoryScore : null,
                       submittedAtMs: toMs(cdata.submittedAt),
                     };
                   }),
@@ -682,6 +694,7 @@ export const firestoreRepository: SeatLiveRepository = {
     try {
       await updateDoc(doc(db, 'events', eventId), {
         absentSeatPolicy: config.absentSeatPolicy,
+        ...(config.miniGameMode ? { miniGameMode: config.miniGameMode } : {}),
         preferenceTimeLimitSec: config.preferenceTimeLimitSec,
         rpsTimeLimitSec: config.rpsTimeLimitSec,
         updatedAt: serverTimestamp(),
@@ -830,6 +843,7 @@ export const firestoreRepository: SeatLiveRepository = {
         preferences,
         existingAssignments,
         rpsTimeLimitSec: evt.rpsTimeLimitSec,
+        miniGameMode: evt.miniGameMode,
         nowMs,
       });
 
@@ -872,6 +886,7 @@ export const firestoreRepository: SeatLiveRepository = {
           round: b.round,
           targetSeatId: b.targetSeatId,
           targetSeatLabel: b.targetSeatLabel,
+          gameType: b.gameType,
           participantIds: b.participantIds,
           status: b.status,
           winnerStudentId: b.winnerStudentId,
@@ -920,6 +935,7 @@ export const firestoreRepository: SeatLiveRepository = {
         round: Number(bData.round ?? 1) as 1 | 2,
         targetSeatId: String(bData.targetSeatId ?? ''),
         targetSeatLabel: String(bData.targetSeatLabel ?? ''),
+        gameType: parseMiniGameType(bData.gameType),
         participantIds: Array.isArray(bData.participantIds) ? bData.participantIds : [],
         status: bData.status as BattleStatus,
         winnerStudentId: (bData.winnerStudentId as string | null) ?? null,
@@ -930,37 +946,48 @@ export const firestoreRepository: SeatLiveRepository = {
 
       if (battle.status === BattleStatus.COMPLETED || !battle.currentMatchId) return;
       const activeMatch = battle.matches.find((m) => m.matchId === battle.currentMatchId);
-      if (!activeMatch || !activeMatch.playerAId || !activeMatch.playerBId) return;
+      if (!activeMatch) return;
 
-      const choiceMap = new Map<string, RpsHand>();
-      for (const cd of choicesSnap.docs) {
+      const parsedChoices: BattleChoice[] = choicesSnap.docs.map((cd) => {
         const d = cd.data();
-        if (d.matchId === activeMatch.matchId && Number(d.subRound) === activeMatch.subRound) {
-          choiceMap.set(String(d.studentId), d.hand as RpsHand);
-        }
-      }
+        return {
+          id: cd.id,
+          battleId: battle.battleId,
+          matchId: String(d.matchId ?? ''),
+          subRound: Number(d.subRound ?? 1),
+          studentId: String(d.studentId ?? ''),
+          uid: String(d.uid ?? ''),
+          hand: (d.hand as RpsHand | null) ?? null,
+          cardNumber: typeof d.cardNumber === 'number' ? d.cardNumber : null,
+          elapsedMs: typeof d.elapsedMs === 'number' ? d.elapsedMs : null,
+          memoryScore: typeof d.memoryScore === 'number' ? d.memoryScore : null,
+          submittedAtMs: toMs(d.submittedAt),
+        };
+      });
 
-      const handA = choiceMap.get(activeMatch.playerAId) ?? null;
-      const handB = choiceMap.get(activeMatch.playerBId) ?? null;
       const nowMs = Date.now();
       const timedOut =
         forceTimeout || (activeMatch.deadlineMs !== null && nowMs >= activeMatch.deadlineMs);
 
-      if ((!handA || !handB) && !timedOut) return;
+      const allSubmitted = areAllActiveMatchChoicesSubmitted(battle, activeMatch, parsedChoices);
+      if (!allSubmitted && !timedOut) return;
 
       const participantNames: Record<string, string> = {};
       for (const pd of partSnap.docs) {
         participantNames[pd.id] = String(pd.data().displayName ?? pd.id);
       }
 
-      const outcome = resolveMatchSubRound({
+      const outcome = resolveActiveBattleMatch({
+        battle,
         match: activeMatch,
-        handA,
-        handB,
+        choices: parsedChoices,
+        participantNames,
         timedOut,
         rpsTimeLimitSec: evt.rpsTimeLimitSec,
         nowMs,
       });
+
+      if (outcome.outcome === 'WAITING') return;
 
       const nextBattle = advanceBattleTournament({
         battle,
@@ -1427,7 +1454,7 @@ export const firestoreRepository: SeatLiveRepository = {
     }
   },
 
-  async submitBattleChoice(eventId, battleId, matchId, subRound, studentId, studentUid, hand) {
+  async submitBattleChoice(eventId, battleId, matchId, subRound, studentId, studentUid, payload) {
     const choiceId = `${matchId}_${subRound}_${studentId}`;
     const path = `events/${eventId}/battles/${battleId}/choices/${choiceId}`;
     try {
@@ -1435,15 +1462,31 @@ export const firestoreRepository: SeatLiveRepository = {
       // Write directly without pre-reading via getDoc (reading a non-existent private choice
       // doc fails rules checking existing().uid == request.auth.uid). Immutability on duplicate
       // writes is enforced server-side via `allow update: if false;`.
-      await setDoc(ref, {
+      const docPayload: Record<string, unknown> = {
         battleId,
         matchId,
         subRound,
         studentId,
         uid: studentUid,
-        hand,
         submittedAt: serverTimestamp(),
-      });
+      };
+      if (payload.hand != null) docPayload.hand = payload.hand;
+      if (typeof payload.cardNumber === 'number') {
+        docPayload.cardNumber = Math.max(1, Math.min(5, Math.round(payload.cardNumber)));
+      }
+      if (typeof payload.elapsedMs === 'number') {
+        docPayload.elapsedMs = Math.max(
+          SCHEMA_LIMITS.TIMER_MIN_MS,
+          Math.min(SCHEMA_LIMITS.TIMER_MAX_MS, Math.round(payload.elapsedMs)),
+        );
+      }
+      if (typeof payload.memoryScore === 'number') {
+        docPayload.memoryScore = Math.max(
+          0,
+          Math.min(SCHEMA_LIMITS.MEMORY_QUESTION_COUNT, Math.round(payload.memoryScore)),
+        );
+      }
+      await setDoc(ref, docPayload);
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, path);
     }
@@ -1463,6 +1506,7 @@ function parseSeatEvent(id: string, data: Record<string, unknown>): SeatEvent {
     rows: Number(data.rows ?? 6),
     cols: Number(data.cols ?? 6),
     absentSeatPolicy: (data.absentSeatPolicy as AbsentSeatPolicy) ?? AbsentSeatPolicy.ALL_OPEN,
+    miniGameMode: parseMiniGameMode(data.miniGameMode),
     preferenceTimeLimitSec: Number(
       data.preferenceTimeLimitSec ?? SCHEMA_LIMITS.DEFAULT_PREF_TIME_SEC,
     ),

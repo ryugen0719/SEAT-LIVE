@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { X, AlertTriangle } from 'lucide-react';
+import { X, AlertTriangle, Swords, Layers, Timer, Brain, Shuffle } from 'lucide-react';
 import {
   AbsentSeatPolicy,
   Classroom,
@@ -7,6 +7,9 @@ import {
   EventSeat,
   makeSeatId,
   makeSeatLabel,
+  MINI_GAME_MODE_DESCRIPTIONS,
+  MINI_GAME_MODE_LABELS,
+  MiniGameMode,
   SCHEMA_LIMITS,
 } from '../../engine/types';
 import { SeatMap } from '../SeatMap';
@@ -20,10 +23,22 @@ interface Props {
     absentStudentIds: string[];
     disabledSeatIds: string[];
     absentSeatPolicy: AbsentSeatPolicy;
+    miniGameMode: MiniGameMode;
     preferenceTimeLimitSec: number;
     rpsTimeLimitSec: number;
   }) => Promise<void>;
 }
+
+const MINI_GAME_OPTIONS: {
+  mode: MiniGameMode;
+  icon: typeof Swords;
+}[] = [
+  { mode: MiniGameMode.RPS, icon: Swords },
+  { mode: MiniGameMode.NUMBER_CARD, icon: Layers },
+  { mode: MiniGameMode.TIMER_STOP, icon: Timer },
+  { mode: MiniGameMode.MEMORY_GRID, icon: Brain },
+  { mode: MiniGameMode.RANDOM, icon: Shuffle },
+];
 
 export function CreateEventModal({ classroom, students, onClose, onCreate }: Props) {
   const todayLabel = new Date().toLocaleDateString('ja-JP', {
@@ -35,6 +50,7 @@ export function CreateEventModal({ classroom, students, onClose, onCreate }: Pro
   const [absentSeatPolicy, setAbsentSeatPolicy] = useState<AbsentSeatPolicy>(
     AbsentSeatPolicy.ALL_OPEN,
   );
+  const [miniGameMode, setMiniGameMode] = useState<MiniGameMode>(MiniGameMode.RPS);
   const [disabledSeatIds, setDisabledSeatIds] = useState<Set<string>>(
     () => new Set(classroom.disabledSeatIds),
   );
@@ -101,6 +117,7 @@ export function CreateEventModal({ classroom, students, onClose, onCreate }: Pro
         absentStudentIds: [...absentIds],
         disabledSeatIds: [...disabledSeatIds],
         absentSeatPolicy,
+        miniGameMode,
         preferenceTimeLimitSec: prefTimeSec,
         rpsTimeLimitSec: rpsTimeSec,
       });
@@ -213,7 +230,7 @@ export function CreateEventModal({ classroom, students, onClose, onCreate }: Pro
 
             <div>
               <label htmlFor="rps-time-select" className="block text-sm font-semibold text-slate-800 mb-1.5">
-                じゃんけん制限時間
+                ミニゲーム制限時間
               </label>
               <select
                 id="rps-time-select"
@@ -224,9 +241,66 @@ export function CreateEventModal({ classroom, students, onClose, onCreate }: Pro
                 <option value={15}>15秒</option>
                 <option value={20}>20秒（標準）</option>
                 <option value={30}>30秒</option>
+                <option value={45}>45秒</option>
+                <option value={60}>60秒</option>
               </select>
             </div>
           </div>
+
+          {/* Mini-Game Mode Selector */}
+          <fieldset className="space-y-2.5">
+            <legend className="text-sm font-semibold text-slate-800">
+              希望重複時のミニゲーム方式
+            </legend>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {MINI_GAME_OPTIONS.map(({ mode, icon: Icon }) => {
+                const selected = miniGameMode === mode;
+                const desc = MINI_GAME_MODE_DESCRIPTIONS[mode];
+                return (
+                  <label
+                    key={mode}
+                    className={`flex items-start gap-3 p-3.5 rounded-xl border-2 cursor-pointer transition-colors ${
+                      selected
+                        ? 'border-[#143B2E] bg-[#EDF5F1]/70'
+                        : 'border-slate-200 bg-white hover:bg-slate-50'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="miniGameMode"
+                      value={mode}
+                      checked={selected}
+                      onChange={() => setMiniGameMode(mode)}
+                      className="sr-only"
+                    />
+                    <div
+                      className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
+                        selected
+                          ? 'bg-[#143B2E] text-white'
+                          : 'bg-[#F6F8F7] text-slate-600 border border-slate-200'
+                      }`}
+                    >
+                      <Icon className="w-4.5 h-4.5" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold text-slate-900 leading-tight">
+                        {MINI_GAME_MODE_LABELS[mode]}
+                      </div>
+                      <div className="text-[11px] font-bold text-[#143B2E] mt-0.5">
+                        {desc.format}
+                      </div>
+                      <p className="text-xs text-slate-600 mt-1 leading-snug">{desc.summary}</p>
+                    </div>
+                  </label>
+                );
+              })}
+            </div>
+            {(miniGameMode === MiniGameMode.MEMORY_GRID || miniGameMode === MiniGameMode.RANDOM) && (
+              <p className="text-xs text-slate-500">
+                ※「記憶力対決（位置記憶）」が発生した席では、8秒暗記＋全5問のために自動で50秒以上の制限時間が確保されます。
+              </p>
+            )}
+          </fieldset>
 
           {/* Absent Seat Policy (Spec 3-2) */}
           <fieldset className="space-y-2">

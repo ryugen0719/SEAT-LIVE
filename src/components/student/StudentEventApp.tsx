@@ -6,13 +6,14 @@ import {
   EVENT_STATUS_LABELS,
   EventSeat,
   EventStatus,
+  MINI_GAME_LABELS,
   ParticipantStatus,
 } from '../../engine/types';
 import { EventBundle, SeatLiveRepository } from '../../services/storeTypes';
 import { CountdownTimer } from '../CountdownTimer';
 import { PhaseProgressBar } from '../PhaseProgressBar';
 import { SeatMap } from '../SeatMap';
-import { StudentRpsBattle } from './StudentRpsBattle';
+import { StudentBattleArena } from './StudentBattleArena';
 import { formatSeatPosition } from '../../utils/seatDisplay';
 import { playConfirmSound, playTapSound } from '../../utils/sound';
 
@@ -97,7 +98,7 @@ export function StudentEventApp({ repo, eventId, studentId, studentUid, onLeave 
         : '新しい座席表が確定しました。';
     }
     if (isBattlePhase && myBattle) {
-      return `座席 ${myBattle.targetSeatLabel} をかけたじゃんけん争奪戦に参加してください。`;
+      return `座席 ${myBattle.targetSeatLabel} をかけた「${MINI_GAME_LABELS[myBattle.gameType]}」争奪戦に参加してください。`;
     }
     if (isSelectingPhase) {
       return myCurrentPrefSeat
@@ -320,13 +321,13 @@ export function StudentEventApp({ repo, eventId, studentId, studentUid, onLeave 
         </div>
       )}
 
-      {/* SCREEN 3: RPS MINI-GAME (Spec 5, 8-4) */}
+      {/* SCREEN 3: MINI-GAME BATTLE ARENA */}
       {isBattlePhase && myBattle && (
-        <StudentRpsBattle
+        <StudentBattleArena
           battle={myBattle}
           myStudentId={studentId}
           myChoices={choices}
-          onSubmitHand={(matchId, subRound, hand) =>
+          onSubmitChoice={(matchId, subRound, payload) =>
             repo.submitBattleChoice(
               event.id,
               myBattle.battleId,
@@ -334,7 +335,7 @@ export function StudentEventApp({ repo, eventId, studentId, studentUid, onLeave 
               subRound,
               studentId,
               studentUid,
-              hand,
+              payload,
             )
           }
         />

@@ -1,5 +1,5 @@
 import { RandomIntFn, secureRandomInt, secureShuffle } from './random';
-import { createTournamentBattle } from './rps';
+import { createTournamentBattle, pickMiniGameForSeat } from './rps';
 import {
   AssignmentType,
   AttendanceStatus,
@@ -7,6 +7,7 @@ import {
   EventSeat,
   IntegrityCheckItem,
   IntegrityReport,
+  MiniGameMode,
   SeatAssignment,
   SeatBattle,
   SeatPreference,
@@ -19,6 +20,7 @@ export interface ResolveRoundInput {
   preferences: SeatPreference[];
   existingAssignments: SeatAssignment[];
   rpsTimeLimitSec: number;
+  miniGameMode?: MiniGameMode;
   nowMs: number;
   rng?: RandomIntFn;
 }
@@ -34,7 +36,7 @@ export interface ResolveRoundOutput {
  * - Excludes absent students and already-assigned students.
  * - Excludes disabled seats and already-assigned seats.
  * - 1 valid applicant -> immediate PREFERENCE assignment.
- * - 2+ valid applicants -> independent SeatBattle (2-player or tournament).
+ * - 2+ valid applicants -> independent SeatBattle using configured MiniGameMode.
  * - Unsubmitted present students are left unassigned (never excluded).
  */
 export function resolvePreferencesRound(input: ResolveRoundInput): ResolveRoundOutput {
@@ -45,6 +47,7 @@ export function resolvePreferencesRound(input: ResolveRoundInput): ResolveRoundO
     preferences,
     existingAssignments,
     rpsTimeLimitSec,
+    miniGameMode = MiniGameMode.RPS,
     nowMs,
     rng = secureRandomInt,
   } = input;
@@ -121,6 +124,7 @@ export function resolvePreferencesRound(input: ResolveRoundInput): ResolveRoundO
       });
     } else if (applicantIds.length >= 2) {
       const battleId = `B_R${round}_${seat.seatId}`;
+      const gameType = pickMiniGameForSeat(miniGameMode, rng);
       const battle = createTournamentBattle({
         battleId,
         round,
@@ -129,6 +133,7 @@ export function resolvePreferencesRound(input: ResolveRoundInput): ResolveRoundO
         participantIds: applicantIds,
         participantNames,
         rpsTimeLimitSec,
+        gameType,
         nowMs,
         rng,
       });

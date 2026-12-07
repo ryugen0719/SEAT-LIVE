@@ -3,12 +3,16 @@ import assert from 'node:assert/strict';
 import {
   AttendanceStatus,
   AssignmentType,
+  BattleChoice,
   BattleStatus,
   EventParticipant,
   EventSeat,
   EventStatus,
   MatchResolution,
   MatchStatus,
+  MEMORY_ICON_IDS,
+  MiniGameMode,
+  MiniGameType,
   ParticipantStatus,
   RpsHand,
   SeatPreference,
@@ -19,9 +23,18 @@ import { createSeededRng, generateJoinCode, secureShuffle } from './random';
 import { canTransition, isAttendanceEditable, isEventReadOnly } from './stateMachine';
 import {
   advanceBattleTournament,
+  areAllActiveMatchChoicesSubmitted,
   compareHands,
+  compareNumberCards,
   createTournamentBattle,
+  generateMemoryGridPuzzle,
+  isGiantKilling,
+  pickMiniGameForSeat,
+  resolveActiveBattleMatch,
   resolveMatchSubRound,
+  resolveMemoryGridGroupMatch,
+  resolveNumberCardSubRound,
+  resolveTimerStopGroupMatch,
 } from './rps';
 import {
   resolvePreferencesRound,
@@ -527,4 +540,268 @@ test('join code and shuffle helpers behave safely', () => {
   assert.match(code, /^[A-Z2-9]{6}$/);
   const shuffled = secureShuffle([1, 2, 3, 4, 5], createSeededRng(99));
   assert.deepEqual([...shuffled].sort(), [1, 2, 3, 4, 5]);
+});
+
+// ---------------------------------------------------------------------------
+// 4. Multi Mini-Game Tests: Number Card, 5-Sec Exact Stop, 12-Tile Memory Grid
+// ---------------------------------------------------------------------------
+
+test('NUMBER_CARD full 25-combination matrix obeys higher wins EXCEPT 1 beats 5', () => {
+  for (let a = 1; a <= 5; a++) {
+    for (let b = 1; b <= 5; b++) {
+      const result = compareNumberCards(a, b);
+      if (a === b) {
+        assert.equal(result, 'DRAW');
+      } else if (a === 1 && b === 5) {
+        assert.equal(result, 'A', '1 must beat 5');
+        assert.equal(isGiantKilling(a, b), true);
+      } else if (a === 5 && b === 1) {
+        assert.equal(result, 'B', '5 must lose to 1');
+        assert.equal(isGiantKilling(a, b), true);
+      } else {
+        assert.equal(result, a > b ? 'A' : 'B');
+        assert.equal(isGiantKilling(a, b), false);
+      }
+    }
+  }
+});
+
+test('NUMBER_CARD 3-player tournament resolves giant-killing upset and 3-draw tiebreak', () => {
+  const rng = createSeededRng(77);
+  const names = { stu_1: '生徒1', stu_2: '生徒2', stu_3: '生徒3' };
+  let battle = createTournamentBattle({
+    battleId: 'B_CARD',
+    round: 1,
+    targetSeatId: 'R1C3',
+    targetSeatLabel: '1-3',
+    participantIds: ['stu_1', 'stu_2', 'stu_3'],
+    participantNames: names,
+    rpsTimeLimitSec: 20,
+    gameType: MiniGameType.NUMBER_CARD,
+    nowMs: 1000,
+    rng,
+  });
+
+  assert.equal(battle.gameType, MiniGameType.NUMBER_CARD);
+  // 3 players -> 1 active match + 1 BYE
+  assert.equal(battle.matches.length, 2);
+  assert.equal(battle.matches.filter((m) => m.resolution === MatchResolution.BYE).length, 1);
+
+  const m1 = battle.matches.find((m) => m.matchId === battle.currentMatchId)!;
+  const r1 = resolveNumberCardSubRound({
+    match: m1,
+    cardA: 1,
+    cardB: 5,
+    timedOut: false,
+    rpsTimeLimitSec: 20,
+    nowMs: 2000,
+    rng,
+  });
+  assert.equal(r1.outcome, 'COMPLETED');
+  assert.equal(r1.updatedMatch.winnerId, m1.playerAId);
+  assert.equal(r1.updatedMatch.resolution, MatchResolution.NUMBER_CARD_WIN);
+  assert.equal(r1.updatedMatch.revealedCardA, 1);
+  assert.equal(r1.updatedMatch.revealedCardB, 5);
+
+  battle = advanceBattleTournament({
+    battle,
+    updatedMatch: r1.updatedMatch,
+    participantNames: names,
+    rpsTimeLimitSec: 20,
+    nowMs: 2000,
+  });
+  assert.equal(battle.status, BattleStatus.IN_PROGRESS);
+
+  // Final match: 3 consecutive draws -> random tiebreak
+  for (let d = 1; d <= 3; d++) {
+    const active = battle.matches.find((m) => m.matchId === battle.currentMatchId)!;
+    const res = resolveNumberCardSubRound({
+      match: active,
+      cardA: 4,
+      cardB: 4,
+      timedOut: false,
+      rpsTimeLimitSec: 20,
+      nowMs: 2000 + d * 1000,
+      rng,
+    });
+    assert.equal(res.outcome, d < 3 ? 'REMATCH' : 'COMPLETED');
+    battle = advanceBattleTournament({
+      battle,
+      updatedMatch: res.updatedMatch,
+      participantNames: names,
+      rpsTimeLimitSec: 20,
+      nowMs: 2000 + d * 1000,
+    });
+  }
+
+  assert.equal(battle.status, BattleStatus.COMPLETED);
+  assert.ok(battle.winnerStudentId !== null);
+});
+
+test('TIMER_STOP runs 4-player simultaneous group showdown and picks closest to 5000ms', () => {
+  const rng = createSeededRng(303);
+  const ids = ['stu_1', 'stu_2', 'stu_3', 'stu_4'];
+  const names = { stu_1: '青木', stu_2: '石井', stu_3: '伊藤', stu_4: '井上' };
+  let battle = createTournamentBattle({
+    battleId: 'B_TIMER',
+    round: 1,
+    targetSeatId: 'R3C2',
+    targetSeatLabel: '3-2',
+    participantIds: ids,
+    participantNames: names,
+    rpsTimeLimitSec: 20,
+    gameType: MiniGameType.TIMER_STOP,
+    nowMs: 1000,
+    rng,
+  });
+
+  // Simultaneous group match: only 1 match containing all 4 contenders
+  assert.equal(battle.matches.length, 1);
+  const match = battle.matches[0];
+  assert.equal(match.isGroupMatch, true);
+  assert.equal(match.groupParticipantIds?.length, 4);
+
+  const partialChoices: BattleChoice[] = [
+    { id: 'c1', battleId: 'B_TIMER', matchId: match.matchId, subRound: 1, studentId: 'stu_1', uid: 'u1', elapsedMs: 5310, submittedAtMs: 2000 },
+    { id: 'c2', battleId: 'B_TIMER', matchId: match.matchId, subRound: 1, studentId: 'stu_2', uid: 'u2', elapsedMs: 4960, submittedAtMs: 2000 },
+  ];
+  assert.equal(areAllActiveMatchChoicesSubmitted(battle, match, partialChoices), false);
+
+  const fullChoices: BattleChoice[] = [
+    ...partialChoices,
+    { id: 'c3', battleId: 'B_TIMER', matchId: match.matchId, subRound: 1, studentId: 'stu_3', uid: 'u3', elapsedMs: 5090, submittedAtMs: 2000 },
+    { id: 'c4', battleId: 'B_TIMER', matchId: match.matchId, subRound: 1, studentId: 'stu_4', uid: 'u4', elapsedMs: 4700, submittedAtMs: 2000 },
+  ];
+  assert.equal(areAllActiveMatchChoicesSubmitted(battle, match, fullChoices), true);
+
+  const res = resolveActiveBattleMatch({
+    battle,
+    match,
+    choices: fullChoices,
+    participantNames: names,
+    timedOut: false,
+    rpsTimeLimitSec: 20,
+    nowMs: 8000,
+    rng,
+  });
+
+  assert.equal(res.outcome, 'COMPLETED');
+  assert.equal(res.updatedMatch.winnerId, 'stu_2'); // 4960ms -> diff 40ms
+  assert.equal(res.updatedMatch.resolution, MatchResolution.TIMER_STOP_WIN);
+  assert.deepEqual(
+    res.updatedMatch.revealedGroupResults?.map((r) => r.studentId),
+    ['stu_2', 'stu_3', 'stu_4', 'stu_1'],
+  );
+
+  battle = advanceBattleTournament({
+    battle,
+    updatedMatch: res.updatedMatch,
+    participantNames: names,
+    rpsTimeLimitSec: 20,
+    nowMs: 8000,
+  });
+  assert.equal(battle.status, BattleStatus.COMPLETED);
+  assert.equal(battle.winnerStudentId, 'stu_2');
+
+  // Exact tie test (4950ms vs 5050ms -> both diff 50ms -> tiebreak winner)
+  const tieMap = new Map<string, BattleChoice>([
+    ['stu_1', { id: 't1', battleId: 'B_TIMER', matchId: match.matchId, subRound: 1, studentId: 'stu_1', uid: 'u1', elapsedMs: 4950, submittedAtMs: 1 }],
+    ['stu_2', { id: 't2', battleId: 'B_TIMER', matchId: match.matchId, subRound: 1, studentId: 'stu_2', uid: 'u2', elapsedMs: 5050, submittedAtMs: 1 }],
+  ]);
+  const tieRes = resolveTimerStopGroupMatch({
+    match,
+    participantIds: ['stu_1', 'stu_2'],
+    participantNames: names,
+    choicesByStudentId: tieMap,
+    timedOut: false,
+    rng,
+  });
+  assert.equal(tieRes.updatedMatch.resolution, MatchResolution.DRAW_RANDOM_TIEBREAK);
+  assert.equal(tieRes.updatedMatch.revealedGroupResults?.[0].wonByTiebreak, true);
+});
+
+test('MEMORY_GRID generates 12-tile board + 5 unique questions and ranks by score then speed', () => {
+  const rng = createSeededRng(909);
+  const puzzle = generateMemoryGridPuzzle(rng);
+  assert.equal(puzzle.boardIcons.length, 12);
+  assert.equal(new Set(puzzle.boardIcons).size, 12);
+  assert.equal(puzzle.questionIconIds.length, 5);
+  assert.equal(new Set(puzzle.questionIconIds).size, 5);
+  assert.equal(puzzle.memorizeSec, 8);
+  for (const q of puzzle.questionIconIds) {
+    assert.ok(MEMORY_ICON_IDS.includes(q));
+  }
+
+  const ids = ['stu_1', 'stu_2', 'stu_3'];
+  const names = { stu_1: '佐藤', stu_2: '鈴木', stu_3: '高橋' };
+  let battle = createTournamentBattle({
+    battleId: 'B_MEM',
+    round: 1,
+    targetSeatId: 'R2C4',
+    targetSeatLabel: '2-4',
+    participantIds: ids,
+    participantNames: names,
+    rpsTimeLimitSec: 20,
+    gameType: MiniGameType.MEMORY_GRID,
+    nowMs: 1000,
+    rng,
+  });
+
+  const match = battle.matches[0];
+  assert.equal(match.isGroupMatch, true);
+  assert.equal(match.memoryPuzzle?.boardIcons.length, 12);
+  assert.equal(match.memoryPuzzle?.questionIconIds.length, 5);
+  // Deadline floor >= 50s for 8s memorize + 5 questions
+  assert.ok((match.deadlineMs ?? 0) >= 1000 + 50_000);
+
+  // stu_1: 4/5 in 9500ms, stu_2: 5/5 in 11200ms, stu_3: 5/5 in 8400ms (fastest 5/5 wins!)
+  const choiceMap = new Map<string, BattleChoice>([
+    ['stu_1', { id: 'm1', battleId: 'B_MEM', matchId: match.matchId, subRound: 1, studentId: 'stu_1', uid: 'u1', memoryScore: 4, elapsedMs: 9500, submittedAtMs: 10000 }],
+    ['stu_2', { id: 'm2', battleId: 'B_MEM', matchId: match.matchId, subRound: 1, studentId: 'stu_2', uid: 'u2', memoryScore: 5, elapsedMs: 11200, submittedAtMs: 11000 }],
+    ['stu_3', { id: 'm3', battleId: 'B_MEM', matchId: match.matchId, subRound: 1, studentId: 'stu_3', uid: 'u3', memoryScore: 5, elapsedMs: 8400, submittedAtMs: 9000 }],
+  ]);
+
+  const res = resolveMemoryGridGroupMatch({
+    match,
+    participantIds: ids,
+    participantNames: names,
+    choicesByStudentId: choiceMap,
+    timedOut: false,
+    rng,
+  });
+
+  assert.equal(res.outcome, 'COMPLETED');
+  assert.equal(res.updatedMatch.winnerId, 'stu_3');
+  assert.equal(res.updatedMatch.resolution, MatchResolution.MEMORY_GRID_WIN);
+  assert.deepEqual(
+    res.updatedMatch.revealedGroupResults?.map((r) => ({ id: r.studentId, score: r.memoryScore })),
+    [
+      { id: 'stu_3', score: 5 },
+      { id: 'stu_2', score: 5 },
+      { id: 'stu_1', score: 4 },
+    ],
+  );
+
+  battle = advanceBattleTournament({
+    battle,
+    updatedMatch: res.updatedMatch,
+    participantNames: names,
+    rpsTimeLimitSec: 20,
+    nowMs: 15000,
+  });
+  assert.equal(battle.status, BattleStatus.COMPLETED);
+  assert.equal(battle.winnerStudentId, 'stu_3');
+});
+
+test('RANDOM miniGameMode selects across all 4 game types', () => {
+  const rng = createSeededRng(2026);
+  const picked = new Set<MiniGameType>();
+  for (let i = 0; i < 40; i++) {
+    picked.add(pickMiniGameForSeat(MiniGameMode.RANDOM, rng));
+  }
+  assert.equal(picked.size, 4);
+  assert.ok(picked.has(MiniGameType.RPS));
+  assert.ok(picked.has(MiniGameType.NUMBER_CARD));
+  assert.ok(picked.has(MiniGameType.TIMER_STOP));
+  assert.ok(picked.has(MiniGameType.MEMORY_GRID));
 });
