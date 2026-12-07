@@ -3,18 +3,111 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>SEAT LIVE — リアルタイム参加型 席替えアプリ</title>
+    <title>SEAT LIVE — 学校・学級運営向け リアルタイム席替え支援ツール</title>
     <meta
       name="description"
-      content="クラス全員がスマートフォンから参加し、希望選択とじゃんけんミニゲームで安全・公平に席替えを行うリアルタイムWebアプリ。"
+      content="中学校・高校・大学のホームルームや学級運営で利用できる教育機関向けリアルタイム席替えWebツール。QRコード参加、欠席者保護、プロジェクター投影表示に対応し、広告やSNS機能なしで安全に運用できます。"
     />
-    <meta property="og:title" content="SEAT LIVE — リアルタイム参加型 席替えアプリ" />
+    <meta
+      name="keywords"
+      content="席替え,座席表,学級運営,ホームルーム,ICT教育,GIGAスクール,学校教育ツール,座席編成,QRコード,プロジェクター表示"
+    />
+    <meta name="application-name" content="SEAT LIVE" />
+    <meta name="classification" content="Education" />
+    <meta name="category" content="Education, Classroom Management" />
+    <meta name="rating" content="general" />
+    <meta name="robots" content="index, follow" />
+
+    <!-- OpenGraph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="ja_JP" />
+    <meta property="og:site_name" content="SEAT LIVE（学校教育・学級運営支援ツール）" />
+    <meta
+      property="og:title"
+      content="SEAT LIVE — 学校・学級運営向け リアルタイム席替え支援ツール"
+    />
     <meta
       property="og:description"
-      content="クラス全員がスマートフォンから参加し、希望選択とじゃんけんミニゲームで安全・公平に席替えを行うリアルタイムWebアプリ。"
+      content="中学校・高校のホームルームで使える教育向け座席編成Webアプリ。プロジェクター投影・大型QRコード表示・欠席者プライバシー保護に対応。"
     />
-    <meta property="og:type" content="website" />
+
+    <!-- Twitter / X Card -->
     <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="SEAT LIVE — 学校・学級運営向け リアルタイム席替え支援ツール"
+    />
+    <meta
+      name="twitter:description"
+      content="中学校・高校のホームルームで使える教育向け座席編成Webアプリ。プロジェクター投影・大型QRコード表示・欠席者プライバシー保護に対応。"
+    />
+
+    <!-- Schema.org Structured Data for Educational Classification -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "SEAT LIVE",
+        "alternateName": "シートライブ 学級運営向け席替え支援ツール",
+        "applicationCategory": "EducationalApplication",
+        "applicationSubCategory": "Classroom Management Tool",
+        "educationalUse": "Classroom seating arrangement and homeroom management",
+        "operatingSystem": "All (iOS, Android, ChromeOS, Windows, macOS)",
+        "browserRequirements": "Requires modern web browser with JavaScript enabled",
+        "inLanguage": "ja",
+        "isAccessibleForFree": true,
+        "audience": {
+          "@type": "EducationalAudience",
+          "educationalRole": ["teacher", "student"]
+        },
+        "description": "中学校・高等学校・教育機関のクラス単位（30〜40名規模）で、教員がプロジェクターに進行画面を投影しながら安全・公平に席替えを実施できる教育支援Webアプリケーションです。広告・課金・チャット・外部SNS連携機能を含まず、生徒のアカウント登録不要で利用できます。",
+        "featureList": [
+          "プロジェクター投影用の大型進行表示・座席表ビュー",
+          "教室後方からも読み取れる大型QRコードおよび参加コード表示",
+          "欠席者の氏名保護および抽選除外",
+          "重複希望時の公正なじゃんけん抽選トーナメント",
+          "5項目の自動データ整合性チェックとCSV出力"
+        ],
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "JPY"
+        }
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "SEAT LIVEはどのような用途のWebサイトですか？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "中学校・高等学校・大学・研修などのホームルームや学級運営において、教員の管理のもとで公平かつ円滑に席替え（座席編成）を行うための教育支援Webツールです。"
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "生徒の個人情報登録や外部SNS連携、広告表示はありますか？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "生徒側のアカウント登録・メールアドレス入力は不要です。また、広告配信・課金機能・不特定多数とのチャット・外部SNS共有機能は一切含まれていません。"
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "学校や職場のネットワーク環境（Chromebook・iPad・スマートフォン）で利用できますか？",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "はい。標準的なHTTPS通信のみを使用するブラウザベースのWebアプリケーションであり、アプリのインストール不要でGIGAスクール端末やスマートフォン、教卓PCから利用できます。"
+            }
+          }
+        ]
+      }
+    </script>
+
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -24,6 +117,22 @@
   </head>
   <body class="bg-[#F6F8F7] text-[#11181C] antialiased selection:bg-[#143B2E]/15 selection:text-[#143B2E]">
     <div id="root"></div>
+    <noscript>
+      <main style="max-width:760px;margin:40px auto;padding:24px;font-family:sans-serif;line-height:1.7;color:#11181C;">
+        <h1>SEAT LIVE — 学校・学級運営向け リアルタイム席替え支援ツール</h1>
+        <p>
+          SEAT LIVEは、中学校・高等学校・教育機関のクラス単位（30〜40名程度）で、教員が教室のプロジェクターや電子黒板に画面を投影しながら安全かつ公平に席替えを実施するための教育支援Webアプリケーションです。
+        </p>
+        <h2>主な特徴と安全性</h2>
+        <ul>
+          <li>教育・学級運営専用ツール（広告・課金・チャット・外部SNS機能なし）</li>
+          <li>生徒のアカウント登録・メールアドレス入力は不要（参加コード・QRコードで参加）</li>
+          <li>欠席者の氏名は生徒画面やプロジェクター画面に表示せず、抽選対象から自動除外</li>
+          <li>HTTPS暗号化通信による安全なリアルタイム同期と自動データ整合性チェック</li>
+        </ul>
+        <p>本ツールをご利用いただくには、ブラウザのJavaScriptを有効にしてください。</p>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

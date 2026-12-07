@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { ArrowRight, Smartphone, ShieldCheck, Volume2, VolumeX, Users, Swords } from 'lucide-react';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { EducationalSiteInfo } from './components/EducationalSiteInfo';
 import { TeacherHome } from './components/teacher/TeacherHome';
 import { TeacherEventConsole } from './components/teacher/TeacherEventConsole';
 import { StudentJoinScreen } from './components/student/StudentJoinScreen';
@@ -284,6 +285,18 @@ function MainApp() {
             <button
               type="button"
               onClick={() => {
+                setRoute({ kind: 'landing' });
+                setTimeout(() => {
+                  document.getElementById('safety')?.scrollIntoView({ behavior: 'smooth' });
+                }, 40);
+              }}
+              className="hover:text-slate-900 transition-colors whitespace-nowrap shrink-0"
+            >
+              安全性・導入ガイド
+            </button>
+            <button
+              type="button"
+              onClick={() => {
                 if (isTeacherAuthenticated) {
                   setRoute({ kind: 'teacher-home' });
                 } else {
@@ -391,15 +404,15 @@ function MainApp() {
               <div className="lg:col-span-6 flex flex-col justify-center space-y-6">
                 <div className="space-y-4">
                   <div className="text-xs font-semibold text-[#143B2E] tracking-wide">
-                    中学校・高校クラス向け リアルタイム席替えWebアプリ
+                    学校・学級運営向け リアルタイム席替え支援ツール（プロジェクター投影対応）
                   </div>
-                  <h1 className="text-3xl sm:text-4xl lg:text-[34px] font-extrabold text-slate-900 leading-[1.25] tracking-tight [text-wrap:normal]">
-                    <span className="lg:whitespace-nowrap">クラス全員のスマホで参加する、</span>
+                  <h1 className="text-3xl sm:text-4xl lg:text-[32px] font-extrabold text-slate-900 leading-[1.28] tracking-tight [text-wrap:balance]">
+                    <span className="lg:whitespace-nowrap">プロジェクターと端末で進める、</span>
                     <br className="hidden lg:inline" />
-                    公平で確実な席替え。
+                    公平で確実なクラス席替え。
                   </h1>
                   <p className="text-base text-slate-600 leading-relaxed max-w-xl">
-                    QRコードから全員が希望席を提出。希望が重なった席だけを独立したじゃんけんトーナメントで決定し、欠席者除外・データ整合性チェックまで一貫して管理します。
+                    教室前方に大型QRコードと進行画面を投影しながら、生徒全員が自分の端末から希望席を提出。希望が重なった席だけを独立したじゃんけん抽選で決定し、欠席者保護・自動整合性チェックまで一貫して管理します。
                   </p>
                 </div>
 
@@ -536,6 +549,32 @@ function MainApp() {
                 </p>
               </div>
             </section>
+
+            {/* Educational Purpose, School Network Safety & FAQ */}
+            <EducationalSiteInfo />
+
+            {/* Clean Educational Site Footer */}
+            <footer className="pt-8 border-t border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs text-slate-500">
+              <div className="space-y-1">
+                <div className="font-display font-bold text-slate-800">
+                  SEAT LIVE — 学校・学級運営向け リアルタイム席替え支援ツール
+                </div>
+                <p>
+                  中学校・高等学校・教育機関のホームルーム活動支援を目的とした非商用・広告なしのWebツールです。
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-4 shrink-0">
+                <a href="#about" className="hover:text-slate-900 transition-colors whitespace-nowrap">
+                  進行フロー
+                </a>
+                <a href="#safety" className="hover:text-slate-900 transition-colors whitespace-nowrap">
+                  安全性・フィルタリング対応
+                </a>
+                <a href="#faq" className="hover:text-slate-900 transition-colors whitespace-nowrap">
+                  よくある質問
+                </a>
+              </div>
+            </footer>
           </div>
         )}
 

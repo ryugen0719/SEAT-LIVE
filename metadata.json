@@ -1,6 +1,6 @@
 {
   "name": "SEAT LIVE",
-  "description": "クラス全員がスマートフォンから参加し、希望選択とじゃんけんミニゲームで安全・公平に席替えを行うリアルタイムWebアプリ。",
+  "description": "中学校・高校・教育機関のホームルームで教員がプロジェクターに投影しながら安全・公平に席替えを進行できるリアルタイム座席編成支援ツール。大型QRコード表示・欠席者保護・自動整合性チェック対応。",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

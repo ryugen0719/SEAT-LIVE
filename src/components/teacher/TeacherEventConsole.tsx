@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import {
   ArrowLeft,
+  ArrowUpDown,
   CheckCircle2,
   AlertTriangle,
   Copy,
@@ -13,6 +14,9 @@ import {
   Download,
   Smartphone,
   Swords,
+  QrCode,
+  Monitor,
+  Maximize2,
 } from 'lucide-react';
 import { verifyDataIntegrity } from '../../engine/allocation';
 import { isAttendanceEditable, isEventReadOnly } from '../../engine/stateMachine';
@@ -31,6 +35,8 @@ import { EventBundle, SeatLiveRepository } from '../../services/storeTypes';
 import { CountdownTimer } from '../CountdownTimer';
 import { PhaseProgressBar } from '../PhaseProgressBar';
 import { SeatMap } from '../SeatMap';
+import { QrSpotlightModal } from './QrSpotlightModal';
+import { ProjectorStageModal } from './ProjectorStageModal';
 import { playConfirmSound, playWinSound } from '../../utils/sound';
 
 interface Props {
@@ -58,6 +64,9 @@ export function TeacherEventConsole({
   const [activeTab, setActiveTab] = useState<'overview' | 'participants' | 'battles'>('overview');
   const [adjustingStudentId, setAdjustingStudentId] = useState<string | null>(null);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [showQrSpotlight, setShowQrSpotlight] = useState(false);
+  const [showProjectorMode, setShowProjectorMode] = useState(false);
+  const [flipSeatMap, setFlipSeatMap] = useState(false);
 
   const resolvingMatchesRef = useRef<Set<string>>(new Set());
 
@@ -175,9 +184,26 @@ export function TeacherEventConsole({
 
   const currentRoundBattles = battles.filter((b) => b.round === currentRound);
   const incompleteBattles = battles.filter((b) => b.status !== BattleStatus.COMPLETED);
-  const contestedSeatIds = new Set(
-    incompleteBattles.map((b) => b.targetSeatId),
-  );
+  const completedBattlesCount = battles.length - incompleteBattles.length;
+  const contestedSeatIds = new Set(incompleteBattles.map((b) => b.targetSeatId));
+
+  const roundTargetCount =
+    event.status === EventStatus.PREFERENCE_2
+      ? Math.max(unassignedPresent.length, currentRoundPrefs.length)
+      : event.presentCount;
+
+  const joinPercent =
+    event.presentCount > 0 ? Math.min(100, Math.round((joinedCount / event.presentCount) * 100)) : 0;
+  const assignPercent =
+    event.presentCount > 0
+      ? Math.min(100, Math.round((assignments.length / event.presentCount) * 100))
+      : 0;
+  const prefPercent =
+    roundTargetCount > 0
+      ? Math.min(100, Math.round((currentRoundPrefs.length / roundTargetCount) * 100))
+      : 0;
+  const battlePercent =
+    battles.length > 0 ? Math.min(100, Math.round((completedBattlesCount / battles.length) * 100)) : 0;
 
   const attendanceEditable = isAttendanceEditable(event.status);
   const readOnly = isEventReadOnly(event.status);
@@ -236,21 +262,190 @@ export function TeacherEventConsole({
     }
   };
 
+  // Unified primary & secondary phase progression controls (shared between Console, Projector, and QR Modal)
+  const primaryPhaseControl = (() => {
+    if (event.status === EventStatus.SETUP) {
+      return {
+        label: busyAction === 'start-checkin' ? '開始中...' : '参加受付を開始する（出席固定）',
+        tone: 'emerald' as const,
+        disabled: !capacityOk || busyAction !== null,
+        onClick: () =>
+          void runAction('start-checkin', async () => {
+            await repo.startCheckIn(event.id);
+            playConfirmSound();
+          }),
+      };
+    }
+    if (event.status === EventStatus.CHECK_IN) {
+      return {
+        label: '第1希望受付を開始する',
+        tone: 'emerald' as const,
+        disabled: busyAction !== null,
+        onClick: () =>
+          void runAction('start-pref-1', async () => {
+            await repo.startPreferenceRound(event.id, 1);
+            playConfirmSound();
+            setShowQrSpotlight(false);
+          }),
+      };
+    }
+    if (event.status === EventStatus.PREFERENCE_1) {
+      return {
+        label: '第1希望を締め切って判定する',
+        tone: 'blue' as const,
+        disabled: busyAction !== null,
+        onClick: () =>
+          void runAction('close-pref-1', async () => {
+            const res = await repo.closePreferenceRound(event.id, 1);
+            playConfirmSound();
+            setNotice(
+              `第1希望を締め切りました：単独確定 ${res.autoAssignedCount}名 / 争奪戦 ${res.battleCount}件`,
+            );
+            if (res.battleCount > 0) setActiveTab('battles');
+          }),
+      };
+    }
+    if (event.status === EventStatus.BATTLE_1 && incompleteBattles.length === 0) {
+      if (unassignedPresent.length > 0) {
+        return {
+          label: `第2希望受付を開始する（対象 ${unassignedPresent.length}名）`,
+          tone: 'emerald' as const,
+          disabled: busyAction !== null,
+          onClick: () =>
+            void runAction('start-pref-2', async () => {
+              await repo.startPreferenceRound(event.id, 2);
+              playConfirmSound();
+              setActiveTab('overview');
+            }),
+        };
+      }
+      return {
+        label: '最終確認へ進む',
+        tone: 'emerald' as const,
+        disabled: busyAction !== null,
+        onClick: () => void runAction('enter-final', () => repo.enterFinalReview(event.id)),
+      };
+    }
+    if (event.status === EventStatus.PREFERENCE_2) {
+      return {
+        label: '第2希望を締め切って判定する',
+        tone: 'blue' as const,
+        disabled: busyAction !== null,
+        onClick: () =>
+          void runAction('close-pref-2', async () => {
+            const res = await repo.closePreferenceRound(event.id, 2);
+            playConfirmSound();
+            setNotice(
+              `第2希望を締め切りました：単独確定 ${res.autoAssignedCount}名 / 争奪戦 ${res.battleCount}件`,
+            );
+            if (res.battleCount > 0) setActiveTab('battles');
+          }),
+      };
+    }
+    if (event.status === EventStatus.BATTLE_2 && incompleteBattles.length === 0) {
+      return {
+        label: '最終割り当て・確認へ進む',
+        tone: 'emerald' as const,
+        disabled: busyAction !== null,
+        onClick: () =>
+          void runAction('enter-final', async () => {
+            await repo.enterFinalReview(event.id);
+            setActiveTab('overview');
+          }),
+      };
+    }
+    if (event.status === EventStatus.FINAL_REVIEW) {
+      return {
+        label: '座席表を確定する',
+        tone: 'emerald' as const,
+        disabled: !integrity?.valid || busyAction !== null,
+        onClick: () =>
+          void runAction('confirm-final', async () => {
+            await repo.confirmFinalSeating(event.id);
+            playWinSound();
+            setNotice('座席表を確定しました！生徒の画面にも最終結果が公開されました。');
+          }),
+      };
+    }
+    return null;
+  })();
+
+  const secondaryPhaseControl =
+    event.status === EventStatus.FINAL_REVIEW && unassignedPresent.length > 0
+      ? {
+          label: `未割り当て(${unassignedPresent.length}名)をランダム割り当て`,
+          icon: 'shuffle' as const,
+          disabled: busyAction !== null,
+          onClick: () =>
+            void runAction('final-random', async () => {
+              const count = await repo.runFinalRandom(event.id);
+              playConfirmSound();
+              setNotice(`未割り当ての ${count} 名にランダムで座席を割り当てました。`);
+            }),
+        }
+      : null;
+
+  const demoPhaseAction = (() => {
+    if (!repo.demoHelpers || readOnly || event.status === EventStatus.SETUP) return null;
+    if (event.status === EventStatus.CHECK_IN) {
+      return {
+        label: '他の生徒を一括参加させる',
+        onClick: () =>
+          void runAction('demo-checkin', async () => {
+            await repo.demoHelpers!.simulateOtherStudentsCheckIn(
+              event.id,
+              demoActiveStudentId ?? undefined,
+            );
+            setNotice('テスト用1名を除き、他の出席生徒を参加済みにしました。');
+          }),
+      };
+    }
+    if (event.status === EventStatus.PREFERENCE_1 || event.status === EventStatus.PREFERENCE_2) {
+      const r = event.status === EventStatus.PREFERENCE_1 ? 1 : 2;
+      return {
+        label: '他の生徒の希望を一括提出',
+        onClick: () =>
+          void runAction('demo-pref', async () => {
+            await repo.demoHelpers!.simulateOtherStudentsPreferences(
+              event.id,
+              r,
+              demoActiveStudentId ?? undefined,
+            );
+            setNotice(`他の未提出生徒の第${r}希望を送信しました（重複席も自動生成）。`);
+          }),
+      };
+    }
+    if (event.status === EventStatus.BATTLE_1 || event.status === EventStatus.BATTLE_2) {
+      return {
+        label: '他生徒のじゃんけんの手を送信',
+        onClick: () =>
+          void runAction('demo-rps', async () => {
+            await repo.demoHelpers!.simulateOtherStudentsRpsChoices(
+              event.id,
+              demoActiveStudentId ?? undefined,
+            );
+            setNotice('進行中のじゃんけんに他生徒の手を送信しました。');
+          }),
+      };
+    }
+    return null;
+  })();
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 space-y-4">
       {/* Top Breadcrumb & Event Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="flex items-start gap-3">
           <button
             type="button"
             onClick={onBack}
-            className="mt-0.5 min-h-[38px] px-3 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1.5 shrink-0"
+            className="mt-0.5 min-h-[38px] px-3 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap"
           >
             <ArrowLeft className="w-4 h-4" />
             一覧へ
           </button>
-          <div>
-            <h1 className="text-lg sm:text-xl font-bold text-slate-900">{event.title}</h1>
+          <div className="min-w-0">
+            <h1 className="text-lg sm:text-xl font-bold text-slate-900 truncate">{event.title}</h1>
             <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-slate-600 tabular-nums">
               <span>{event.className}</span>
               <span aria-hidden="true">·</span>
@@ -266,16 +461,38 @@ export function TeacherEventConsole({
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {onOpenStudentPreview && event.status !== EventStatus.SETUP && event.status !== EventStatus.CANCELLED && (
-            <button
-              type="button"
-              onClick={() => onOpenStudentPreview(event.joinCode)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#143B2E]/30 bg-[#EDF5F1] text-xs font-semibold text-[#143B2E] hover:bg-[#DFECE6] whitespace-nowrap"
-            >
-              <Smartphone className="w-4 h-4" />
-              生徒画面を開く
-            </button>
+          {event.status !== EventStatus.CANCELLED && (
+            <>
+              <button
+                type="button"
+                onClick={() => setShowProjectorMode(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#143B2E] text-white text-xs font-semibold hover:bg-[#1B4F3E] whitespace-nowrap"
+              >
+                <Monitor className="w-4 h-4" />
+                プロジェクター表示
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowQrSpotlight(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#143B2E]/30 bg-[#EDF5F1] text-xs font-semibold text-[#143B2E] hover:bg-[#DFECE6] whitespace-nowrap"
+              >
+                <QrCode className="w-4 h-4" />
+                QRを大きく表示
+              </button>
+            </>
           )}
+          {onOpenStudentPreview &&
+            event.status !== EventStatus.SETUP &&
+            event.status !== EventStatus.CANCELLED && (
+              <button
+                type="button"
+                onClick={() => onOpenStudentPreview(event.joinCode)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap"
+              >
+                <Smartphone className="w-4 h-4" />
+                生徒画面を開く
+              </button>
+            )}
           {event.status === EventStatus.COMPLETED && (
             <button
               type="button"
@@ -299,42 +516,87 @@ export function TeacherEventConsole({
         </div>
       </div>
 
-      {/* Phase Progress Bar + Compact Metrics */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-4">
+      {/* Phase Progress Bar + Visual Live Progress Meters */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 space-y-4">
         <PhaseProgressBar status={event.status} />
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-3 border-t border-slate-100">
-          <div>
-            <div className="text-[11px] font-medium text-slate-500">出席者 / 参加済み</div>
-            <div className="mt-0.5 text-lg font-bold text-slate-900 font-mono tabular-nums">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 pt-3.5 border-t border-slate-100">
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-[11px] font-medium text-slate-500">
+              <span>参加済み（出席者）</span>
+              <span className="font-mono tabular-nums text-slate-600">{joinPercent}%</span>
+            </div>
+            <div className="text-lg font-bold text-slate-900 font-mono tabular-nums">
               {joinedCount}
               <span className="text-xs font-normal text-slate-400"> / {event.presentCount}名</span>
             </div>
+            <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-[#143B2E] transition-all duration-300 rounded-full"
+                style={{ width: `${joinPercent}%` }}
+              />
+            </div>
           </div>
-          <div>
-            <div className="text-[11px] font-medium text-slate-500">割り当て済み / 未割り当て</div>
-            <div className="mt-0.5 text-lg font-bold text-[#143B2E] font-mono tabular-nums">
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-[11px] font-medium text-slate-500">
+              <span>座席確定 / 未割り当て</span>
+              <span className="font-mono tabular-nums text-[#143B2E]">{assignPercent}%</span>
+            </div>
+            <div className="text-lg font-bold text-[#143B2E] font-mono tabular-nums">
               {assignments.length}
               <span className="text-xs font-normal text-slate-400">
                 {' '}
                 / 未 {unassignedPresent.length}名
               </span>
             </div>
-          </div>
-          <div>
-            <div className="text-[11px] font-medium text-slate-500">
-              第{currentRound}希望 提出済み
+            <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-[#143B2E] transition-all duration-300 rounded-full"
+                style={{ width: `${assignPercent}%` }}
+              />
             </div>
-            <div className="mt-0.5 text-lg font-bold text-slate-900 font-mono tabular-nums">
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-[11px] font-medium text-slate-500">
+              <span>第{currentRound}希望 提出済み</span>
+              <span className="font-mono tabular-nums text-[#1D4ED8]">{prefPercent}%</span>
+            </div>
+            <div className="text-lg font-bold text-slate-900 font-mono tabular-nums">
               {currentRoundPrefs.length}
-              <span className="text-xs font-normal text-slate-400"> 件</span>
+              <span className="text-xs font-normal text-slate-400">
+                {' '}
+                / {roundTargetCount}名
+              </span>
+            </div>
+            <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-[#1D4ED8] transition-all duration-300 rounded-full"
+                style={{ width: `${prefPercent}%` }}
+              />
             </div>
           </div>
-          <div>
-            <div className="text-[11px] font-medium text-slate-500">争奪戦（進行中 / 全体）</div>
-            <div className="mt-0.5 text-lg font-bold text-slate-900 font-mono tabular-nums">
-              {incompleteBattles.length}
-              <span className="text-xs font-normal text-slate-400"> / {battles.length}件</span>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-[11px] font-medium text-slate-500">
+              <span>争奪戦（完了 / 全体）</span>
+              <span className="font-mono tabular-nums text-slate-600">
+                {battles.length > 0 ? `${battlePercent}%` : '—'}
+              </span>
+            </div>
+            <div className="text-lg font-bold text-slate-900 font-mono tabular-nums">
+              {completedBattlesCount}
+              <span className="text-xs font-normal text-slate-400">
+                {' '}
+                / {battles.length}件（残 {incompleteBattles.length}）
+              </span>
+            </div>
+            <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-amber-500 transition-all duration-300 rounded-full"
+                style={{ width: `${battlePercent}%` }}
+              />
             </div>
           </div>
         </div>
@@ -735,21 +997,32 @@ export function TeacherEventConsole({
                       : '黒板側から見た最新の座席割り当て状況です。'}
                 </p>
               </div>
-              {adjustingStudentId && (
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setAdjustingStudentId(null)}
-                  className="text-xs font-semibold text-red-700 hover:underline"
+                  onClick={() => setFlipSeatMap((v) => !v)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
                 >
-                  手動調整をキャンセル
+                  <ArrowUpDown className="w-3.5 h-3.5" />
+                  {flipSeatMap ? '黒板を上へ' : '黒板を下へ反転'}
                 </button>
-              )}
+                {adjustingStudentId && (
+                  <button
+                    type="button"
+                    onClick={() => setAdjustingStudentId(null)}
+                    className="text-xs font-semibold text-red-700 hover:underline whitespace-nowrap"
+                  >
+                    手動調整をキャンセル
+                  </button>
+                )}
+              </div>
             </div>
 
             <SeatMap
               rows={event.rows}
               cols={event.cols}
               seats={seats}
+              flipView={flipSeatMap}
               mode={
                 event.status === EventStatus.SETUP
                   ? 'teacher-setup'
@@ -847,16 +1120,29 @@ export function TeacherEventConsole({
             ) : (
               /* QR Code & Join Info Card */
               <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4">
-                <div>
-                  <h3 className="text-base font-bold text-slate-900">生徒参加用 QRコード</h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    プロジェクターや電子黒板に映して生徒が読み取ります。
-                  </p>
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900">生徒参加用 QRコード</h3>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      クリックまたはボタンで教室投影用に大きく拡大できます。
+                    </p>
+                  </div>
                 </div>
 
-                <div className="flex justify-center p-4 bg-[#F6F8F7] border border-slate-200 rounded-xl">
-                  <QRCodeSVG value={joinUrl} size={184} level="M" />
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowQrSpotlight(true)}
+                  aria-label="QRコードを大きく拡大表示する"
+                  className="w-full flex flex-col items-center justify-center p-4 bg-[#F6F8F7] border border-slate-200 rounded-xl hover:border-[#143B2E] transition-colors group"
+                >
+                  <div className="p-2 bg-white rounded-lg">
+                    <QRCodeSVG value={joinUrl} size={184} level="M" />
+                  </div>
+                  <span className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[#143B2E] group-hover:underline">
+                    <Maximize2 className="w-3.5 h-3.5" />
+                    クリックして大きく表示
+                  </span>
+                </button>
 
                 <div className="text-center space-y-1">
                   <div className="text-xs text-slate-500">参加コード</div>
@@ -865,23 +1151,34 @@ export function TeacherEventConsole({
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={handleCopyCode}
-                  className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-slate-300 text-xs font-semibold text-slate-800 hover:bg-slate-50"
-                >
-                  {copiedCode ? (
-                    <>
-                      <Check className="w-4 h-4 text-[#143B2E]" />
-                      参加URLをコピーしました
-                    </>
-                  ) : (
-                    <>
-                      <Copy className="w-4 h-4" />
-                      参加URLをコピー
-                    </>
-                  )}
-                </button>
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowQrSpotlight(true)}
+                    className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#143B2E] text-white text-xs font-bold hover:bg-[#1B4F3E]"
+                  >
+                    <QrCode className="w-4 h-4" />
+                    プロジェクター用にQRを大きく表示
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleCopyCode}
+                    className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                  >
+                    {copiedCode ? (
+                      <>
+                        <Check className="w-4 h-4 text-[#143B2E]" />
+                        参加URLをコピーしました
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-4 h-4" />
+                        参加URLをコピー
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
             )}
 
@@ -1166,6 +1463,52 @@ export function TeacherEventConsole({
             </div>
           )}
         </div>
+      )}
+
+      {/* Classroom Projector Stage Mode */}
+      {showProjectorMode && (
+        <ProjectorStageModal
+          bundle={bundle}
+          joinUrl={joinUrl}
+          flipView={flipSeatMap}
+          onToggleFlipView={() => setFlipSeatMap((v) => !v)}
+          onOpenQrSpotlight={() => setShowQrSpotlight(true)}
+          onClose={() => setShowProjectorMode(false)}
+          primaryControl={primaryPhaseControl}
+          secondaryControl={secondaryPhaseControl}
+          onResolveBattleTimeout={(battleId) =>
+            void runAction(`timeout-${battleId}`, () =>
+              repo.resolveBattleMatch(event.id, battleId, true),
+            )
+          }
+          busyAction={busyAction}
+          demoAction={demoPhaseAction}
+        />
+      )}
+
+      {/* Giant QR Spotlight Modal (stacks cleanly above both Console & Projector Mode) */}
+      {showQrSpotlight && (
+        <QrSpotlightModal
+          title={event.title}
+          className={event.className}
+          joinCode={event.joinCode}
+          joinUrl={joinUrl}
+          status={event.status}
+          joinedCount={joinedCount}
+          presentCount={event.presentCount}
+          onClose={() => setShowQrSpotlight(false)}
+          primaryActionLabel={
+            event.status === EventStatus.SETUP || event.status === EventStatus.CHECK_IN
+              ? primaryPhaseControl?.label
+              : undefined
+          }
+          onPrimaryAction={
+            event.status === EventStatus.SETUP || event.status === EventStatus.CHECK_IN
+              ? primaryPhaseControl?.onClick
+              : undefined
+          }
+          primaryActionDisabled={primaryPhaseControl?.disabled}
+        />
       )}
 
       {/* Cancel Event Confirmation Modal */}
