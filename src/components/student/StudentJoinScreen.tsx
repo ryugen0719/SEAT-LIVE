@@ -192,21 +192,23 @@ export function StudentJoinScreen({
   if (!studentUid && anonymousAuthDisabled) {
     return (
       <div className="max-w-md mx-auto px-4 py-10">
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 space-y-4">
-          <div className="flex items-start gap-2.5 text-amber-800">
-            <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
+        <div className="surface-card rounded-3xl p-6 space-y-5">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-2xl surface-warm flex items-center justify-center shrink-0">
+              <AlertCircle className="w-5 h-5" />
+            </div>
             <div>
-              <h1 className="text-base font-bold text-slate-900">
+              <h1 className="font-display text-base font-bold text-[#1D2622]">
                 匿名ログインの有効化が必要です
               </h1>
-              <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+              <p className="text-xs text-[#4C5953] mt-1 leading-relaxed">
                 Firebase コンソール（プロジェクト:{' '}
                 <code className="font-mono">{FIREBASE_PROJECT_ID}</code>）の
                 「Authentication → Sign-in method」から「匿名（Anonymous）」を有効にすると、生徒はアカウント不要で参加できます。
               </p>
             </div>
           </div>
-          <p className="text-xs text-slate-600">
+          <p className="text-xs text-[#4C5953]">
             今すぐ参加テストを行う場合は、Googleアカウントでログインして進むこともできます。
           </p>
           <div className="flex flex-col gap-2.5">
@@ -219,14 +221,14 @@ export function StudentJoinScreen({
                   await signInTeacherWithGoogle();
                 }
               }}
-              className="w-full min-h-[48px] rounded-xl bg-[#143B2E] text-white text-sm font-semibold hover:bg-[#1B4F3E]"
+              className="w-full min-h-[48px] rounded-2xl bg-[#1F5E4B] text-white text-sm font-bold hover:bg-[#184C3C] transition-colors"
             >
               Googleアカウントで参加する
             </button>
             <button
               type="button"
               onClick={onBackHome}
-              className="w-full min-h-[44px] rounded-xl border border-slate-300 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              className="w-full min-h-[44px] rounded-2xl bg-[#EBEEE9] text-sm font-semibold text-[#1D2622] hover:bg-[#E1E6DE] transition-colors"
             >
               トップへ戻る
             </button>
@@ -240,19 +242,19 @@ export function StudentJoinScreen({
   if (!eventId || !bundle?.event) {
     return (
       <div className="max-w-md mx-auto px-4 py-8 sm:py-10">
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-7 space-y-6">
+        <div className="surface-card rounded-3xl p-6 sm:p-7 space-y-6">
           <div>
-            <div className="text-xs font-bold text-[#143B2E]">STEP 1 / 2</div>
-            <h1 className="text-xl font-extrabold text-slate-900 mt-0.5">
+            <div className="text-xs font-bold text-[#1F5E4B]">STEP 1 / 2</div>
+            <h1 className="font-display text-2xl font-bold text-[#1D2622] mt-1">
               席替えイベントに参加
             </h1>
-            <p className="mt-1.5 text-sm text-slate-600 leading-relaxed">
+            <p className="mt-1.5 text-sm text-[#4C5953] leading-relaxed">
               プロジェクターや黒板に表示されている6文字の参加コードを入力してください。
             </p>
           </div>
 
           {error && (
-            <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+            <div className="surface-clay rounded-2xl px-4 py-3 text-sm font-medium leading-relaxed">
               {error}
             </div>
           )}
@@ -267,7 +269,7 @@ export function StudentJoinScreen({
             <div>
               <label
                 htmlFor="join-code-input"
-                className="block text-sm font-bold text-slate-800 mb-1.5"
+                className="block text-sm font-bold text-[#1D2622] mb-2"
               >
                 参加コード（6文字）
               </label>
@@ -282,16 +284,16 @@ export function StudentJoinScreen({
                 placeholder="例: A3K9M2"
                 autoComplete="off"
                 autoCapitalize="characters"
-                className="w-full h-14 px-4 rounded-xl border border-slate-300 text-center text-2xl font-extrabold font-mono tracking-[0.25em] text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#143B2E]"
+                className="input-well w-full h-14 px-4 rounded-2xl text-center text-2xl font-extrabold font-mono tracking-[0.25em] text-[#1D2622] placeholder:text-[#6F7D77]/60"
               />
             </div>
 
             <button
               type="submit"
               disabled={lookingUp || !studentUid}
-              className="w-full min-h-[52px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#143B2E] text-white text-base font-bold hover:bg-[#1B4F3E] active:scale-[0.99] transition-all disabled:opacity-40"
+              className="w-full min-h-[52px] inline-flex items-center justify-center gap-2 rounded-2xl bg-[#1F5E4B] text-white text-base font-bold hover:bg-[#184C3C] active:scale-[0.99] transition-all disabled:opacity-40"
             >
-              {lookingUp ? '確認中...' : '次へ進む'}
+              {!studentUid ? '接続準備中...' : lookingUp ? '確認中...' : '次へ進む'}
               <ArrowRight className="w-4 h-4" />
             </button>
           </form>
@@ -299,7 +301,7 @@ export function StudentJoinScreen({
           <button
             type="button"
             onClick={onBackHome}
-            className="w-full min-h-[44px] text-xs font-medium text-slate-500 hover:text-slate-900"
+            className="w-full min-h-[44px] rounded-2xl text-xs font-semibold text-[#6F7D77] hover:bg-[#EBEEE9] hover:text-[#1D2622] transition-colors"
           >
             トップページへ戻る
           </button>
@@ -323,24 +325,24 @@ export function StudentJoinScreen({
 
   return (
     <div className="max-w-md mx-auto px-4 pt-5 pb-28">
-      <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4">
-        <div className="pb-3.5 border-b border-slate-100">
+      <div className="surface-card rounded-3xl p-5 sm:p-6 space-y-5">
+        <div className="rounded-2xl bg-[#F4F5F2] px-4 py-3.5 space-y-1">
           <div className="flex items-center justify-between gap-2 text-xs">
-            <span className="font-bold text-[#143B2E]">
+            <span className="font-bold text-[#1F5E4B]">
               {isSelfEntryForm
                 ? 'STEP 2 / 2 · 出席番号と氏名を入力'
                 : 'STEP 2 / 2 · 自分の名前を選ぶ'}
             </span>
-            <span className="font-medium text-slate-500">{event.className}</span>
+            <span className="font-medium text-[#6F7D77]">{event.className}</span>
           </div>
-          <h1 className="text-lg font-extrabold text-slate-900 mt-1">{event.title}</h1>
-          <div className="mt-1 flex items-center justify-between gap-2 text-xs text-slate-600">
+          <h1 className="font-display text-lg font-bold text-[#1D2622]">{event.title}</h1>
+          <div className="pt-0.5 flex items-center justify-between gap-2 text-xs text-[#4C5953]">
             <span>
               現在の状況：
-              <strong className="text-[#143B2E]">{EVENT_STATUS_LABELS[event.status]}</strong>
+              <strong className="text-[#1F5E4B]">{EVENT_STATUS_LABELS[event.status]}</strong>
             </span>
             {isSelfEntryForm && (
-              <span className="font-mono tabular-nums text-slate-500">
+              <span className="font-mono tabular-nums text-[#6F7D77]">
                 登録 {registeredCount}/{event.availableSeatCount}席
               </span>
             )}
@@ -348,22 +350,26 @@ export function StudentJoinScreen({
         </div>
 
         {error && (
-          <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+          <div className="surface-clay rounded-2xl px-4 py-3 text-sm font-medium leading-relaxed">
             {error}
           </div>
         )}
 
         {reconnectPending ? (
           <div className="text-center py-6 space-y-3">
-            <RefreshCw className="w-8 h-8 text-[#143B2E] mx-auto animate-spin" />
-            <div className="text-base font-bold text-slate-900">先生の承認を待っています</div>
-            <p className="text-xs text-slate-600 leading-relaxed">
+            <div className="w-12 h-12 rounded-2xl surface-notice flex items-center justify-center mx-auto">
+              <RefreshCw className="w-6 h-6 animate-spin" />
+            </div>
+            <div className="font-display text-base font-bold text-[#1D2622]">
+              先生の承認を待っています
+            </div>
+            <p className="text-xs text-[#4C5953] leading-relaxed">
               先生が管理画面で「再接続を承認する」を押すと、自動的にあなたの画面へ切り替わります。このままお待ちください。
             </p>
           </div>
         ) : isBlockedStatus ? (
           <div className="py-6 text-center space-y-2">
-            <p className="text-sm font-medium text-slate-700">
+            <p className="text-sm font-medium text-[#4C5953]">
               {event.status === EventStatus.SETUP
                 ? '先生が参加受付を開始するまで、このままお待ちください。'
                 : 'このイベントは中止されました。'}
@@ -372,14 +378,15 @@ export function StudentJoinScreen({
         ) : isSelfEntryForm ? (
           /* SELF_ENTRY Form (Number + Name input, 16px inputs to prevent iOS auto-zoom) */
           <form onSubmit={handleSelfRegister} className="space-y-4">
-            <p className="text-xs text-slate-600 leading-relaxed">
-              自分の<strong>出席番号</strong>と<strong>氏名</strong>を入力して参加してください。入力した名前は座席表に表示されます。
+            <p className="text-xs text-[#4C5953] leading-relaxed">
+              自分の<strong className="text-[#1D2622]">出席番号</strong>と
+              <strong className="text-[#1D2622]">氏名</strong>を入力して参加してください。入力した名前は座席表に表示されます。
             </p>
 
             <div>
               <label
                 htmlFor="self-entry-number"
-                className="block text-sm font-bold text-slate-800 mb-1.5"
+                className="block text-sm font-bold text-[#1D2622] mb-1.5"
               >
                 出席番号（数字）
               </label>
@@ -394,14 +401,14 @@ export function StudentJoinScreen({
                 }}
                 placeholder="例: 12"
                 autoComplete="off"
-                className="w-full h-13 px-4 rounded-xl border border-slate-300 bg-[#F8FAF9] text-base font-mono font-bold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#143B2E]"
+                className="input-well w-full h-13 px-4 rounded-2xl text-base font-mono font-bold text-[#1D2622] placeholder:text-[#6F7D77]/60"
               />
             </div>
 
             <div>
               <label
                 htmlFor="self-entry-name"
-                className="block text-sm font-bold text-slate-800 mb-1.5"
+                className="block text-sm font-bold text-[#1D2622] mb-1.5"
               >
                 氏名
               </label>
@@ -413,24 +420,24 @@ export function StudentJoinScreen({
                 onChange={(e) => setSelfNameInput(e.target.value)}
                 placeholder="例: 佐藤 太郎"
                 autoComplete="name"
-                className="w-full h-13 px-4 rounded-xl border border-slate-300 bg-[#F8FAF9] text-base font-bold text-slate-900 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#143B2E]"
+                className="input-well w-full h-13 px-4 rounded-2xl text-base font-bold text-[#1D2622] placeholder:text-[#6F7D77]/60"
               />
             </div>
 
             {/* Duplicate Number Conflict Resolution Card */}
             {numberConflict && (
-              <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 space-y-3">
-                <div className="flex items-start gap-2 text-amber-950">
-                  <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5 text-amber-700" />
+              <div className="surface-warm rounded-2xl p-4 space-y-3">
+                <div className="flex items-start gap-2.5">
+                  <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5 text-[#C77A14]" />
                   <div className="text-xs leading-relaxed">
-                    <div className="font-bold text-sm">
+                    <div className="font-bold text-sm text-[#7A4707]">
                       出席番号 {numberConflict.studentNumber}番
                       {numberConflict.conflictDisplayName
                         ? `（${numberConflict.conflictDisplayName}）`
                         : ''}
                       はすでに登録されています
                     </div>
-                    <p className="mt-1">
+                    <p className="mt-1 text-[#7A4707]/90">
                       番号の入力間違いの場合は修正してください。別端末からやり直す場合は先生へ再接続を申請できます。
                     </p>
                   </div>
@@ -439,7 +446,7 @@ export function StudentJoinScreen({
                   <button
                     type="button"
                     onClick={() => setNumberConflict(null)}
-                    className="flex-1 min-h-[44px] px-3 rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-800 hover:bg-slate-50"
+                    className="flex-1 min-h-[44px] px-3 rounded-xl bg-white text-xs font-bold text-[#1D2622] hover:bg-[#F4F5F2] transition-colors"
                   >
                     番号を修正する
                   </button>
@@ -447,7 +454,7 @@ export function StudentJoinScreen({
                     type="button"
                     disabled={joining}
                     onClick={() => void handleConfirmJoin(numberConflict.studentId)}
-                    className="flex-1 min-h-[44px] px-3 rounded-lg bg-amber-700 text-white text-xs font-bold hover:bg-amber-800 disabled:opacity-40"
+                    className="flex-1 min-h-[44px] px-3 rounded-xl bg-[#C77A14] text-white text-xs font-bold hover:bg-[#A8640E] disabled:opacity-40 transition-colors"
                   >
                     自分の番号なので再接続を申請
                   </button>
@@ -457,9 +464,9 @@ export function StudentJoinScreen({
           </form>
         ) : (
           /* PRE_REGISTERED Roster Selection (or late reconnect in SELF_ENTRY after CHECK_IN closed) */
-          <div className="space-y-3">
+          <div className="space-y-3.5">
             {event.registrationMode === RegistrationMode.SELF_ENTRY && (
-              <div className="rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-xs text-slate-700 leading-relaxed">
+              <div className="rounded-2xl bg-[#F4F5F2] px-3.5 py-2.5 text-xs text-[#4C5953] leading-relaxed">
                 新規の参加受付は締め切られました。すでに登録済みで再接続する場合は、下の一覧から自分の名前を選んでください。
               </div>
             )}
@@ -470,7 +477,7 @@ export function StudentJoinScreen({
               </label>
               <div className="relative">
                 <Search
-                  className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  className="w-4 h-4 text-[#6F7D77] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
                   aria-hidden="true"
                 />
                 <input
@@ -479,32 +486,32 @@ export function StudentJoinScreen({
                   value={rosterQuery}
                   onChange={(e) => setRosterQuery(e.target.value)}
                   placeholder="出席番号や名前で絞り込み（例: 5, 佐藤）"
-                  className="w-full h-12 pl-10 pr-10 rounded-xl border border-slate-300 bg-[#F8FAF9] text-base text-slate-900 placeholder:text-slate-400 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#143B2E]"
+                  className="input-well w-full h-12 pl-10 pr-10 rounded-2xl text-base text-[#1D2622] placeholder:text-[#6F7D77]"
                 />
                 {rosterQuery && (
                   <button
                     type="button"
                     onClick={() => setRosterQuery('')}
                     aria-label="絞り込みをクリア"
-                    className="w-9 h-9 flex items-center justify-center absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-800"
+                    className="w-9 h-9 rounded-xl flex items-center justify-center absolute right-1.5 top-1/2 -translate-y-1/2 text-[#6F7D77] hover:text-[#1D2622]"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 )}
               </div>
-              <p className="mt-1.5 text-[11px] text-slate-500">
+              <p className="mt-1.5 text-[11px] text-[#6F7D77]">
                 自分の名前をタップして下の「参加する」を押してください（他の人の名前は選ばないでください）。
               </p>
             </div>
 
-            {/* Large-Touch Tappable Roster List (min-h-[54px] per row) */}
+            {/* Large-Touch Borderless Tappable Roster List (min-h-[54px] per row) */}
             <div
-              className="max-h-[46vh] overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl"
+              className="max-h-[46vh] overflow-y-auto space-y-1.5 pr-0.5"
               role="radiogroup"
               aria-label="自分の名前を選択"
             >
               {visibleParticipants.length === 0 ? (
-                <div className="py-8 px-4 text-center text-sm text-slate-500">
+                <div className="rounded-2xl bg-[#F4F5F2] py-8 px-4 text-center text-sm text-[#6F7D77]">
                   一致する名前が見つかりません。検索文字をご確認ください。
                 </div>
               ) : (
@@ -522,31 +529,35 @@ export function StudentJoinScreen({
                         playTapSound();
                         setSelectedStudentId(p.studentId);
                       }}
-                      className={`w-full min-h-[54px] px-3.5 py-2.5 flex items-center justify-between gap-3 text-left transition-colors active:bg-slate-100 ${
+                      className={`w-full min-h-[54px] px-3.5 py-2.5 rounded-2xl flex items-center justify-between gap-3 text-left transition-all active:scale-[0.99] ${
                         isSelected
-                          ? 'bg-[#EDF5F1] text-[#143B2E]'
-                          : 'bg-white text-slate-900 hover:bg-slate-50'
+                          ? 'bg-[#E2F0EB] text-[#144335]'
+                          : 'bg-[#F4F5F2] text-[#1D2622] hover:bg-[#EBEEE9]'
                       }`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <span
-                          className={`w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0 transition-colors ${
+                          className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 transition-colors ${
                             isSelected
-                              ? 'border-[#143B2E] bg-[#143B2E] text-white'
-                              : 'border-slate-300 bg-white'
+                              ? 'bg-[#1F5E4B] text-white'
+                              : 'bg-white text-transparent'
                           }`}
                           aria-hidden="true"
                         >
                           {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
                         </span>
-                        <span className="font-mono tabular-nums text-sm font-bold text-slate-400 w-7 shrink-0">
+                        <span
+                          className={`font-mono tabular-nums text-sm font-bold w-8 shrink-0 ${
+                            isSelected ? 'text-[#1F5E4B]' : 'text-[#6F7D77]'
+                          }`}
+                        >
                           {p.studentNumber}番
                         </span>
                         <span className="text-base font-bold truncate">{p.displayName}</span>
                       </div>
 
                       {taken && (
-                        <span className="text-[11px] font-semibold text-slate-400 shrink-0">
+                        <span className="text-[11px] font-semibold text-[#6F7D77] bg-white/80 rounded-lg px-2 py-0.5 shrink-0">
                           参加済
                         </span>
                       )}
@@ -559,16 +570,16 @@ export function StudentJoinScreen({
         )}
       </div>
 
-      {/* Thumb-Zone Sticky Confirm Bar */}
+      {/* Thumb-Zone Floating Sticky Confirm Bar (upward whisper shadow, zero border) */}
       {!reconnectPending && !isBlockedStatus && (
-        <div className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-xs border-t border-slate-200 px-4 pt-3 pb-[max(0.875rem,env(safe-area-inset-bottom))] shadow-lg">
+        <div className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-sm shadow-[0_-6px_24px_rgba(29,38,34,0.07)] px-4 pt-3 pb-[max(0.875rem,env(safe-area-inset-bottom))]">
           <div className="max-w-md mx-auto">
             {isSelfEntryForm ? (
               <button
                 type="button"
                 disabled={!canSubmitSelfEntry}
                 onClick={() => void handleSelfRegister()}
-                className="w-full min-h-[52px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#143B2E] text-white text-base font-extrabold hover:bg-[#1B4F3E] active:scale-[0.99] transition-all disabled:opacity-40 px-4"
+                className="w-full min-h-[52px] inline-flex items-center justify-center gap-2 rounded-2xl bg-[#1F5E4B] text-white text-base font-bold hover:bg-[#184C3C] active:scale-[0.99] transition-all disabled:opacity-40 px-4"
               >
                 <UserCheck className="w-5 h-5 shrink-0" />
                 <span className="truncate">
@@ -584,7 +595,7 @@ export function StudentJoinScreen({
                 type="button"
                 disabled={!selectedStudentId || joining}
                 onClick={() => void handleConfirmJoin()}
-                className="w-full min-h-[52px] inline-flex items-center justify-center gap-2 rounded-xl bg-[#143B2E] text-white text-base font-extrabold hover:bg-[#1B4F3E] active:scale-[0.99] transition-all disabled:opacity-40 px-4"
+                className="w-full min-h-[52px] inline-flex items-center justify-center gap-2 rounded-2xl bg-[#1F5E4B] text-white text-base font-bold hover:bg-[#184C3C] active:scale-[0.99] transition-all disabled:opacity-40 px-4"
               >
                 <UserCheck className="w-5 h-5 shrink-0" />
                 <span className="truncate">

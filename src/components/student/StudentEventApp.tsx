@@ -70,7 +70,7 @@ export function StudentEventApp({
   if (!hasLoadedSnapshot) {
     return (
       <div className="max-w-lg mx-auto px-4 py-12">
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 text-center text-sm text-slate-600">
+        <div className="surface-card rounded-3xl p-6 text-center text-sm text-[#4C5953]">
           イベントに接続しています...
         </div>
       </div>
@@ -80,20 +80,22 @@ export function StudentEventApp({
   if (!bundle || !bundle.event) {
     return (
       <div className="max-w-md mx-auto px-4 py-12">
-        <div className="bg-white border border-slate-200 rounded-2xl p-6 text-center space-y-4">
-          <AlertTriangle className="w-8 h-8 text-amber-600 mx-auto" />
+        <div className="surface-card rounded-3xl p-6 text-center space-y-4">
+          <div className="w-12 h-12 rounded-2xl surface-warm flex items-center justify-center mx-auto">
+            <AlertTriangle className="w-6 h-6 text-[#C77A14]" />
+          </div>
           <div className="space-y-1.5">
-            <h2 className="text-base font-bold text-slate-900">
+            <h2 className="font-display text-base font-bold text-[#1D2622]">
               イベントが見つかりませんでした
             </h2>
-            <p className="text-xs text-slate-600 leading-relaxed">
+            <p className="text-xs text-[#4C5953] leading-relaxed">
               {error ?? '前回の席替えイベントが終了したか、接続情報が古くなっています。'}
             </p>
           </div>
           <button
             type="button"
             onClick={onLeave}
-            className="w-full min-h-[48px] rounded-xl bg-[#143B2E] text-white text-sm font-bold hover:bg-[#1B4F3E]"
+            className="w-full min-h-[48px] rounded-2xl bg-[#1F5E4B] text-white text-sm font-bold hover:bg-[#184C3C] transition-colors"
           >
             トップページへ戻る
           </button>
@@ -116,13 +118,15 @@ export function StudentEventApp({
   if (isBindingLost) {
     return (
       <div className="max-w-md mx-auto px-4 py-12">
-        <div className="bg-white border border-amber-200 rounded-2xl p-6 text-center space-y-4">
-          <AlertTriangle className="w-8 h-8 text-amber-600 mx-auto" />
+        <div className="surface-card rounded-3xl p-6 text-center space-y-4">
+          <div className="w-12 h-12 rounded-2xl surface-warm flex items-center justify-center mx-auto">
+            <AlertTriangle className="w-6 h-6 text-[#C77A14]" />
+          </div>
           <div className="space-y-1.5">
-            <h2 className="text-base font-bold text-slate-900">
+            <h2 className="font-display text-base font-bold text-[#1D2622]">
               参加端末の紐づけが解除されました
             </h2>
-            <p className="text-xs text-slate-600 leading-relaxed">
+            <p className="text-xs text-[#4C5953] leading-relaxed">
               別端末への切り替え・ブラウザの再起動・または先生によるリセットが行われました。下のボタンから再度参加してください。
             </p>
           </div>
@@ -133,14 +137,14 @@ export function StudentEventApp({
                 if (onReconnect) onReconnect(event.joinCode);
                 else onLeave();
               }}
-              className="w-full min-h-[48px] rounded-xl bg-[#143B2E] text-white text-sm font-bold hover:bg-[#1B4F3E]"
+              className="w-full min-h-[48px] rounded-2xl bg-[#1F5E4B] text-white text-sm font-bold hover:bg-[#184C3C] transition-colors"
             >
               参加画面へ戻って再接続する
             </button>
             <button
               type="button"
               onClick={onLeave}
-              className="w-full min-h-[44px] rounded-xl border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              className="w-full min-h-[44px] rounded-2xl bg-[#EBEEE9] text-xs font-bold text-[#1D2622] hover:bg-[#E1E6DE] transition-colors"
             >
               トップページへ戻る
             </button>
@@ -230,25 +234,25 @@ export function StudentEventApp({
   };
 
   return (
-    <div className="max-w-3xl mx-auto px-3.5 sm:px-5 py-3.5 pb-28 space-y-3.5">
+    <div className="max-w-3xl mx-auto px-3.5 sm:px-5 py-4 pb-28 space-y-4">
       {/* Compact Mobile Identity + Progress + Clear "いまやること" Banner */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-3.5 sm:p-4 space-y-2.5">
+      <div className="surface-card rounded-3xl p-4 sm:p-5 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
-            <div className="text-[11px] text-slate-500 truncate">
+            <div className="text-[11px] text-[#6F7D77] truncate">
               {event.className} · {event.title}
             </div>
-            <div className="text-base font-extrabold text-slate-900 truncate">
+            <div className="font-display text-lg font-bold text-[#1D2622] truncate">
               {me ? `${me.studentNumber}番 ${me.displayName}` : '参加者'}
             </div>
           </div>
           {myAssignment ? (
-            <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[#143B2E] bg-[#EDF5F1] border border-[#143B2E]/25 rounded-lg px-2.5 py-1 whitespace-nowrap shrink-0">
+            <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[#144335] bg-[#E2F0EB] rounded-xl px-3 py-1.5 whitespace-nowrap shrink-0">
               <MapPin className="w-3.5 h-3.5" />
               確定席 {myAssignment.seatLabel}
             </span>
           ) : (
-            <span className="text-xs font-bold text-[#143B2E] whitespace-nowrap shrink-0">
+            <span className="text-xs font-bold text-[#144335] bg-[#E2F0EB] rounded-xl px-3 py-1 whitespace-nowrap shrink-0">
               参加中
             </span>
           )}
@@ -258,12 +262,12 @@ export function StudentEventApp({
 
         {/* Clear Plain-Language "いまやること" Guidance Strip */}
         <div
-          className={`rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold leading-snug ${
+          className={`rounded-2xl px-3.5 py-2.5 text-xs sm:text-sm font-bold leading-snug ${
             isSelectingPhase
-              ? 'bg-[#EFF6FF] text-[#1E3A8A] border border-[#1D4ED8]/20'
+              ? 'bg-[#E6F0FA] text-[#1A4677]'
               : isBattlePhase
-                ? 'bg-amber-50 text-amber-950 border border-amber-300/60'
-                : 'bg-[#F6F8F7] text-slate-800 border border-slate-200/80'
+                ? 'surface-warm'
+                : 'bg-[#F4F5F2] text-[#1D2622]'
           }`}
         >
           {currentInstruction}
@@ -271,12 +275,10 @@ export function StudentEventApp({
       </div>
 
       {error && (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-800">
-          {error}
-        </div>
+        <div className="surface-clay rounded-2xl px-4 py-3 text-sm font-medium">{error}</div>
       )}
       {successMsg && (
-        <div className="rounded-xl border border-[#143B2E]/30 bg-[#EDF5F1] px-4 py-2.5 text-xs sm:text-sm font-semibold text-[#143B2E] flex items-center gap-2">
+        <div className="surface-notice rounded-2xl px-4 py-3 text-xs sm:text-sm font-bold flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 shrink-0" />
           <span>{successMsg}</span>
         </div>
@@ -284,15 +286,17 @@ export function StudentEventApp({
 
       {/* CANCELLED */}
       {event.status === EventStatus.CANCELLED && (
-        <div className="bg-white border border-red-200 rounded-2xl p-6 text-center space-y-4">
-          <h2 className="text-lg font-bold text-red-800">このイベントは中止されました</h2>
-          <p className="text-sm text-slate-600">
+        <div className="surface-card rounded-3xl p-6 text-center space-y-4">
+          <h2 className="font-display text-lg font-bold text-[#7A3B26]">
+            このイベントは中止されました
+          </h2>
+          <p className="text-sm text-[#4C5953]">
             先生の案内をお待ちください。新しく作成された場合は、新しいQRコードから参加してください。
           </p>
           <button
             type="button"
             onClick={onLeave}
-            className="min-h-[48px] px-5 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700"
+            className="min-h-[48px] px-6 py-2.5 rounded-2xl bg-[#EBEEE9] text-sm font-bold text-[#1D2622] hover:bg-[#E1E6DE] transition-colors"
           >
             トップへ戻る
           </button>
@@ -304,26 +308,26 @@ export function StudentEventApp({
         event.status !== EventStatus.COMPLETED &&
         !isSelectingPhase &&
         !isBattlePhase && (
-          <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 text-center space-y-4">
-            <div className="w-12 h-12 rounded-2xl bg-[#EDF5F1] text-[#143B2E] flex items-center justify-center mx-auto">
+          <div className="surface-card rounded-3xl p-6 sm:p-7 text-center space-y-4">
+            <div className="w-14 h-14 rounded-2xl bg-[#E2F0EB] text-[#1F5E4B] flex items-center justify-center mx-auto">
               {myAssignment ? (
-                <CheckCircle2 className="w-6 h-6" />
+                <CheckCircle2 className="w-7 h-7" />
               ) : (
-                <Clock className="w-6 h-6" />
+                <Clock className="w-7 h-7" />
               )}
             </div>
             <div className="space-y-1.5">
-              <h2 className="text-lg sm:text-xl font-extrabold text-slate-900">
+              <h2 className="font-display text-lg sm:text-xl font-bold text-[#1D2622]">
                 {myAssignment
                   ? `座席 ${myAssignment.seatLabel} に決定しました`
                   : EVENT_STATUS_LABELS[event.status]}
               </h2>
               {myAssignment && (
-                <div className="text-sm font-bold text-[#143B2E]">
+                <div className="text-sm font-bold text-[#1F5E4B]">
                   {formatSeatPosition(myAssignment.row, myAssignment.column)}
                 </div>
               )}
-              <p className="text-sm text-slate-600 leading-relaxed">
+              <p className="text-sm text-[#4C5953] leading-relaxed">
                 {event.status === EventStatus.CHECK_IN
                   ? '全員の参加が揃うまでお待ちください。先生が第1希望受付を開始すると、自動的に座席表が表示されます。'
                   : myAssignment
@@ -334,7 +338,7 @@ export function StudentEventApp({
               </p>
             </div>
 
-            <div className="pt-3 border-t border-slate-100 text-xs text-slate-500 font-mono tabular-nums">
+            <div className="rounded-2xl bg-[#F4F5F2] py-2.5 px-4 text-xs text-[#4C5953] font-mono tabular-nums">
               {isSelfEntryCheckIn
                 ? `登録状況：現在 ${participants.length} 名が登録済み（有効座席 ${event.availableSeatCount}席）`
                 : `参加準備状況：${joinedCount} / ${displayPresentTotal} 名が参加済み`}
@@ -344,13 +348,13 @@ export function StudentEventApp({
 
       {/* SCREEN 2: SEAT PREFERENCE SELECTION */}
       {isSelectingPhase && (
-        <div className="bg-white border border-slate-200 rounded-2xl p-3.5 sm:p-5 space-y-3.5">
+        <div className="surface-card rounded-3xl p-4 sm:p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-base sm:text-lg font-extrabold text-slate-900">
+              <h2 className="font-display text-base sm:text-lg font-bold text-[#1D2622]">
                 第{currentRound}希望の座席をタップ
               </h2>
-              <p className="text-xs text-slate-600 mt-0.5">
+              <p className="text-xs text-[#4C5953] mt-0.5">
                 {myCurrentPrefSeat
                   ? `現在提出中：座席 ${myCurrentPrefSeat.label}（${formatSeatPosition(myCurrentPrefSeat.row, myCurrentPrefSeat.column)}）`
                   : '他の人には選んだ席は見えません。締切まで何度でも選び直せます。'}
@@ -375,18 +379,18 @@ export function StudentEventApp({
             }}
           />
 
-          {/* Compact Thumb-Zone Bottom Confirmation Sheet */}
+          {/* Compact Thumb-Zone Bottom Confirmation Sheet (upward soft shadow, zero border) */}
           {draftSeat && (
             <div
-              className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-xs border-t border-slate-200 shadow-lg px-4 pt-3 pb-[max(0.875rem,env(safe-area-inset-bottom))]"
+              className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-sm shadow-[0_-8px_28px_rgba(29,38,34,0.09)] px-4 pt-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))]"
               role="dialog"
               aria-label="希望座席の確認"
             >
               <div className="max-w-3xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                 <div className="flex items-baseline justify-between sm:block gap-2">
-                  <div className="text-sm sm:text-base font-extrabold text-slate-900">
-                    座席 <span className="font-mono text-[#1D4ED8]">{draftSeat.label}</span>{' '}
-                    <span className="text-xs sm:text-sm font-semibold text-slate-600">
+                  <div className="text-sm sm:text-base font-extrabold text-[#1D2622]">
+                    座席 <span className="font-mono text-[#2866A8]">{draftSeat.label}</span>{' '}
+                    <span className="text-xs sm:text-sm font-semibold text-[#4C5953]">
                       （{formatSeatPosition(draftSeat.row, draftSeat.column)}）
                     </span>
                   </div>
@@ -395,7 +399,7 @@ export function StudentEventApp({
                   <button
                     type="button"
                     onClick={() => setDraftSeat(null)}
-                    className="min-h-[48px] px-4 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-700 active:scale-[0.98]"
+                    className="min-h-[48px] px-4 rounded-2xl bg-[#EBEEE9] text-sm font-bold text-[#1D2622] hover:bg-[#E1E6DE] active:scale-[0.98] transition-all"
                   >
                     キャンセル
                   </button>
@@ -403,7 +407,7 @@ export function StudentEventApp({
                     type="button"
                     disabled={submitting}
                     onClick={handleSubmitPreference}
-                    className="min-h-[48px] flex-1 sm:flex-none px-6 rounded-xl bg-[#143B2E] text-white text-sm font-extrabold hover:bg-[#1B4F3E] active:scale-[0.98] transition-all disabled:opacity-40"
+                    className="min-h-[48px] flex-1 sm:flex-none px-6 rounded-2xl bg-[#1F5E4B] text-white text-sm font-bold hover:bg-[#184C3C] active:scale-[0.98] transition-all disabled:opacity-40"
                   >
                     {submitting ? '送信中...' : 'この席を希望する'}
                   </button>
@@ -443,10 +447,10 @@ export function StudentEventApp({
               initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.3 }}
-              className="bg-[#143B2E] text-white rounded-2xl p-5 sm:p-6 text-center space-y-2 shadow-sm"
+              className="bg-[#1F5E4B] text-white rounded-3xl p-6 sm:p-7 text-center space-y-2 shadow-[0_10px_28px_rgba(31,94,75,0.22)]"
               data-testid="student-final-result"
             >
-              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-200">
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#FDE3B3]">
                 <Sparkles className="w-4 h-4" />
                 新しい座席が確定しました！
               </div>
@@ -462,11 +466,11 @@ export function StudentEventApp({
             </motion.div>
           )}
 
-          <div className="bg-white border border-slate-200 rounded-2xl p-3.5 sm:p-5 space-y-3">
+          <div className="surface-card rounded-3xl p-4 sm:p-5 space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-base font-extrabold text-slate-900">完成した座席表</h2>
+              <h2 className="font-display text-base font-bold text-[#1D2622]">完成した座席表</h2>
               {myAssignment && (
-                <span className="text-xs font-bold text-[#143B2E]">
+                <span className="text-xs font-bold text-[#1F5E4B]">
                   濃い緑色があなたの席です
                 </span>
               )}

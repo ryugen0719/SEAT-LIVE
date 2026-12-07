@@ -38,25 +38,25 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-[#F6F8F7] flex items-center justify-center p-6">
-          <div className="max-w-lg w-full bg-white border border-slate-200 rounded-2xl p-8">
-            <h1 className="text-xl font-bold text-slate-900">通信または処理エラーが発生しました</h1>
-            <p className="mt-3 text-sm text-slate-600 leading-relaxed">{this.state.message}</p>
-            <p className="mt-2 text-xs text-slate-500">
+        <div className="min-h-screen bg-[#F4F5F2] flex items-center justify-center p-6">
+          <div className="max-w-lg w-full surface-card rounded-3xl p-8">
+            <h1 className="text-xl font-bold text-[#1D2622]">通信または処理エラーが発生しました</h1>
+            <p className="mt-3 text-sm text-[#4C5953] leading-relaxed">{this.state.message}</p>
+            <p className="mt-2 text-xs text-[#6F7D77]">
               確定済みの座席データは保護されています。再読み込みして状態を復元してください。
             </p>
             <div className="mt-6 flex items-center gap-3">
               <button
                 type="button"
                 onClick={() => window.location.reload()}
-                className="px-5 py-2.5 rounded-lg bg-[#143B2E] text-white text-sm font-medium hover:bg-[#1B4F3E] transition-colors"
+                className="px-5 py-2.5 rounded-xl bg-[#1F5E4B] text-white text-sm font-bold hover:bg-[#184C3C] transition-colors"
               >
                 画面を再読み込み
               </button>
               <button
                 type="button"
                 onClick={() => this.setState({ hasError: false, message: '' })}
-                className="px-4 py-2.5 rounded-lg border border-slate-300 text-slate-700 text-sm font-medium hover:bg-slate-50 transition-colors"
+                className="px-4 py-2.5 rounded-xl bg-[#EBEEE9] text-[#4C5953] text-sm font-bold hover:bg-[#E1E6DE] transition-colors"
               >
                 戻る
               </button>

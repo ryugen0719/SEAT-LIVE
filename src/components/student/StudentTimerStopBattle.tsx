@@ -124,17 +124,17 @@ export function StudentTimerStopBattle({ battle, myStudentId, myChoices, onSubmi
   const podium = activeMatch?.revealedGroupResults ?? [];
 
   return (
-    <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 space-y-4">
-      <div className="flex items-start justify-between gap-3 pb-3.5 border-b border-slate-100">
+    <div className="surface-card rounded-3xl p-5 sm:p-6 space-y-5">
+      <div className="flex items-start justify-between gap-3">
         <div>
-          <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-amber-800">
+          <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#C77A14]">
             <Timer className="w-4 h-4" />
             5秒ピッタリ止め（全員一斉勝負）
           </div>
-          <h2 className="text-xl font-extrabold text-slate-900 mt-0.5">
+          <h2 className="font-display text-xl font-bold text-[#1D2622] mt-0.5">
             座席 {battle.targetSeatLabel} 争奪戦
           </h2>
-          <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
+          <p className="text-xs text-[#6F7D77] mt-0.5 tabular-nums">
             希望者 {battle.participantIds.length}名で一斉に計測・最も5.00秒に近い1名が獲得！
           </p>
         </div>
@@ -145,9 +145,7 @@ export function StudentTimerStopBattle({ battle, myStudentId, myChoices, onSubmi
       </div>
 
       {error && (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-          {error}
-        </div>
+        <div className="surface-clay rounded-2xl px-4 py-3 text-sm font-medium">{error}</div>
       )}
 
       {/* COMPLETED: Winner Banner + Ranked Millisecond Podium */}
@@ -157,24 +155,24 @@ export function StudentTimerStopBattle({ battle, myStudentId, myChoices, onSubmi
             <motion.div
               initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
-              className="rounded-2xl bg-[#143B2E] text-white p-5 text-center space-y-2"
+              className="rounded-3xl bg-[#1F5E4B] text-white p-6 text-center space-y-2 shadow-[0_8px_24px_rgba(31,94,75,0.2)]"
             >
-              <Trophy className="w-10 h-10 mx-auto text-amber-300" />
-              <div className="text-xl font-extrabold">
+              <Trophy className="w-10 h-10 mx-auto text-[#FDE3B3]" />
+              <div className="font-display text-xl font-bold">
                 1位！座席 {battle.targetSeatLabel} を獲得しました
               </div>
               {recordedMs != null && (
-                <div className="font-mono tabular-nums text-sm text-amber-200 font-bold">
+                <div className="font-mono tabular-nums text-sm text-[#FDE3B3] font-bold">
                   あなたの記録：{formatSec(recordedMs)}（誤差 {formatSignedDiff(recordedMs)}）
                 </div>
               )}
             </motion.div>
           ) : lostBattle ? (
-            <div className="rounded-2xl border border-slate-200 bg-[#F6F8F7] p-5 text-center space-y-1.5">
-              <div className="text-lg font-extrabold text-slate-900">
+            <div className="rounded-3xl bg-[#F4F5F2] p-5 text-center space-y-1.5">
+              <div className="font-display text-lg font-bold text-[#1D2622]">
                 今回は座席 {battle.targetSeatLabel} を獲得できませんでした
               </div>
-              <p className="text-xs sm:text-sm text-slate-600">
+              <p className="text-xs sm:text-sm text-[#4C5953]">
                 次の希望受付（または最終ランダム割り当て）で新しい席が決まります。
               </p>
             </div>
@@ -182,7 +180,7 @@ export function StudentTimerStopBattle({ battle, myStudentId, myChoices, onSubmi
 
           {podium.length > 0 && (
             <div className="space-y-2">
-              <div className="text-xs font-bold text-slate-500">全員の記録ランキング（目標 5.00秒）</div>
+              <div className="text-xs font-bold text-[#6F7D77]">全員の記録ランキング（目標 5.00秒）</div>
               <div className="space-y-1.5">
                 {podium.map((entry) => {
                   const isMe = entry.studentId === myStudentId;
@@ -190,12 +188,12 @@ export function StudentTimerStopBattle({ battle, myStudentId, myChoices, onSubmi
                   return (
                     <div
                       key={entry.studentId}
-                      className={`rounded-xl border px-3.5 py-2.5 flex items-center justify-between gap-2 text-sm ${
+                      className={`rounded-2xl px-4 py-3 flex items-center justify-between gap-2 text-sm ${
                         isWinner
-                          ? 'bg-[#EDF5F1] border-[#143B2E]/40 font-extrabold text-[#143B2E]'
+                          ? 'bg-[#E2F0EB] font-extrabold text-[#144335]'
                           : isMe
-                            ? 'bg-[#EFF6FF] border-[#1D4ED8]/30 font-bold text-slate-900'
-                            : 'bg-white border-slate-200 text-slate-700'
+                            ? 'bg-[#E6F0FA] font-bold text-[#1A4677]'
+                            : 'bg-[#F4F5F2] text-[#4C5953]'
                       }`}
                     >
                       <div className="flex items-center gap-2 min-w-0">
@@ -216,7 +214,7 @@ export function StudentTimerStopBattle({ battle, myStudentId, myChoices, onSubmi
                             </span>
                           </span>
                         ) : (
-                          <span className="text-slate-400">未提出</span>
+                          <span className="text-[#6F7D77]">未提出</span>
                         )}
                       </div>
                     </div>
@@ -235,23 +233,23 @@ export function StudentTimerStopBattle({ battle, myStudentId, myChoices, onSubmi
             <motion.div
               initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
-              className="rounded-2xl border-2 border-[#143B2E]/35 bg-[#EDF5F1] p-6 text-center space-y-3"
+              className="surface-notice rounded-3xl p-6 text-center space-y-3"
             >
-              <div className="inline-flex items-center gap-1.5 text-sm font-extrabold text-[#143B2E]">
+              <div className="inline-flex items-center gap-1.5 text-sm font-extrabold text-[#144335]">
                 <CheckCircle2 className="w-5 h-5" />
                 記録を送信しました！（1回限り・変更不可）
               </div>
               {recordedMs != null && (
                 <div className="space-y-1">
-                  <div className="font-mono tabular-nums text-4xl sm:text-5xl font-black text-slate-900">
+                  <div className="font-mono tabular-nums text-4xl sm:text-5xl font-black text-[#1D2622]">
                     {formatSec(recordedMs)}
                   </div>
-                  <div className="font-mono tabular-nums text-sm font-bold text-[#143B2E]">
+                  <div className="font-mono tabular-nums text-sm font-bold text-[#1F5E4B]">
                     5.00秒との誤差：{formatSignedDiff(recordedMs)}
                   </div>
                 </div>
               )}
-              <p className="text-xs text-slate-600 leading-relaxed">
+              <p className="text-xs text-[#144335]/80 leading-relaxed">
                 他の参加者が止め終わると、全員のランキングと勝者が自動で発表されます。
               </p>
             </motion.div>
@@ -259,17 +257,17 @@ export function StudentTimerStopBattle({ battle, myStudentId, myChoices, onSubmi
             <div className="space-y-4">
               {/* Stopwatch Stage Display */}
               <div
-                className={`rounded-2xl border-2 p-6 sm:p-8 text-center space-y-2 transition-colors ${
+                className={`rounded-3xl p-6 sm:p-8 text-center space-y-2 transition-colors ${
                   phase === 'RUNNING'
                     ? isMasked
-                      ? 'bg-[#143B2E] border-[#143B2E] text-white'
-                      : 'bg-[#F6F8F7] border-[#143B2E]/40 text-slate-900'
-                    : 'bg-[#F6F8F7] border-slate-200 text-slate-900'
+                      ? 'bg-[#1F5E4B] text-white'
+                      : 'bg-[#E2F0EB] text-[#144335]'
+                    : 'bg-[#F4F5F2] text-[#1D2622]'
                 }`}
               >
                 <div
                   className={`text-xs font-bold ${
-                    phase === 'RUNNING' && isMasked ? 'text-amber-200' : 'text-slate-500'
+                    phase === 'RUNNING' && isMasked ? 'text-[#FDE3B3]' : 'text-[#6F7D77]'
                   }`}
                 >
                   {phase === 'READY'
@@ -283,7 +281,7 @@ export function StudentTimerStopBattle({ battle, myStudentId, myChoices, onSubmi
                   {phase === 'READY' ? (
                     <span>0.00<span className="text-2xl ml-1 font-bold">秒</span></span>
                   ) : isMasked ? (
-                    <span className="inline-flex items-center gap-2 text-amber-300">
+                    <span className="inline-flex items-center gap-2 text-[#FDE3B3]">
                       <EyeOff className="w-8 h-8" />
                       ?.??<span className="text-2xl font-bold">秒</span>
                     </span>
@@ -301,7 +299,7 @@ export function StudentTimerStopBattle({ battle, myStudentId, myChoices, onSubmi
                 <button
                   type="button"
                   onClick={handleStart}
-                  className="w-full min-h-[72px] rounded-2xl bg-[#143B2E] text-white text-lg sm:text-xl font-extrabold hover:bg-[#1B4F3E] active:scale-[0.98] transition-all flex items-center justify-center gap-2.5 shadow-sm"
+                  className="w-full min-h-[72px] rounded-2xl bg-[#1F5E4B] text-white text-lg sm:text-xl font-bold hover:bg-[#184C3C] active:scale-[0.98] transition-all flex items-center justify-center gap-2.5 shadow-[0_6px_18px_rgba(31,94,75,0.2)]"
                 >
                   <Play className="w-6 h-6 fill-current" />
                   タイマースタート！
@@ -311,14 +309,14 @@ export function StudentTimerStopBattle({ battle, myStudentId, myChoices, onSubmi
                   type="button"
                   disabled={submitting}
                   onClick={() => void handleStop()}
-                  className="w-full min-h-[84px] rounded-2xl bg-amber-600 text-white text-xl sm:text-2xl font-black hover:bg-amber-700 active:scale-[0.97] transition-all flex items-center justify-center gap-3 shadow-md"
+                  className="w-full min-h-[84px] rounded-2xl bg-[#C77A14] text-white text-xl sm:text-2xl font-black hover:bg-[#A8640E] active:scale-[0.97] transition-all flex items-center justify-center gap-3 shadow-[0_8px_22px_rgba(199,122,20,0.25)]"
                 >
                   <Square className="w-6 h-6 fill-current" />
                   5秒でストップ！
                 </button>
               )}
 
-              <p className="text-center text-xs text-slate-500">
+              <p className="text-center text-xs text-[#6F7D77]">
                 チャンスは1回だけです。ストップを押すと即座に記録が確定します。
               </p>
             </div>

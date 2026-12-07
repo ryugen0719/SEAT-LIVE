@@ -18,7 +18,6 @@ export interface MemoryIconMeta {
   id: MemoryIconId;
   label: string;
   bg: string;
-  border: string;
   text: string;
 }
 
@@ -26,86 +25,74 @@ export const MEMORY_ICON_META: Record<MemoryIconId, MemoryIconMeta> = {
   APPLE: {
     id: 'APPLE',
     label: 'りんご',
-    bg: 'bg-rose-50',
-    border: 'border-rose-200',
-    text: 'text-rose-600',
+    bg: 'bg-[#FBECE9]',
+    text: 'text-[#B05248]',
   },
   SUN: {
     id: 'SUN',
     label: 'たいよう',
-    bg: 'bg-amber-50',
-    border: 'border-amber-200',
-    text: 'text-amber-600',
+    bg: 'bg-[#FDF0DA]',
+    text: 'text-[#C77A14]',
   },
   STAR: {
     id: 'STAR',
     label: 'ほし',
-    bg: 'bg-yellow-50',
-    border: 'border-yellow-300',
-    text: 'text-yellow-600',
+    bg: 'bg-[#FBF4D5]',
+    text: 'text-[#A87D0B]',
   },
   MUSIC: {
     id: 'MUSIC',
     label: 'おんぷ',
-    bg: 'bg-indigo-50',
-    border: 'border-indigo-200',
-    text: 'text-indigo-600',
+    bg: 'bg-[#EAEBF9]',
+    text: 'text-[#4B55A8]',
   },
   BOOK: {
     id: 'BOOK',
     label: 'ほん',
-    bg: 'bg-sky-50',
-    border: 'border-sky-200',
-    text: 'text-sky-700',
+    bg: 'bg-[#E6F0FA]',
+    text: 'text-[#2866A8]',
   },
   BELL: {
     id: 'BELL',
     label: 'ベル',
-    bg: 'bg-orange-50',
-    border: 'border-orange-200',
-    text: 'text-orange-600',
+    bg: 'bg-[#FCEEE0]',
+    text: 'text-[#C4661D]',
   },
   UMBRELLA: {
     id: 'UMBRELLA',
     label: 'かさ',
-    bg: 'bg-cyan-50',
-    border: 'border-cyan-200',
-    text: 'text-cyan-700',
+    bg: 'bg-[#E3F4F6]',
+    text: 'text-[#1E798A]',
   },
   HEART: {
     id: 'HEART',
     label: 'ハート',
-    bg: 'bg-pink-50',
-    border: 'border-pink-200',
-    text: 'text-pink-600',
+    bg: 'bg-[#F8EAF2]',
+    text: 'text-[#A84D7B]',
   },
   CROWN: {
     id: 'CROWN',
     label: 'おうかん',
-    bg: 'bg-amber-100/70',
-    border: 'border-amber-300',
-    text: 'text-amber-700',
+    bg: 'bg-[#F8EAD1]',
+    text: 'text-[#96610C]',
   },
   FLAME: {
     id: 'FLAME',
     label: 'ほのお',
-    bg: 'bg-red-50',
-    border: 'border-red-200',
-    text: 'text-red-600',
+    bg: 'bg-[#F9ECE7]',
+    text: 'text-[#B45E43]',
   },
   CLOVER: {
     id: 'CLOVER',
     label: 'クローバー',
-    bg: 'bg-emerald-50',
-    border: 'border-emerald-200',
-    text: 'text-emerald-700',
+    bg: 'bg-[#E2F0EB]',
+    text: 'text-[#1F5E4B]',
   },
   ROCKET: {
     id: 'ROCKET',
     label: 'ロケット',
-    bg: 'bg-violet-50',
-    border: 'border-violet-200',
-    text: 'text-violet-700',
+    bg: 'bg-[#EFEAFA]',
+    text: 'text-[#6A4CA8]',
   },
 };
 

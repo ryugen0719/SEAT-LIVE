@@ -27,7 +27,7 @@ interface Props {
 export function PhaseProgressBar({ status, variant = 'default' }: Props) {
   if (status === EventStatus.CANCELLED) {
     return (
-      <div className="bg-red-50 border border-red-200 rounded-xl px-4 py-2.5 text-sm font-semibold text-red-800">
+      <div className="surface-clay rounded-2xl px-4 py-2.5 text-sm font-bold">
         現在の状態：{EVENT_STATUS_LABELS[status]}（このイベントは中止されました）
       </div>
     );
@@ -36,31 +36,30 @@ export function PhaseProgressBar({ status, variant = 'default' }: Props) {
   const currentIdx = getPhaseStepIndex(status);
   const progressPct = Math.round(((currentIdx + 1) / PHASE_STEPS.length) * 100);
 
-  // Mobile-optimized single-line bar (no squished 8-column text on 390px screens)
   if (variant === 'mobile') {
     return (
       <div className="w-full space-y-1.5" aria-label={`現在の進行状況: ${EVENT_STATUS_LABELS[status]}`}>
         <div className="flex items-center justify-between text-xs">
-          <span className="font-bold text-[#143B2E]">
+          <span className="font-bold text-[#1F5E4B]">
             ステップ {currentIdx + 1}/{PHASE_STEPS.length}：{EVENT_STATUS_LABELS[status]}
           </span>
-          <span className="font-mono tabular-nums text-[11px] font-semibold text-slate-500">
+          <span className="font-mono tabular-nums text-[11px] font-semibold text-[#6F7D77]">
             {progressPct}%
           </span>
         </div>
-        <div className="grid grid-cols-8 gap-1" aria-hidden="true">
+        <div className="grid grid-cols-8 gap-1.5" aria-hidden="true">
           {PHASE_STEPS.map((step, idx) => {
             const isPast = idx < currentIdx;
             const isCurrent = idx === currentIdx;
             return (
               <div
                 key={step.status}
-                className={`h-1.5 rounded-full transition-colors ${
+                className={`h-2 rounded-full transition-colors ${
                   isCurrent
-                    ? 'bg-[#143B2E]'
+                    ? 'bg-[#1F5E4B]'
                     : isPast
-                      ? 'bg-[#143B2E]/50'
-                      : 'bg-slate-200'
+                      ? 'bg-[#1F5E4B]/45'
+                      : 'bg-[#E1E6DE]'
                 }`}
               />
             );
@@ -70,7 +69,6 @@ export function PhaseProgressBar({ status, variant = 'default' }: Props) {
     );
   }
 
-  // Ultra-slim inline strip for Projector Mode header (reclaims maximum vertical stage space)
   if (variant === 'projector-slim') {
     return (
       <div
@@ -84,21 +82,21 @@ export function PhaseProgressBar({ status, variant = 'default' }: Props) {
             return (
               <div key={step.status} className="flex flex-col gap-1 min-w-0">
                 <div
-                  className={`h-1.5 rounded-full transition-colors ${
+                  className={`h-2 rounded-full transition-colors ${
                     isCurrent
-                      ? 'bg-[#143B2E]'
+                      ? 'bg-[#1F5E4B]'
                       : isPast
-                        ? 'bg-[#143B2E]/50'
-                        : 'bg-slate-200'
+                        ? 'bg-[#1F5E4B]/45'
+                        : 'bg-[#E1E6DE]'
                   }`}
                 />
                 <span
                   className={`text-[11px] text-center truncate leading-none ${
                     isCurrent
-                      ? 'font-extrabold text-[#143B2E]'
+                      ? 'font-extrabold text-[#1F5E4B]'
                       : isPast
-                        ? 'font-medium text-slate-600'
-                        : 'text-slate-400'
+                        ? 'font-medium text-[#4C5953]'
+                        : 'text-[#8A9690]'
                   }`}
                 >
                   {step.shortLabel}
@@ -107,42 +105,41 @@ export function PhaseProgressBar({ status, variant = 'default' }: Props) {
             );
           })}
         </div>
-        <span className="font-mono tabular-nums text-xs font-bold text-slate-500 shrink-0">
+        <span className="font-mono tabular-nums text-xs font-bold text-[#6F7D77] shrink-0">
           {currentIdx + 1}/{PHASE_STEPS.length}
         </span>
       </div>
     );
   }
 
-  // Compact variant for Teacher Console integrated command bar
   const isCompact = variant === 'compact';
 
   return (
     <div className="w-full" aria-label={`現在の進行状況: ${EVENT_STATUS_LABELS[status]}`}>
       {!isCompact && (
         <div className="flex items-center justify-between mb-2 text-xs">
-          <span className="font-bold text-slate-900">
+          <span className="font-bold text-[#1D2622]">
             進行フェーズ：{EVENT_STATUS_LABELS[status]}
           </span>
-          <span className="font-mono tabular-nums font-semibold text-slate-500">
+          <span className="font-mono tabular-nums font-semibold text-[#6F7D77]">
             STEP {currentIdx + 1} / {PHASE_STEPS.length}
           </span>
         </div>
       )}
 
-      <div className="grid grid-cols-8 gap-1 sm:gap-1.5">
+      <div className="grid grid-cols-8 gap-1.5 sm:gap-2">
         {PHASE_STEPS.map((step, idx) => {
           const isPast = idx < currentIdx;
           const isCurrent = idx === currentIdx;
           return (
-            <div key={step.status} className="flex flex-col gap-1 min-w-0">
+            <div key={step.status} className="flex flex-col gap-1.5 min-w-0">
               <div
-                className={`rounded-full transition-colors ${isCompact ? 'h-1.5' : 'h-2'} ${
+                className={`rounded-full transition-colors ${isCompact ? 'h-2' : 'h-2.5'} ${
                   isCurrent
-                    ? 'bg-[#143B2E]'
+                    ? 'bg-[#1F5E4B]'
                     : isPast
-                      ? 'bg-[#143B2E]/50'
-                      : 'bg-slate-200'
+                      ? 'bg-[#1F5E4B]/45'
+                      : 'bg-[#E1E6DE]'
                 }`}
               />
               <div
@@ -150,10 +147,10 @@ export function PhaseProgressBar({ status, variant = 'default' }: Props) {
                   isCompact ? 'text-[10px] sm:text-[11px]' : 'text-[10px] sm:text-xs'
                 } ${
                   isCurrent
-                    ? 'font-bold text-[#143B2E]'
+                    ? 'font-bold text-[#1F5E4B]'
                     : isPast
-                      ? 'font-medium text-slate-600'
-                      : 'text-slate-400'
+                      ? 'font-medium text-[#4C5953]'
+                      : 'text-[#8A9690]'
                 }`}
               >
                 {isPast && <Check className="w-3 h-3 shrink-0 hidden sm:inline" />}

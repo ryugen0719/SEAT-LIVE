@@ -19,11 +19,11 @@ interface Props {
 }
 
 const CARD_META: Record<number, { tag: string; accent: string }> = {
-  1: { tag: '5に勝つ！', accent: 'border-rose-300 bg-rose-50/70 text-rose-900' },
-  2: { tag: '通常', accent: 'border-slate-200 bg-white text-slate-900' },
-  3: { tag: '通常', accent: 'border-slate-200 bg-white text-slate-900' },
-  4: { tag: '強い', accent: 'border-slate-200 bg-white text-slate-900' },
-  5: { tag: '最強(1に弱)', accent: 'border-amber-300 bg-amber-50/70 text-amber-950' },
+  1: { tag: '5に勝つ！', accent: 'bg-[#E6F0FA] hover:bg-[#D5E6F7] text-[#1A4677]' },
+  2: { tag: '通常', accent: 'bg-[#F4F5F2] hover:bg-[#EBEEE9] text-[#1D2622]' },
+  3: { tag: '通常', accent: 'bg-[#F4F5F2] hover:bg-[#EBEEE9] text-[#1D2622]' },
+  4: { tag: '強い', accent: 'bg-[#F4F5F2] hover:bg-[#EBEEE9] text-[#1D2622]' },
+  5: { tag: '最強(1に弱)', accent: 'bg-[#FDF0DA] hover:bg-[#F9E4BE] text-[#7A4707]' },
 };
 
 export function StudentNumberCardBattle({ battle, myStudentId, myChoices, onSubmitCard }: Props) {
@@ -89,17 +89,17 @@ export function StudentNumberCardBattle({ battle, myStudentId, myChoices, onSubm
   const giantKillingLast = isGiantKilling(lastMyMatch?.revealedCardA, lastMyMatch?.revealedCardB);
 
   return (
-    <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-6 space-y-4">
-      <div className="flex items-start justify-between gap-3 pb-3.5 border-b border-slate-100">
+    <div className="surface-card rounded-3xl p-5 sm:p-6 space-y-5">
+      <div className="flex items-start justify-between gap-3">
         <div>
-          <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-amber-800">
+          <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#C77A14]">
             <Layers className="w-4 h-4" />
             数字カード心理戦（1は5に勝つ）
           </div>
-          <h2 className="text-xl font-extrabold text-slate-900 mt-0.5">
+          <h2 className="font-display text-xl font-bold text-[#1D2622] mt-0.5">
             座席 {battle.targetSeatLabel} 争奪戦
           </h2>
-          <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
+          <p className="text-xs text-[#6F7D77] mt-0.5 tabular-nums">
             対象 {battle.participantIds.length}名（
             {battle.participantIds.length > 2 ? 'トーナメント戦' : '1対1対戦'}）
           </p>
@@ -111,31 +111,29 @@ export function StudentNumberCardBattle({ battle, myStudentId, myChoices, onSubm
       </div>
 
       {/* Always-visible rule reminder */}
-      <div className="rounded-xl bg-[#F6F8F7] border border-slate-200 px-3.5 py-2.5 text-xs sm:text-sm font-bold text-slate-800 flex items-center gap-2">
-        <Sparkles className="w-4 h-4 text-amber-600 shrink-0" />
+      <div className="rounded-2xl bg-[#E6F0FA] px-4 py-3 text-xs sm:text-sm font-bold text-[#1A4677] flex items-center gap-2">
+        <Sparkles className="w-4 h-4 text-[#2866A8] shrink-0" />
         <span>
-          ルール：大きい数字が勝ち！ ただし <strong className="text-rose-700">「1」だけは「5」に勝つ！</strong>
+          ルール：大きい数字が勝ち！ ただし <strong className="text-[#C77A14]">「1」だけは「5」に勝つ！</strong>
         </span>
       </div>
 
       {error && (
-        <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-          {error}
-        </div>
+        <div className="surface-clay rounded-2xl px-4 py-3 text-sm font-medium">{error}</div>
       )}
 
       {wonBattle && (
         <motion.div
           initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.96 }}
           animate={{ opacity: 1, scale: 1 }}
-          className="rounded-2xl bg-[#143B2E] text-white p-6 text-center space-y-2.5"
+          className="rounded-3xl bg-[#1F5E4B] text-white p-6 text-center space-y-2.5 shadow-[0_8px_24px_rgba(31,94,75,0.2)]"
         >
-          <Trophy className="w-11 h-11 mx-auto text-amber-300" />
-          <div className="text-xl font-extrabold">
+          <Trophy className="w-11 h-11 mx-auto text-[#FDE3B3]" />
+          <div className="font-display text-xl font-bold">
             勝利！座席 {battle.targetSeatLabel} を獲得しました
           </div>
           {giantKillingLast && (
-            <div className="inline-block rounded-lg bg-amber-400/20 border border-amber-300/50 px-3 py-1 text-xs font-extrabold text-amber-200">
+            <div className="inline-block rounded-xl bg-white/15 px-3 py-1 text-xs font-extrabold text-[#FDE3B3]">
               ジャイアントキリング！ 1が5を撃破！
             </div>
           )}
@@ -152,20 +150,20 @@ export function StudentNumberCardBattle({ battle, myStudentId, myChoices, onSubm
       )}
 
       {(lostBattle || eliminated) && (
-        <div className="rounded-2xl border border-slate-200 bg-[#F6F8F7] p-5 text-center space-y-2">
-          <div className="text-lg font-extrabold text-slate-900">
+        <div className="rounded-3xl bg-[#F4F5F2] p-5 text-center space-y-2">
+          <div className="font-display text-lg font-bold text-[#1D2622]">
             今回は座席 {battle.targetSeatLabel} を獲得できませんでした
           </div>
           {giantKillingLast && (
-            <div className="text-xs font-extrabold text-rose-700">
+            <div className="text-xs font-extrabold text-[#2866A8]">
               「1」が「5」を倒す大逆転が発生しました！
             </div>
           )}
-          <p className="text-sm text-slate-600 leading-relaxed">
+          <p className="text-sm text-[#4C5953] leading-relaxed">
             次の希望受付（または最終ランダム割り当て）で新しい席が決まります。このままお待ちください。
           </p>
           {lastMyMatch?.revealedCardA != null && lastMyMatch?.revealedCardB != null && (
-            <div className="pt-1 text-xs text-slate-500 font-mono tabular-nums">
+            <div className="pt-1 text-xs text-[#6F7D77] font-mono tabular-nums">
               直前の対戦：{lastMyMatch.playerAName}［{lastMyMatch.revealedCardA}］ vs{' '}
               {lastMyMatch.playerBName}［{lastMyMatch.revealedCardB}］
             </div>
@@ -174,13 +172,17 @@ export function StudentNumberCardBattle({ battle, myStudentId, myChoices, onSubm
       )}
 
       {!wonBattle && !lostBattle && !eliminated && !isMyActiveMatch && activeMatch && (
-        <div className="rounded-xl border border-slate-200 bg-[#F6F8F7] p-5 text-center space-y-2">
-          <Clock className="w-7 h-7 text-[#143B2E] mx-auto" />
-          <div className="text-base font-extrabold text-slate-900">あなたの対戦順を待っています</div>
-          <p className="text-sm font-semibold text-slate-700">
+        <div className="rounded-3xl bg-[#F4F5F2] p-5 text-center space-y-2">
+          <div className="w-12 h-12 rounded-2xl bg-white flex items-center justify-center mx-auto text-[#1F5E4B]">
+            <Clock className="w-6 h-6" />
+          </div>
+          <div className="font-display text-base font-bold text-[#1D2622]">
+            あなたの対戦順を待っています
+          </div>
+          <p className="text-sm font-bold text-[#4C5953]">
             現在の試合：{activeMatch.playerAName} vs {activeMatch.playerBName}
           </p>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-[#6F7D77]">
             順番が来ると自動でカード選択画面に切り替わります。
           </p>
         </div>
@@ -188,16 +190,16 @@ export function StudentNumberCardBattle({ battle, myStudentId, myChoices, onSubm
 
       {!wonBattle && !lostBattle && isMyActiveMatch && activeMatch && (
         <div className="space-y-4">
-          <div className="rounded-xl bg-[#F6F8F7] border border-slate-200 p-4 text-center space-y-1.5">
-            <div className="text-xs font-semibold text-slate-500">
+          <div className="rounded-2xl bg-[#F4F5F2] p-4 text-center space-y-1.5">
+            <div className="text-xs font-semibold text-[#6F7D77]">
               {activeMatch.bracketRound}回戦 · {activeMatch.subRound}本目
             </div>
-            <div className="text-xl font-extrabold text-slate-900">
-              <span className="text-xs font-bold text-slate-500 mr-1.5">VS</span>
+            <div className="font-display text-xl font-bold text-[#1D2622]">
+              <span className="text-xs font-bold text-[#6F7D77] mr-1.5">VS</span>
               {opponentName}
             </div>
             {activeMatch.consecutiveDraws > 0 && activeMatch.revealedCardA != null && (
-              <div className="mt-2 rounded-lg bg-amber-100 border border-amber-300 px-3 py-1.5 text-xs font-extrabold text-amber-950">
+              <div className="mt-2 rounded-xl surface-warm px-3 py-2 text-xs font-extrabold">
                 引き分け（{activeMatch.consecutiveDraws}回目：お互いに［{activeMatch.revealedCardA}］）！もう一度選んでください
                 {activeMatch.consecutiveDraws === 2 ? '（次で同数字は抽選決定）' : ''}
               </div>
@@ -208,24 +210,24 @@ export function StudentNumberCardBattle({ battle, myStudentId, myChoices, onSubm
             <motion.div
               initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
-              className="rounded-2xl border-2 border-[#143B2E]/35 bg-[#EDF5F1] p-6 text-center space-y-3"
+              className="surface-notice rounded-3xl p-6 text-center space-y-3"
             >
-              <div className="w-16 h-20 rounded-xl bg-white border-2 border-[#143B2E]/30 flex flex-col items-center justify-center mx-auto text-[#143B2E] shadow-xs">
+              <div className="w-16 h-20 rounded-2xl bg-white flex flex-col items-center justify-center mx-auto text-[#1F5E4B] shadow-[0_2px_10px_rgba(29,38,34,0.06)]">
                 <span className="font-mono text-3xl font-black tabular-nums">
                   {mySubmittedChoice.cardNumber}
                 </span>
               </div>
-              <div className="inline-flex items-center gap-1.5 text-base font-extrabold text-[#143B2E]">
+              <div className="inline-flex items-center gap-1.5 text-base font-extrabold text-[#144335]">
                 <CheckCircle2 className="w-5 h-5" />
                 カード「{mySubmittedChoice.cardNumber}」を伏せて提出しました！
               </div>
-              <p className="text-xs text-slate-600 leading-relaxed">
+              <p className="text-xs text-[#144335]/80 leading-relaxed">
                 対戦相手が選ぶと同時にオープンされます（変更不可）。
               </p>
             </motion.div>
           ) : (
             <div className="space-y-3">
-              <div className="text-center text-sm font-extrabold text-slate-800">
+              <div className="text-center text-sm font-bold text-[#1D2622]">
                 出す数字カードを1枚タップしてください（送信後は変更不可）
               </div>
               <div className="grid grid-cols-5 gap-2 sm:gap-2.5">
@@ -239,10 +241,10 @@ export function StudentNumberCardBattle({ battle, myStudentId, myChoices, onSubm
                       disabled={submittingCard !== null}
                       onClick={() => handlePick(num)}
                       aria-label={`数字カード ${num}（${meta.tag}）を出す`}
-                      className={`min-h-[112px] sm:min-h-[128px] rounded-2xl border-2 transition-all flex flex-col items-center justify-center gap-1.5 p-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8] active:scale-[0.95] ${
+                      className={`min-h-[112px] sm:min-h-[128px] rounded-2xl transition-all flex flex-col items-center justify-center gap-1.5 p-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2866A8] active:scale-[0.95] ${
                         isSending
-                          ? 'border-[#143B2E] bg-[#EDF5F1] text-[#143B2E]'
-                          : `${meta.accent} hover:border-[#143B2E] disabled:opacity-50`
+                          ? 'bg-[#E2F0EB] text-[#144335]'
+                          : `${meta.accent} disabled:opacity-50`
                       }`}
                     >
                       <span className="font-mono text-3xl sm:text-4xl font-black tabular-nums leading-none">
@@ -261,18 +263,18 @@ export function StudentNumberCardBattle({ battle, myStudentId, myChoices, onSubm
       )}
 
       {battle.matches.length > 1 && (
-        <div className="pt-3 border-t border-slate-100 space-y-1.5">
-          <div className="text-xs font-bold text-slate-500">トーナメント進行</div>
+        <div className="rounded-2xl bg-[#F4F5F2] p-3.5 space-y-1.5">
+          <div className="text-xs font-bold text-[#6F7D77]">トーナメント進行</div>
           {battle.matches.map((m) => (
             <div
               key={m.matchId}
-              className="flex items-center justify-between text-xs text-slate-600"
+              className="flex items-center justify-between text-xs text-[#4C5953]"
             >
               <span>
                 R{m.bracketRound}: {m.playerAName ?? '—'}
                 {m.playerBName ? ` vs ${m.playerBName}` : '（不戦勝）'}
               </span>
-              <span className="tabular-nums font-medium">
+              <span className="tabular-nums font-bold">
                 {m.resolution === MatchResolution.BYE
                   ? '不戦勝'
                   : m.winnerId

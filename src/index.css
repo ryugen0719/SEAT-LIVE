@@ -1,14 +1,44 @@
 @import "tailwindcss";
 
 @theme {
-  --font-display: "Plus Jakarta Sans", "Zen Kaku Gothic New", sans-serif;
+  --font-display: "Zen Maru Gothic", "Plus Jakarta Sans", "Zen Kaku Gothic New", sans-serif;
   --font-sans: "Zen Kaku Gothic New", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* SEAT LIVE — "Kokuban & Notebook" Borderless Classroom Color Palette */
+  --color-canvas: #F4F5F2;
+  --color-surface: #FFFFFF;
+  --color-surface-soft: #EBEEE9;
+  --color-surface-hover: #E1E6DE;
+
+  --color-ink: #1D2622;
+  --color-ink-secondary: #4C5953;
+  --color-ink-muted: #6F7D77;
+
+  --color-primary: #1F5E4B;
+  --color-primary-hover: #184C3C;
+  --color-primary-soft: #E2F0EB;
+  --color-primary-ink: #144335;
+
+  --color-sky: #2866A8;
+  --color-sky-hover: #1F548E;
+  --color-sky-soft: #E6F0FA;
+  --color-sky-ink: #1A4677;
+
+  --color-warm: #C77A14;
+  --color-warm-soft: #FDF0DA;
+  --color-warm-ink: #7A4707;
+
+  --color-clay: #9E5238;
+  --color-clay-soft: #F9ECE7;
+  --color-clay-ink: #7A3B26;
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
     -webkit-tap-highlight-color: transparent;
   }
 
@@ -19,6 +49,59 @@
 
   .tabular-nums {
     font-variant-numeric: tabular-nums;
+  }
+
+  button, a, select, input, textarea {
+    transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+}
+
+/* Borderless Tonal Surfaces (zero outline borders — depth via warm tone & whisper shadow) */
+@layer components {
+  .surface-card {
+    background-color: var(--color-surface);
+    box-shadow: 0 2px 14px rgba(29, 38, 34, 0.045);
+  }
+
+  .surface-elevated {
+    background-color: var(--color-surface);
+    box-shadow: 0 12px 36px rgba(29, 38, 34, 0.09);
+  }
+
+  .surface-well {
+    background-color: var(--color-surface-soft);
+  }
+
+  .surface-notice {
+    background-color: var(--color-primary-soft);
+    color: var(--color-primary-ink);
+  }
+
+  .surface-warm {
+    background-color: var(--color-warm-soft);
+    color: var(--color-warm-ink);
+  }
+
+  .surface-clay {
+    background-color: var(--color-clay-soft);
+    color: var(--color-clay-ink);
+  }
+
+  .input-well {
+    background-color: var(--color-surface-soft);
+    color: var(--color-ink);
+    border: none;
+    transition: background-color 150ms ease, box-shadow 150ms ease;
+  }
+
+  .input-well:hover {
+    background-color: var(--color-surface-hover);
+  }
+
+  .input-well:focus {
+    background-color: var(--color-surface);
+    outline: none;
+    box-shadow: 0 0 0 2px rgba(31, 94, 75, 0.35), 0 2px 10px rgba(29, 38, 34, 0.06);
   }
 }
 

@@ -62,35 +62,35 @@ function getCellDimensions(size: SeatMapSize, rows: number): string {
   switch (size) {
     case 'projector-full':
       if (rows >= 7) {
-        return 'min-h-[68px] lg:min-h-[74px] xl:min-h-[78px] px-2 pt-3.5 pb-1.5 border-2 rounded-xl';
+        return 'min-h-[68px] lg:min-h-[74px] xl:min-h-[78px] px-2 pt-3.5 pb-1.5 rounded-2xl';
       }
       if (rows === 6) {
-        return 'min-h-[78px] lg:min-h-[86px] xl:min-h-[94px] px-2 pt-4 pb-1.5 border-2 rounded-2xl';
+        return 'min-h-[78px] lg:min-h-[86px] xl:min-h-[94px] px-2 pt-4 pb-1.5 rounded-2xl';
       }
-      return 'min-h-[86px] sm:min-h-[96px] lg:min-h-[106px] xl:min-h-[114px] px-2 pt-5 pb-2 border-2 rounded-2xl';
+      return 'min-h-[86px] sm:min-h-[96px] lg:min-h-[106px] xl:min-h-[114px] px-2 pt-5 pb-2 rounded-2xl';
     case 'projector':
-      return 'min-h-[72px] lg:min-h-[82px] xl:min-h-[88px] px-2 pt-4 pb-1.5 border-2 rounded-xl';
+      return 'min-h-[72px] lg:min-h-[82px] xl:min-h-[88px] px-2 pt-4 pb-1.5 rounded-2xl';
     case 'teacher-large':
-      return 'min-h-[72px] sm:min-h-[84px] lg:min-h-[94px] xl:min-h-[102px] px-2 pt-5 pb-2 border-[1.5px] rounded-xl';
+      return 'min-h-[72px] sm:min-h-[84px] lg:min-h-[94px] xl:min-h-[102px] px-2 pt-5 pb-2 rounded-2xl';
     case 'mobile-touch':
-      return 'min-h-[60px] sm:min-h-[72px] px-1 pt-4 pb-1.5 border-[1.5px] rounded-xl';
+      return 'min-h-[62px] sm:min-h-[72px] px-1 pt-4 pb-1.5 rounded-2xl';
     default:
-      return 'min-h-[52px] sm:min-h-[66px] px-1.5 pt-4 pb-1.5 border rounded-xl';
+      return 'min-h-[52px] sm:min-h-[66px] px-1.5 pt-4 pb-1.5 rounded-xl';
   }
 }
 
 function getGridGap(size: SeatMapSize, rows: number): string {
   switch (size) {
     case 'projector-full':
-      return rows >= 7 ? 'gap-1.5 lg:gap-2' : 'gap-2.5 lg:gap-3';
+      return rows >= 7 ? 'gap-2 lg:gap-2.5' : 'gap-2.5 lg:gap-3.5';
     case 'projector':
-      return 'gap-2 xl:gap-2.5';
+      return 'gap-2.5 xl:gap-3';
     case 'teacher-large':
-      return 'gap-2 sm:gap-2.5 lg:gap-3';
+      return 'gap-2.5 sm:gap-3 lg:gap-3.5';
     case 'mobile-touch':
-      return 'gap-1.5 sm:gap-2';
+      return 'gap-2 sm:gap-2.5';
     default:
-      return 'gap-1.5 sm:gap-2';
+      return 'gap-2 sm:gap-2.5';
   }
 }
 
@@ -129,27 +129,27 @@ export function SeatMap({
   const gridGap = getGridGap(size, rows);
 
   const blackboardBlock = (
-    <div className={`${flipView ? 'mt-3.5' : 'mb-3.5'} flex flex-col items-center`}>
+    <div className={`${flipView ? 'mt-4' : 'mb-4'} flex flex-col items-center`}>
       {flipView && (
         <div
-          className={`mb-1 rounded border border-slate-300 bg-[#ECE7DC] flex items-center justify-center ${
+          className={`mb-1.5 rounded-lg bg-[#E7DFCE] flex items-center justify-center ${
             isProjector ? 'w-28 h-6' : 'w-22 h-5'
           }`}
         >
-          <span className="text-[11px] font-semibold text-slate-700">教 卓</span>
+          <span className="text-[11px] font-bold text-[#5C4E37]">教 卓</span>
         </div>
       )}
       <div
-        className={`w-full bg-[#143B2E] text-white rounded-xl text-center shadow-xs ${
+        className={`w-full bg-[#1F5E4B] text-white rounded-2xl text-center ${
           size === 'projector-full'
-            ? 'max-w-2xl py-2 px-6'
+            ? 'max-w-2xl py-2.5 px-6'
             : isProjector
-              ? 'max-w-xl py-2 px-5'
-              : 'max-w-md py-1.5 px-4'
+              ? 'max-w-xl py-2.5 px-5'
+              : 'max-w-md py-2 px-4'
         }`}
       >
         <span
-          className={`font-bold tracking-[0.25em] ${
+          className={`font-display font-bold tracking-[0.28em] ${
             isProjector ? 'text-sm sm:text-base' : 'text-xs sm:text-sm'
           }`}
         >
@@ -158,11 +158,11 @@ export function SeatMap({
       </div>
       {!flipView && (
         <div
-          className={`mt-1 rounded border border-slate-300 bg-[#ECE7DC] flex items-center justify-center ${
+          className={`mt-1.5 rounded-lg bg-[#E7DFCE] flex items-center justify-center ${
             isProjector ? 'w-28 h-6' : 'w-22 h-5'
           }`}
         >
-          <span className="text-[11px] font-semibold text-slate-700">教 卓</span>
+          <span className="text-[11px] font-bold text-[#5C4E37]">教 卓</span>
         </div>
       )}
     </div>
@@ -170,319 +170,322 @@ export function SeatMap({
 
   return (
     <div className="w-full" data-testid="classroom-seat-map">
-      {/* Blackboard & Lectern at top (student view) */}
-      {!flipView && blackboardBlock}
+      <div className="rounded-3xl bg-[#F4F5F2] p-3 sm:p-4 lg:p-5">
+        {/* Blackboard & Lectern at top (student view) */}
+        {!flipView && blackboardBlock}
 
-      {/* Optional subtle column guides (helps students & teachers orient left-to-right instantly) */}
-      {showColumnGuides && (
+        {/* Optional subtle column guides */}
+        {showColumnGuides && (
+          <div
+            className={`grid w-full mb-1.5 ${gridGap}`}
+            style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
+            aria-hidden="true"
+          >
+            {colIndices.map((c) => (
+              <div
+                key={`col-guide-${c}`}
+                className="text-center font-mono tabular-nums text-[11px] font-semibold text-[#87948E]"
+              >
+                {c + 1}列
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Seat Grid — Borderless Tonal Desks with Name-First Legibility */}
         <div
-          className={`grid w-full mb-1.5 ${gridGap}`}
+          className={`grid w-full ${gridGap}`}
           style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
-          aria-hidden="true"
+          role="grid"
+          aria-label="教室座席表"
         >
-          {colIndices.map((c) => (
-            <div
-              key={`col-guide-${c}`}
-              className="text-center font-mono tabular-nums text-[11px] font-semibold text-slate-400"
-            >
-              {c + 1}列
-            </div>
-          ))}
-        </div>
-      )}
-
-      {/* Seat Grid — Name-first maximal legibility */}
-      <div
-        className={`grid w-full ${gridGap}`}
-        style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
-        role="grid"
-        aria-label="教室座席表"
-      >
-        {rowIndices.map((r, rOrder) =>
-          colIndices.map((c, cOrder) => {
-            const seat = seatByCoord.get(`${r}_${c}`);
-            if (!seat) {
-              return (
-                <div
-                  key={`${r}_${c}`}
-                  className={isLargeView ? 'min-h-[76px]' : 'min-h-[52px]'}
-                />
-              );
-            }
-
-            const isMyAssignedSeat =
-              myStudentId != null && seat.assignedStudentId === myStudentId;
-            const isAssigned = seat.assignedStudentId !== null;
-            const isSelected = selectedSeatId === seat.seatId;
-            const isSubmitted = submittedSeatId === seat.seatId;
-            const isContested = contestedSeatIds?.has(seat.seatId) ?? false;
-            const prefCount = preferenceCountBySeat?.[seat.seatId] ?? 0;
-
-            let canClick = false;
-            if (!disabled && onSelectSeat) {
-              if (mode === 'teacher-setup') {
-                canClick = true;
-              } else if (mode === 'student-select') {
-                canClick = seat.enabled && !isAssigned;
-              } else if (mode === 'teacher-adjust') {
-                canClick = seat.enabled && !isAssigned;
+          {rowIndices.map((r, rOrder) =>
+            colIndices.map((c, cOrder) => {
+              const seat = seatByCoord.get(`${r}_${c}`);
+              if (!seat) {
+                return (
+                  <div
+                    key={`${r}_${c}`}
+                    className={isLargeView ? 'min-h-[76px]' : 'min-h-[52px]'}
+                  />
+                );
               }
-            }
 
-            // Visual state classification
-            let cellStyle =
-              'bg-white border-slate-300 text-slate-900 hover:border-[#143B2E] hover:bg-[#F8FBF9]';
-            let statusText = '空き';
+              const isMyAssignedSeat =
+                myStudentId != null && seat.assignedStudentId === myStudentId;
+              const isAssigned = seat.assignedStudentId !== null;
+              const isSelected = selectedSeatId === seat.seatId;
+              const isSubmitted = submittedSeatId === seat.seatId;
+              const isContested = contestedSeatIds?.has(seat.seatId) ?? false;
+              const prefCount = preferenceCountBySeat?.[seat.seatId] ?? 0;
 
-            if (!seat.enabled) {
-              cellStyle = 'bg-slate-100/90 border-dashed border-slate-300 text-slate-400';
-              statusText = '使用不可';
-            } else if (isMyAssignedSeat) {
-              cellStyle =
-                'bg-[#143B2E] border-[#143B2E] text-white shadow-md ring-2 ring-[#143B2E]/25';
-              statusText = '自分の席';
-            } else if (isAssigned) {
-              cellStyle =
-                mode === 'student-select'
-                  ? 'bg-slate-100 border-slate-200 text-slate-400'
-                  : 'bg-[#EDF5F1] border-[#143B2E]/35 text-slate-950';
-              statusText = '確定済み';
-            } else if (isSelected) {
-              cellStyle =
-                'bg-[#1D4ED8] border-[#1D4ED8] text-white shadow-sm ring-2 ring-[#1D4ED8]/30';
-              statusText = '選択中';
-            } else if (isSubmitted) {
-              cellStyle =
-                'bg-[#EFF6FF] border-[#1D4ED8] text-[#1E3A8A] ring-1 ring-[#1D4ED8]/35';
-              statusText = '希望提出済み';
-            } else if (isContested) {
-              cellStyle = 'bg-amber-50 border-amber-400 text-amber-950 ring-1 ring-amber-300/60';
-              statusText = '争奪戦中';
-            }
+              let canClick = false;
+              if (!disabled && onSelectSeat) {
+                if (mode === 'teacher-setup') {
+                  canClick = true;
+                } else if (mode === 'student-select') {
+                  canClick = seat.enabled && !isAssigned;
+                } else if (mode === 'teacher-adjust') {
+                  canClick = seat.enabled && !isAssigned;
+                }
+              }
 
-            const ariaParts = [`座席 ${seat.label}`, statusText];
-            if (isAssigned && seat.assignedStudentName && mode !== 'student-select') {
-              ariaParts.push(seat.assignedStudentName);
-            }
-            if (mode === 'teacher-setup') {
-              ariaParts.push(
-                seat.enabled ? 'クリックで使用不可にする' : 'クリックで使用可能にする',
-              );
-            }
+              // Borderless tonal visual states (depth via warm fill + gentle ambient lift)
+              let cellStyle =
+                'bg-white text-[#1D2622] shadow-[0_1px_4px_rgba(29,38,34,0.055)] hover:bg-[#E2F0EB]/65';
+              let statusText = '空き';
 
-            const showStudentName =
-              seat.enabled &&
-              (isMyAssignedSeat || (isAssigned && mode !== 'student-select'));
+              if (!seat.enabled) {
+                cellStyle = 'bg-[#E5E8E3] text-[#8A9690]';
+                statusText = '使用不可';
+              } else if (isMyAssignedSeat) {
+                cellStyle =
+                  'bg-[#1F5E4B] text-white shadow-[0_6px_18px_rgba(31,94,75,0.28)]';
+                statusText = '自分の席';
+              } else if (isAssigned) {
+                cellStyle =
+                  mode === 'student-select'
+                    ? 'bg-[#E7EAE5] text-[#8A9690]'
+                    : 'bg-[#E2F0EB] text-[#1D2622]';
+                statusText = '確定済み';
+              } else if (isSelected) {
+                cellStyle =
+                  'bg-[#2866A8] text-white shadow-[0_6px_16px_rgba(40,102,168,0.28)]';
+                statusText = '選択中';
+              } else if (isSubmitted) {
+                cellStyle = 'bg-[#E6F0FA] text-[#1A4677]';
+                statusText = '希望提出済み';
+              } else if (isContested) {
+                cellStyle = 'bg-[#FDF0DA] text-[#7A4707]';
+                statusText = '争奪戦中';
+              }
 
-            const nameLines = showStudentName
-              ? splitStudentName(seat.assignedStudentName ?? (isMyAssignedSeat ? '自分の席' : ''))
-              : null;
+              const ariaParts = [`座席 ${seat.label}`, statusText];
+              if (isAssigned && seat.assignedStudentName && mode !== 'student-select') {
+                ariaParts.push(seat.assignedStudentName);
+              }
+              if (mode === 'teacher-setup') {
+                ariaParts.push(
+                  seat.enabled ? 'クリックで使用不可にする' : 'クリックで使用可能にする',
+                );
+              }
 
-            const shouldAnimateReveal =
-              revealAnimation && !prefersReducedMotion && showStudentName;
-            const staggerDelay = Math.min(0.45, (rOrder * cols + cOrder) * 0.012);
+              const showStudentName =
+                seat.enabled &&
+                (isMyAssignedSeat || (isAssigned && mode !== 'student-select'));
 
-            const cellContent = (
-              <>
-                {/* Quiet corner coordinate label — never competes with the huge student name */}
-                <span
-                  className={`absolute top-1 left-1.5 font-mono tabular-nums font-semibold leading-none ${
-                    size === 'projector-full'
-                      ? 'text-[11px] sm:text-xs'
-                      : isLargeView
-                        ? 'text-[10px] sm:text-[11px]'
-                        : 'text-[9px] sm:text-[10px]'
-                  } ${
-                    isMyAssignedSeat || isSelected
-                      ? 'text-white/75'
-                      : isSubmitted
-                        ? 'text-[#1D4ED8]/80'
-                        : isContested
-                          ? 'text-amber-700/80'
-                          : 'text-slate-400'
-                  }`}
-                >
-                  {seat.label}
-                </span>
+              const nameLines = showStudentName
+                ? splitStudentName(seat.assignedStudentName ?? (isMyAssignedSeat ? '自分の席' : ''))
+                : null;
 
-                {/* Top-right micro cue (live preference count for teacher, or check/my-seat mark) */}
-                {mode === 'teacher-live' && prefCount > 0 && !isAssigned && (
+              const shouldAnimateReveal =
+                revealAnimation && !prefersReducedMotion && showStudentName;
+              const staggerDelay = Math.min(0.45, (rOrder * cols + cOrder) * 0.012);
+
+              const cellContent = (
+                <>
+                  {/* Quiet corner coordinate label */}
                   <span
-                    className={`absolute top-1 right-1.5 font-mono tabular-nums font-bold text-[#1D4ED8] leading-none ${
-                      isLargeView ? 'text-xs' : 'text-[10px]'
+                    className={`absolute top-1.5 left-2 font-mono tabular-nums font-semibold leading-none ${
+                      size === 'projector-full'
+                        ? 'text-[11px] sm:text-xs'
+                        : isLargeView
+                          ? 'text-[10px] sm:text-[11px]'
+                          : 'text-[9px] sm:text-[10px]'
+                    } ${
+                      isMyAssignedSeat || isSelected
+                        ? 'text-white/75'
+                        : isSubmitted
+                          ? 'text-[#2866A8]/85'
+                          : isContested
+                            ? 'text-[#C77A14]/90'
+                            : isAssigned && mode !== 'student-select'
+                              ? 'text-[#1F5E4B]/70'
+                              : 'text-[#8A9690]'
                     }`}
                   >
-                    {prefCount}名
+                    {seat.label}
                   </span>
-                )}
-                {isSelected && (
-                  <span className="absolute top-1 right-1.5 text-white" aria-hidden="true">
-                    <Check className="w-3.5 h-3.5 stroke-[3]" />
-                  </span>
-                )}
-                {isMyAssignedSeat && mode === 'student-result' && (
-                  <span className="absolute top-1 right-1.5 text-[9px] font-bold text-amber-200 leading-none">
-                    自分
-                  </span>
-                )}
 
-                {/* Centerpiece: Huge Student Name OR clear minimalist state */}
-                <div className="w-full flex flex-col items-center justify-center text-center">
-                  {!seat.enabled ? (
+                  {/* Top-right micro cue */}
+                  {mode === 'teacher-live' && prefCount > 0 && !isAssigned && (
                     <span
-                      className={`font-medium text-slate-400 ${
-                        isLargeView ? 'text-xs sm:text-sm' : 'text-[10px]'
+                      className={`absolute top-1.5 right-2 font-mono tabular-nums font-bold text-[#2866A8] leading-none ${
+                        isLargeView ? 'text-xs' : 'text-[10px]'
                       }`}
                     >
-                      使用不可
-                    </span>
-                  ) : showStudentName && nameLines ? (
-                    <span
-                      className={`block w-full font-extrabold tracking-tight ${nameTypography} ${
-                        isMyAssignedSeat ? 'text-white' : 'text-slate-950'
-                      }`}
-                    >
-                      <span className="block truncate">{nameLines.primary}</span>
-                      {nameLines.secondary && (
-                        <span className="block truncate">{nameLines.secondary}</span>
-                      )}
-                    </span>
-                  ) : isAssigned && mode === 'student-select' ? (
-                    <span className="text-[10px] sm:text-xs font-semibold text-slate-400">
-                      確定済
-                    </span>
-                  ) : isSelected ? (
-                    <span className="text-xs sm:text-sm font-extrabold tracking-tight">
-                      選択中
-                    </span>
-                  ) : isSubmitted ? (
-                    <span className="text-[11px] sm:text-xs font-extrabold text-[#1D4ED8]">
-                      希望済
-                    </span>
-                  ) : isContested ? (
-                    <span
-                      className={`inline-flex items-center justify-center gap-1 font-extrabold text-amber-900 ${
-                        isLargeView ? 'text-sm sm:text-base' : 'text-[10px] sm:text-xs'
-                      }`}
-                    >
-                      <Swords className={isLargeView ? 'w-4 h-4 shrink-0' : 'w-3 h-3 shrink-0'} />
-                      <span>争奪戦</span>
-                    </span>
-                  ) : (
-                    <span
-                      className={`font-medium text-slate-400 ${
-                        isLargeView
-                          ? 'text-xs sm:text-sm'
-                          : isMobileTouch
-                            ? 'text-[11px] text-slate-500'
-                            : 'text-[10px] sm:text-xs'
-                      }`}
-                    >
-                      {mode === 'teacher-setup'
-                        ? '有効'
-                        : isMobileTouch && mode === 'student-select'
-                          ? '選択可'
-                          : isLargeView
-                            ? '空席'
-                            : '選択可'}
+                      {prefCount}名
                     </span>
                   )}
-                </div>
-
-                {mode !== 'student-select' &&
-                  isAssigned &&
-                  seat.assignmentType === AssignmentType.TEACHER_ADJUST && (
-                    <span className="sr-only">先生による調整</span>
+                  {isSelected && (
+                    <span className="absolute top-1.5 right-2 text-white" aria-hidden="true">
+                      <Check className="w-3.5 h-3.5 stroke-[3]" />
+                    </span>
                   )}
-              </>
-            );
+                  {isMyAssignedSeat && mode === 'student-result' && (
+                    <span className="absolute top-1.5 right-2 text-[9px] font-bold text-[#FDE68A] leading-none">
+                      自分
+                    </span>
+                  )}
 
-            const sharedClassName = `relative flex items-center justify-center transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1D4ED8] ${cellStyle} ${cellDimensions} ${
-              canClick ? 'cursor-pointer active:scale-[0.96]' : 'cursor-default'
-            }`;
+                  {/* Centerpiece: Huge Student Name OR clear minimalist state */}
+                  <div className="w-full flex flex-col items-center justify-center text-center">
+                    {!seat.enabled ? (
+                      <span
+                        className={`font-medium text-[#8A9690] ${
+                          isLargeView ? 'text-xs sm:text-sm' : 'text-[10px]'
+                        }`}
+                      >
+                        使用不可
+                      </span>
+                    ) : showStudentName && nameLines ? (
+                      <span
+                        className={`block w-full font-extrabold tracking-tight ${nameTypography} ${
+                          isMyAssignedSeat ? 'text-white' : 'text-[#1D2622]'
+                        }`}
+                      >
+                        <span className="block truncate">{nameLines.primary}</span>
+                        {nameLines.secondary && (
+                          <span className="block truncate">{nameLines.secondary}</span>
+                        )}
+                      </span>
+                    ) : isAssigned && mode === 'student-select' ? (
+                      <span className="text-[10px] sm:text-xs font-semibold text-[#8A9690]">
+                        確定済
+                      </span>
+                    ) : isSelected ? (
+                      <span className="text-xs sm:text-sm font-extrabold tracking-tight">
+                        選択中
+                      </span>
+                    ) : isSubmitted ? (
+                      <span className="text-[11px] sm:text-xs font-extrabold text-[#2866A8]">
+                        希望済
+                      </span>
+                    ) : isContested ? (
+                      <span
+                        className={`inline-flex items-center justify-center gap-1 font-extrabold text-[#7A4707] ${
+                          isLargeView ? 'text-sm sm:text-base' : 'text-[10px] sm:text-xs'
+                        }`}
+                      >
+                        <Swords className={isLargeView ? 'w-4 h-4 shrink-0' : 'w-3 h-3 shrink-0'} />
+                        <span>争奪戦</span>
+                      </span>
+                    ) : (
+                      <span
+                        className={`font-medium text-[#8A9690] ${
+                          isLargeView
+                            ? 'text-xs sm:text-sm'
+                            : isMobileTouch
+                              ? 'text-[11px] text-[#6F7D77]'
+                              : 'text-[10px] sm:text-xs'
+                        }`}
+                      >
+                        {mode === 'teacher-setup'
+                          ? '有効'
+                          : isMobileTouch && mode === 'student-select'
+                            ? '選択可'
+                            : isLargeView
+                              ? '空席'
+                              : '選択可'}
+                      </span>
+                    )}
+                  </div>
 
-            if (shouldAnimateReveal) {
+                  {mode !== 'student-select' &&
+                    isAssigned &&
+                    seat.assignmentType === AssignmentType.TEACHER_ADJUST && (
+                      <span className="sr-only">先生による調整</span>
+                    )}
+                </>
+              );
+
+              const sharedClassName = `relative flex items-center justify-center transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2866A8] ${cellStyle} ${cellDimensions} ${
+                canClick ? 'cursor-pointer active:scale-[0.96]' : 'cursor-default'
+              }`;
+
+              if (shouldAnimateReveal) {
+                return (
+                  <motion.button
+                    key={seat.seatId}
+                    type="button"
+                    disabled={!canClick}
+                    onClick={() => canClick && onSelectSeat?.(seat)}
+                    aria-label={ariaParts.join(' ')}
+                    aria-pressed={isSelected || undefined}
+                    initial={{ opacity: 0, scale: 0.92, y: 6 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    transition={{
+                      duration: 0.28,
+                      delay: staggerDelay,
+                      ease: [0.22, 1, 0.36, 1],
+                    }}
+                    className={sharedClassName}
+                  >
+                    {cellContent}
+                  </motion.button>
+                );
+              }
+
               return (
-                <motion.button
+                <button
                   key={seat.seatId}
                   type="button"
                   disabled={!canClick}
                   onClick={() => canClick && onSelectSeat?.(seat)}
                   aria-label={ariaParts.join(' ')}
                   aria-pressed={isSelected || undefined}
-                  initial={{ opacity: 0, scale: 0.92, y: 6 }}
-                  animate={{ opacity: 1, scale: 1, y: 0 }}
-                  transition={{
-                    duration: 0.28,
-                    delay: staggerDelay,
-                    ease: [0.22, 1, 0.36, 1],
-                  }}
                   className={sharedClassName}
                 >
                   {cellContent}
-                </motion.button>
+                </button>
               );
-            }
+            }),
+          )}
+        </div>
 
-            return (
-              <button
-                key={seat.seatId}
-                type="button"
-                disabled={!canClick}
-                onClick={() => canClick && onSelectSeat?.(seat)}
-                aria-label={ariaParts.join(' ')}
-                aria-pressed={isSelected || undefined}
-                className={sharedClassName}
-              >
-                {cellContent}
-              </button>
-            );
-          }),
-        )}
+        {/* Blackboard & Lectern at bottom (teacher lectern view) */}
+        {flipView && blackboardBlock}
       </div>
 
-      {/* Blackboard & Lectern at bottom (teacher lectern view) */}
-      {flipView && blackboardBlock}
-
-      {/* Legend (clean unboxed items with color swatch + explicit text — never color alone) */}
+      {/* Legend (clean borderless color swatches + explicit text) */}
       <div
-        className={`mt-3 flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-slate-600 ${
+        className={`mt-3.5 flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-[#4C5953] ${
           isProjector ? 'text-xs sm:text-sm font-medium' : 'text-xs'
         }`}
       >
         <span className="inline-flex items-center gap-1.5">
-          <span className="w-3 h-3 rounded border border-slate-300 bg-white inline-block" />
+          <span className="w-3.5 h-3.5 rounded-md bg-white shadow-[0_1px_3px_rgba(29,38,34,0.14)] inline-block" />
           {isLargeView ? '空席' : '選択可能'}
         </span>
         {mode === 'student-select' && (
           <>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-3 h-3 rounded bg-[#1D4ED8] inline-block" />
+              <span className="w-3.5 h-3.5 rounded-md bg-[#2866A8] inline-block" />
               選択中
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-3 h-3 rounded border border-[#1D4ED8] bg-[#EFF6FF] inline-block" />
+              <span className="w-3.5 h-3.5 rounded-md bg-[#E6F0FA] inline-block" />
               希望提出済
             </span>
           </>
         )}
         <span className="inline-flex items-center gap-1.5">
-          <span className="w-3 h-3 rounded border border-[#143B2E]/35 bg-[#EDF5F1] inline-block" />
+          <span className="w-3.5 h-3.5 rounded-md bg-[#E2F0EB] inline-block" />
           確定済み
         </span>
         {contestedSeatIds && contestedSeatIds.size > 0 && (
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded border border-amber-400 bg-amber-50 inline-block" />
-            じゃんけん争奪戦
+            <span className="w-3.5 h-3.5 rounded-md bg-[#FDF0DA] inline-block" />
+            ミニゲーム争奪戦
           </span>
         )}
         <span className="inline-flex items-center gap-1.5">
-          <span className="w-3 h-3 rounded border border-dashed border-slate-300 bg-slate-100 inline-block" />
+          <span className="w-3.5 h-3.5 rounded-md bg-[#E5E8E3] inline-block" />
           使用不可
         </span>
         {(mode === 'student-select' || mode === 'student-result') && (
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded bg-[#143B2E] inline-block" />
+            <span className="w-3.5 h-3.5 rounded-md bg-[#1F5E4B] inline-block" />
             自分の確定席
           </span>
         )}
