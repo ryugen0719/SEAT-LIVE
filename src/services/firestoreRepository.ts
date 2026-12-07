@@ -75,26 +75,30 @@ export const firestoreRepository: SeatLiveRepository = {
     const q = query(
       collection(db, path),
       where('teacherUid', '==', teacherUid),
-      orderBy('updatedAt', 'desc'),
       limit(50),
     );
     return onSnapshot(
       q,
       (snap) => {
-        const list: Classroom[] = snap.docs.map((d) => {
-          const data = d.data();
-          return {
-            id: d.id,
-            name: String(data.name ?? ''),
-            teacherUid: String(data.teacherUid ?? ''),
-            rows: Number(data.rows ?? 6),
-            cols: Number(data.cols ?? 6),
-            disabledSeatIds: Array.isArray(data.disabledSeatIds) ? data.disabledSeatIds : [],
-            studentCount: Number(data.studentCount ?? 0),
-            createdAtMs: toMs(data.createdAt),
-            updatedAtMs: toMs(data.updatedAt),
-          };
-        });
+        const list: Classroom[] = snap.docs
+          // Ignore local optimistic creations before server commits the parent doc
+          // so subcollection listeners (classes/{id}/students) never race isClassTeacher()
+          .filter((d) => !(d.metadata.hasPendingWrites && d.data().createdAt == null))
+          .map((d) => {
+            const data = d.data();
+            return {
+              id: d.id,
+              name: String(data.name ?? ''),
+              teacherUid: String(data.teacherUid ?? ''),
+              rows: Number(data.rows ?? 6),
+              cols: Number(data.cols ?? 6),
+              disabledSeatIds: Array.isArray(data.disabledSeatIds) ? data.disabledSeatIds : [],
+              studentCount: Number(data.studentCount ?? 0),
+              createdAtMs: toMs(data.createdAt),
+              updatedAtMs: toMs(data.updatedAt),
+            };
+          })
+          .sort((a, b) => b.updatedAtMs - a.updatedAtMs);
         onData(list);
       },
       (error) => {
@@ -139,37 +143,43 @@ export const firestoreRepository: SeatLiveRepository = {
     const classId = makeDocId('cls');
     const cleanName = input.name.trim().slice(0, SCHEMA_LIMITS.CLASS_NAME_MAX);
     const validStudents = input.students
+      .slice(0, 200)
       .map((s, idx) => ({
         displayName: s.displayName.trim().slice(0, SCHEMA_LIMITS.DISPLAY_NAME_MAX),
-        studentNumber: s.studentNumber || idx + 1,
+        studentNumber: Math.min(200, Math.max(1, Math.trunc(s.studentNumber || idx + 1))),
       }))
       .filter((s) => s.displayName.length > 0);
 
     const path = `classes/${classId}`;
     try {
-      const batch = writeBatch(db);
-      batch.set(doc(db, 'classes', classId), {
+      // Step 1: Commit parent class document first so subcollection security rules
+      // (isClassTeacher) observe the committed parent document before writing students.
+      await setDoc(doc(db, 'classes', classId), {
         name: cleanName,
         teacherUid: input.teacherUid,
-        rows: Math.min(SCHEMA_LIMITS.MAX_ROWS, Math.max(1, input.rows)),
-        cols: Math.min(SCHEMA_LIMITS.MAX_COLS, Math.max(1, input.cols)),
+        rows: Math.min(SCHEMA_LIMITS.MAX_ROWS, Math.max(1, Math.trunc(input.rows))),
+        cols: Math.min(SCHEMA_LIMITS.MAX_COLS, Math.max(1, Math.trunc(input.cols))),
         disabledSeatIds: input.disabledSeatIds.slice(0, 144),
         studentCount: validStudents.length,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
 
-      for (let i = 0; i < validStudents.length; i++) {
-        const stuId = `stu_${String(i + 1).padStart(3, '0')}`;
-        batch.set(doc(db, 'classes', classId, 'students', stuId), {
-          displayName: validStudents[i].displayName,
-          studentNumber: validStudents[i].studentNumber,
-          enabled: true,
-          createdAt: serverTimestamp(),
-        });
+      // Step 2: Create student roster documents in a batched write
+      if (validStudents.length > 0) {
+        const batch = writeBatch(db);
+        for (let i = 0; i < validStudents.length; i++) {
+          const stuId = `stu_${String(i + 1).padStart(3, '0')}`;
+          batch.set(doc(db, 'classes', classId, 'students', stuId), {
+            displayName: validStudents[i].displayName,
+            studentNumber: validStudents[i].studentNumber,
+            enabled: true,
+            createdAt: serverTimestamp(),
+          });
+        }
+        await batch.commit();
       }
 
-      await batch.commit();
       return classId;
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, path);
@@ -179,10 +189,11 @@ export const firestoreRepository: SeatLiveRepository = {
   async updateClass(classId, updates) {
     const path = `classes/${classId}`;
     const validStudents = updates.students
+      .slice(0, 200)
       .map((s, idx) => ({
         id: s.id ?? `stu_${String(idx + 1).padStart(3, '0')}`,
         displayName: s.displayName.trim().slice(0, SCHEMA_LIMITS.DISPLAY_NAME_MAX),
-        studentNumber: s.studentNumber || idx + 1,
+        studentNumber: Math.min(200, Math.max(1, Math.trunc(s.studentNumber || idx + 1))),
       }))
       .filter((s) => s.displayName.length > 0);
 
@@ -195,8 +206,8 @@ export const firestoreRepository: SeatLiveRepository = {
 
       batch.update(doc(db, 'classes', classId), {
         name: updates.name.trim().slice(0, SCHEMA_LIMITS.CLASS_NAME_MAX),
-        rows: Math.min(SCHEMA_LIMITS.MAX_ROWS, Math.max(1, updates.rows)),
-        cols: Math.min(SCHEMA_LIMITS.MAX_COLS, Math.max(1, updates.cols)),
+        rows: Math.min(SCHEMA_LIMITS.MAX_ROWS, Math.max(1, Math.trunc(updates.rows))),
+        cols: Math.min(SCHEMA_LIMITS.MAX_COLS, Math.max(1, Math.trunc(updates.cols))),
         disabledSeatIds: updates.disabledSeatIds.slice(0, 144),
         studentCount: validStudents.length,
         updatedAt: serverTimestamp(),
@@ -237,12 +248,14 @@ export const firestoreRepository: SeatLiveRepository = {
     const path = `classes/${classId}`;
     try {
       const stuSnap = await getDocs(query(collection(db, path, 'students'), limit(200)));
-      const batch = writeBatch(db);
-      for (const d of stuSnap.docs) {
-        batch.delete(d.ref);
+      if (stuSnap.docs.length > 0) {
+        const batch = writeBatch(db);
+        for (const d of stuSnap.docs) {
+          batch.delete(d.ref);
+        }
+        await batch.commit();
       }
-      batch.delete(doc(db, 'classes', classId));
-      await batch.commit();
+      await deleteDoc(doc(db, 'classes', classId));
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, path);
     }
@@ -253,13 +266,15 @@ export const firestoreRepository: SeatLiveRepository = {
     const q = query(
       collection(db, path),
       where('hostUid', '==', hostUid),
-      orderBy('createdAt', 'desc'),
       limit(50),
     );
     return onSnapshot(
       q,
       (snap) => {
-        const list: SeatEvent[] = snap.docs.map((d) => parseSeatEvent(d.id, d.data()));
+        const list: SeatEvent[] = snap.docs
+          .filter((d) => !(d.metadata.hasPendingWrites && d.data().createdAt == null))
+          .map((d) => parseSeatEvent(d.id, d.data()))
+          .sort((a, b) => b.createdAtMs - a.createdAtMs);
         onData(list);
       },
       (error) => {
@@ -1417,11 +1432,9 @@ export const firestoreRepository: SeatLiveRepository = {
     const path = `events/${eventId}/battles/${battleId}/choices/${choiceId}`;
     try {
       const ref = doc(db, 'events', eventId, 'battles', battleId, 'choices', choiceId);
-      const existing = await getDoc(ref);
-      if (existing.exists()) {
-        // Idempotent guard: already submitted, do not overwrite (Spec 5-3, 12)
-        return;
-      }
+      // Write directly without pre-reading via getDoc (reading a non-existent private choice
+      // doc fails rules checking existing().uid == request.auth.uid). Immutability on duplicate
+      // writes is enforced server-side via `allow update: if false;`.
       await setDoc(ref, {
         battleId,
         matchId,

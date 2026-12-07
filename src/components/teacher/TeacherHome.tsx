@@ -71,8 +71,26 @@ export function TeacherHome({ repo, teacherUid, onOpenEvent }: Props) {
 
   const handleSeedDemo = async () => {
     if (!repo.demoHelpers) return;
+    setError(null);
     const id = await repo.demoHelpers.seedDemoClassroom(teacherUid);
     setSelectedClassId(id);
+  };
+
+  const handleDeleteClass = async (classId: string) => {
+    setError(null);
+    if (selectedClassId === classId) {
+      const fallback = classes.find((c) => c.id !== classId)?.id ?? null;
+      setSelectedClassId(fallback);
+      setSelectedClassStudents([]);
+      // Yield a microtask/frame so React unsubscribes from classes/{classId}/students
+      // before the parent class document is deleted.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    try {
+      await repo.deleteClass(classId);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'クラスの削除に失敗しました。');
+    }
   };
 
   return (
@@ -201,7 +219,7 @@ export function TeacherHome({ repo, teacherUid, onOpenEvent }: Props) {
                         <button
                           type="button"
                           onClick={() => {
-                            void repo.deleteClass(cls.id);
+                            void handleDeleteClass(cls.id);
                           }}
                           aria-label={`${cls.name}を削除`}
                           className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-700"
@@ -295,6 +313,7 @@ export function TeacherHome({ repo, teacherUid, onOpenEvent }: Props) {
           initialStudents={editingClass === 'new' ? [] : selectedClassStudents}
           onClose={() => setEditingClass(null)}
           onSave={async (payload) => {
+            setError(null);
             if (editingClass === 'new') {
               const id = await repo.createClass({
                 ...payload,
