@@ -1,16 +1,21 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { motion, useReducedMotion } from 'motion/react';
 import { QRCodeSVG } from 'qrcode.react';
 import {
   ArrowRight,
   ArrowUpDown,
   CheckCircle2,
+  Clock,
+  Columns2,
   Eye,
   EyeOff,
+  LayoutGrid,
   Lock,
   Maximize2,
   Minimize2,
   QrCode,
   Shuffle,
+  Sparkles,
   Swords,
   Trophy,
   X,
@@ -20,13 +25,13 @@ import {
   BattleStatus,
   EVENT_STATUS_LABELS,
   EventStatus,
-  MatchResolution,
   ParticipantStatus,
   RPS_HAND_LABELS,
 } from '../../engine/types';
 import { EventBundle } from '../../services/storeTypes';
 import { CountdownTimer } from '../CountdownTimer';
 import { PhaseProgressBar } from '../PhaseProgressBar';
+import { RpsHandIcon } from '../RpsHandIcon';
 import { SeatMap } from '../SeatMap';
 
 interface PrimaryControl {
@@ -60,6 +65,8 @@ interface Props {
   } | null;
 }
 
+type BattleLayoutMode = 'split' | 'arena' | 'map';
+
 export function ProjectorStageModal({
   bundle,
   joinUrl,
@@ -73,10 +80,16 @@ export function ProjectorStageModal({
   busyAction,
   demoAction,
 }: Props) {
+  const prefersReducedMotion = useReducedMotion();
   const [isFullscreen, setIsFullscreen] = useState(false);
   // Privacy-first default: hide live per-seat preference counts during active preference collection
-  // so students cannot game last-second seat selections by looking at the projector.
   const [showLivePrefCounts, setShowLivePrefCounts] = useState(false);
+  const [battleLayout, setBattleLayout] = useState<BattleLayoutMode>('split');
+  const stageScrollRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    stageScrollRef.current?.scrollTo({ top: 0 });
+  }, [bundle.event?.status, battleLayout]);
 
   useEffect(() => {
     const onFsChange = () => {
@@ -129,7 +142,6 @@ export function ProjectorStageModal({
     prefCountBySeat[p.seatId] = (prefCountBySeat[p.seatId] ?? 0) + 1;
   }
 
-  // Round 1 target = all present; Round 2 target = unassigned present students
   const roundTargetCount =
     event.status === EventStatus.PREFERENCE_2
       ? Math.max(unassignedPresent.length, currentRoundPrefs.length)
@@ -169,39 +181,40 @@ export function ProjectorStageModal({
       aria-label="教室プロジェクター投影モード"
       data-testid="projector-stage-modal"
     >
-      {/* Top Projector Header & Teacher Progression Bar */}
-      <header className="bg-white border-b border-slate-200 px-4 sm:px-6 py-3 shrink-0">
-        <div className="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-3">
-          {/* Left: Classroom Identity & Status */}
-          <div className="flex items-center gap-3 min-w-0">
-            <span className="font-display text-base font-extrabold tracking-tight text-[#143B2E] whitespace-nowrap shrink-0">
+      {/* Ultra-Slim Projector Top Bar + Integrated Step Rail (~88% height left for stage!) */}
+      <header className="bg-white border-b border-slate-200 shrink-0">
+        <div className="max-w-[1760px] mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+          {/* Left: Classroom Identity & Live Tally */}
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="font-display text-sm sm:text-base font-extrabold tracking-tight text-[#143B2E] whitespace-nowrap shrink-0">
               SEAT LIVE
             </span>
             <span className="text-slate-300 shrink-0" aria-hidden="true">
               |
             </span>
-            <div className="min-w-0">
-              <div className="text-sm sm:text-base font-bold text-slate-900 truncate">
+            <div className="min-w-0 flex items-baseline gap-2.5 flex-wrap">
+              <span className="text-sm sm:text-base font-extrabold text-slate-900 truncate">
                 {event.title.includes(event.className)
                   ? event.title
                   : `${event.className} · ${event.title}`}
-              </div>
-              <div className="text-xs text-slate-500 tabular-nums truncate">
-                現在：{EVENT_STATUS_LABELS[event.status]} · 参加コード{' '}
-                <strong className="font-mono text-slate-900">{event.joinCode}</strong> · 確定{' '}
-                {bundle.assignments.length}/{presentParticipants.length}名
-              </div>
+              </span>
+              <span className="text-xs text-slate-500 tabular-nums whitespace-nowrap">
+                コード <strong className="font-mono text-slate-900">{event.joinCode}</strong> · 確定{' '}
+                <strong className="font-mono text-[#143B2E]">
+                  {bundle.assignments.length}/{presentParticipants.length}名
+                </strong>
+              </span>
             </div>
           </div>
 
-          {/* Right: Projector Utility Controls + Primary Progression Action */}
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {/* Right: Streamlined Projector Controls + Dominant Progression Action */}
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 shrink-0">
             {demoAction && (
               <button
                 type="button"
                 disabled={busyAction !== null}
                 onClick={demoAction.onClick}
-                className="px-3 py-2 rounded-lg border border-slate-300 bg-slate-50 text-xs font-semibold text-slate-700 hover:bg-slate-100 whitespace-nowrap"
+                className="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-slate-50 text-xs font-semibold text-slate-700 hover:bg-slate-100 whitespace-nowrap"
               >
                 {demoAction.label}
               </button>
@@ -211,17 +224,17 @@ export function ProjectorStageModal({
               <button
                 type="button"
                 onClick={() => setShowLivePrefCounts((v) => !v)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
               >
                 {showLivePrefCounts ? (
                   <>
-                    <Eye className="w-4 h-4 text-[#1D4ED8]" />
-                    希望数を表示中
+                    <Eye className="w-3.5 h-3.5 text-[#1D4ED8]" />
+                    希望数表示中
                   </>
                 ) : (
                   <>
-                    <EyeOff className="w-4 h-4 text-slate-500" />
-                    希望数は非表示
+                    <EyeOff className="w-3.5 h-3.5 text-slate-500" />
+                    希望数非表示
                   </>
                 )}
               </button>
@@ -231,9 +244,9 @@ export function ProjectorStageModal({
               <button
                 type="button"
                 onClick={onToggleFlipView}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
               >
-                <ArrowUpDown className="w-4 h-4" />
+                <ArrowUpDown className="w-3.5 h-3.5" />
                 {flipView ? '黒板を上へ' : '黒板を反転'}
               </button>
             )}
@@ -241,29 +254,20 @@ export function ProjectorStageModal({
             <button
               type="button"
               onClick={onOpenQrSpotlight}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#143B2E]/30 bg-[#EDF5F1] text-xs font-bold text-[#143B2E] hover:bg-[#DFECE6] whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#143B2E]/30 bg-[#EDF5F1] text-xs font-bold text-[#143B2E] hover:bg-[#DFECE6] whitespace-nowrap"
             >
-              <QrCode className="w-4 h-4" />
+              <QrCode className="w-3.5 h-3.5" />
               QRを大きく表示
             </button>
 
             <button
               type="button"
               onClick={() => void toggleFullscreen()}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
               aria-label={isFullscreen ? '全画面表示を終了' : '全画面表示にする'}
             >
-              {isFullscreen ? (
-                <>
-                  <Minimize2 className="w-4 h-4" />
-                  縮小
-                </>
-              ) : (
-                <>
-                  <Maximize2 className="w-4 h-4" />
-                  全画面
-                </>
-              )}
+              {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+              <span className="hidden sm:inline">{isFullscreen ? '縮小' : '全画面'}</span>
             </button>
 
             {secondaryControl && (
@@ -271,7 +275,7 @@ export function ProjectorStageModal({
                 type="button"
                 disabled={secondaryControl.disabled}
                 onClick={secondaryControl.onClick}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#1D4ED8] text-white text-xs sm:text-sm font-bold hover:bg-[#1E40AF] disabled:opacity-40 whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#1D4ED8] text-white text-xs sm:text-sm font-bold hover:bg-[#1E40AF] disabled:opacity-40 whitespace-nowrap"
               >
                 {secondaryControl.icon === 'shuffle' && <Shuffle className="w-4 h-4" />}
                 {secondaryControl.label}
@@ -283,7 +287,7 @@ export function ProjectorStageModal({
                 type="button"
                 disabled={primaryControl.disabled}
                 onClick={primaryControl.onClick}
-                className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-white text-xs sm:text-sm font-bold disabled:opacity-40 whitespace-nowrap ${
+                className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-white text-xs sm:text-sm font-bold disabled:opacity-40 whitespace-nowrap ${
                   primaryControl.tone === 'blue'
                     ? 'bg-[#1D4ED8] hover:bg-[#1E40AF]'
                     : 'bg-[#143B2E] hover:bg-[#1B4F3E]'
@@ -297,33 +301,35 @@ export function ProjectorStageModal({
             <button
               type="button"
               onClick={onClose}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap"
             >
-              <X className="w-4 h-4" />
+              <X className="w-3.5 h-3.5" />
               管理画面へ戻る
             </button>
           </div>
         </div>
+
+        {/* Integrated Ultra-Slim Phase Step Rail */}
+        <div className="bg-[#F8FAF9] border-t border-slate-100">
+          <div className="max-w-[1760px] mx-auto px-4 sm:px-6 py-1.5">
+            <PhaseProgressBar status={event.status} variant="projector-slim" />
+          </div>
+        </div>
       </header>
 
-      {/* Main Projector Stage Content */}
-      <div className="flex-1 overflow-y-auto px-4 sm:px-6 lg:px-8 py-5">
-        <div className="max-w-[1600px] mx-auto space-y-5">
-          {/* Compact Projector Step Bar */}
-          <div className="bg-white border border-slate-200 rounded-2xl px-6 py-4">
-            <PhaseProgressBar status={event.status} variant="projector" />
-          </div>
-
+      {/* Main Edge-to-Edge Projector Stage Content */}
+      <div ref={stageScrollRef} className="flex-1 overflow-y-auto px-4 sm:px-6 py-2.5 sm:py-3">
+        <div className="max-w-[1760px] mx-auto space-y-2.5">
           {/* STAGE 1: CHECK_IN — Giant QR + Live Check-in Roster */}
           {event.status === EventStatus.CHECK_IN && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
               {/* Giant QR Column */}
-              <div className="lg:col-span-5 bg-white border border-slate-200 rounded-3xl p-6 sm:p-8 flex flex-col items-center justify-center text-center space-y-5">
+              <div className="lg:col-span-5 bg-white border border-slate-200 rounded-3xl p-6 sm:p-7 flex flex-col items-center justify-center text-center space-y-5">
                 <div className="space-y-1">
                   <div className="text-sm font-bold text-[#143B2E]">
                     スマートフォンで参加してください
                   </div>
-                  <h2 className="text-2xl font-extrabold text-slate-900">
+                  <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
                     QRコード読み取り・参加受付中
                   </h2>
                 </div>
@@ -331,9 +337,9 @@ export function ProjectorStageModal({
                 <div className="p-5 bg-white border-2 border-slate-200 rounded-2xl">
                   <QRCodeSVG
                     value={joinUrl}
-                    size={280}
+                    size={290}
                     level="M"
-                    className="w-[220px] h-[220px] xl:w-[270px] xl:h-[270px]"
+                    className="w-[230px] h-[230px] xl:w-[280px] xl:h-[280px]"
                   />
                 </div>
 
@@ -346,10 +352,12 @@ export function ProjectorStageModal({
               </div>
 
               {/* Live Join Progress Column */}
-              <div className="lg:col-span-7 bg-white border border-slate-200 rounded-3xl p-6 sm:p-8 flex flex-col justify-between space-y-6">
-                <div className="space-y-4">
+              <div className="lg:col-span-7 bg-white border border-slate-200 rounded-3xl p-6 sm:p-7 flex flex-col justify-between space-y-5">
+                <div className="space-y-3">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <h3 className="text-xl font-extrabold text-slate-900">参加確認状況</h3>
+                    <h3 className="text-xl sm:text-2xl font-extrabold text-slate-900">
+                      参加確認状況
+                    </h3>
                     <div className="font-mono tabular-nums text-3xl sm:text-4xl font-extrabold text-[#143B2E]">
                       {joinedParticipants.length}
                       <span className="text-lg font-semibold text-slate-500">
@@ -378,13 +386,13 @@ export function ProjectorStageModal({
                       return (
                         <div
                           key={p.studentId}
-                          className={`rounded-xl border px-2.5 py-2 text-xs sm:text-sm font-semibold truncate transition-colors flex items-center gap-1.5 ${
+                          className={`rounded-xl border px-3 py-2.5 text-sm font-bold truncate transition-colors flex items-center gap-1.5 ${
                             joined
                               ? 'bg-[#EDF5F1] border-[#143B2E]/35 text-[#143B2E]'
                               : 'bg-slate-50 border-slate-200 text-slate-400'
                           }`}
                         >
-                          <span className="font-mono tabular-nums text-[11px] opacity-75 shrink-0">
+                          <span className="font-mono tabular-nums text-xs opacity-75 shrink-0">
                             {p.studentNumber}
                           </span>
                           <span className="truncate">{p.displayName}</span>
@@ -397,19 +405,19 @@ export function ProjectorStageModal({
             </div>
           )}
 
-          {/* STAGE 2: SETUP — Classroom Layout Preview */}
+          {/* STAGE 2: SETUP — Full-Screen Classroom Layout Preview */}
           {event.status === EventStatus.SETUP && (
-            <div className="bg-white border border-slate-200 rounded-3xl p-6 sm:p-8 space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100">
+            <div className="bg-white border border-slate-200 rounded-3xl p-5 sm:p-6 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-100">
                 <div>
-                  <h2 className="text-2xl font-extrabold text-slate-900">
+                  <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900">
                     席替え準備中 — 教室レイアウト確認
                   </h2>
-                  <p className="text-sm text-slate-600 mt-1">
+                  <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
                     使用可能な座席 {event.availableSeatCount} 席を確認し、「参加受付を開始する」を押すとQRコード受付が始まります。
                   </p>
                 </div>
-                <div className="font-mono tabular-nums text-lg font-bold text-[#143B2E]">
+                <div className="font-mono tabular-nums text-lg font-extrabold text-[#143B2E]">
                   参加対象 {presentParticipants.length}名 / 有効 {event.availableSeatCount}席
                 </div>
               </div>
@@ -418,32 +426,30 @@ export function ProjectorStageModal({
                 cols={event.cols}
                 seats={bundle.seats}
                 mode="teacher-live"
-                size="projector"
+                size="projector-full"
                 flipView={flipView}
+                showColumnGuides
               />
             </div>
           )}
 
-          {/* STAGE 3: PREFERENCE_1 / PREFERENCE_2 — Big Countdown + Submission Progress + SeatMap */}
+          {/* STAGE 3: PREFERENCE_1 / PREFERENCE_2 — Compact Top Callout + Giant Full-Width SeatMap */}
           {isPreferencePhase && (
-            <div className="space-y-5">
-              <div className="bg-white border border-slate-200 rounded-3xl p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-                <div className="space-y-2 flex-1">
-                  <div className="text-sm font-bold text-[#1D4ED8]">
+            <div className="space-y-3.5">
+              <div className="bg-white border border-slate-200 rounded-2xl px-5 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div className="space-y-0.5 flex-1">
+                  <div className="text-xs font-extrabold text-[#1D4ED8] uppercase tracking-wider">
                     {event.status === EventStatus.PREFERENCE_1
                       ? '第1希望 受付中'
                       : '第2希望（再選択）受付中'}
                   </div>
-                  <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
+                  <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900">
                     希望する空席を1つ選んで送信してください
                   </h2>
-                  <p className="text-sm text-slate-600">
-                    締切までは何度でも変更できます。単独希望はそのまま確定し、重複した席のみじゃんけん争奪戦になります。
-                  </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-6 shrink-0">
-                  <div className="min-w-[220px] space-y-2">
+                <div className="flex flex-wrap items-center gap-5 shrink-0">
+                  <div className="min-w-[220px] space-y-1.5">
                     <div className="flex items-baseline justify-between gap-2">
                       <span className="text-xs font-bold text-slate-600">提出状況</span>
                       <span className="font-mono tabular-nums text-2xl font-extrabold text-[#143B2E]">
@@ -454,7 +460,7 @@ export function ProjectorStageModal({
                         </span>
                       </span>
                     </div>
-                    <div className="h-3.5 w-full bg-slate-100 rounded-full overflow-hidden border border-slate-200">
+                    <div className="h-3 w-full bg-slate-100 rounded-full overflow-hidden border border-slate-200">
                       <div
                         className="h-full bg-[#1D4ED8] transition-all duration-300 rounded-full"
                         style={{ width: `${prefPercent}%` }}
@@ -468,210 +474,432 @@ export function ProjectorStageModal({
                 </div>
               </div>
 
-              <div className="bg-white border border-slate-200 rounded-3xl p-6">
+              <div className="bg-white border border-slate-200 rounded-3xl p-4 sm:p-5 lg:p-6">
                 <SeatMap
                   rows={event.rows}
                   cols={event.cols}
                   seats={bundle.seats}
                   mode="teacher-live"
-                  size="projector"
+                  size="projector-full"
                   flipView={flipView}
+                  showColumnGuides
                   preferenceCountBySeat={showLivePrefCounts ? prefCountBySeat : undefined}
                 />
               </div>
             </div>
           )}
 
-          {/* STAGE 4: BATTLE_1 / BATTLE_2 — Live RPS Arena + SeatMap */}
+          {/* STAGE 4: BATTLE_1 / BATTLE_2 — Dramatic RPS Arena + Switchable Full-Size SeatMap */}
           {isBattlePhase && (
-            <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-              {/* Live Battle Cards */}
-              <div className="xl:col-span-5 space-y-4">
-                <div className="bg-white border border-slate-200 rounded-2xl p-5 flex items-center justify-between gap-3">
+            <div className="space-y-3.5">
+              {/* Battle Stage Header with 3-Way Layout Switcher */}
+              <div className="bg-white border border-slate-200 rounded-2xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-900 flex items-center justify-center shrink-0">
+                    <Swords className="w-5 h-5" />
+                  </div>
                   <div>
-                    <div className="inline-flex items-center gap-2 text-sm font-bold text-[#143B2E]">
-                      <Swords className="w-4 h-4" />
+                    <div className="text-xs font-bold text-amber-800">
                       第{currentRound}希望 じゃんけん争奪戦
                     </div>
-                    <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 mt-1">
+                    <h2 className="text-lg sm:text-2xl font-extrabold text-slate-900 leading-tight">
                       {incompleteBattles.length > 0
                         ? `残り ${incompleteBattles.length} 件の対戦が進行中`
-                        : 'すべての争奪戦が完了しました！'}
+                        : 'すべての争奪戦が決着しました！'}
                     </h2>
-                  </div>
-                  <div className="font-mono tabular-nums text-2xl font-extrabold text-[#143B2E]">
-                    {currentRoundBattles.length - incompleteBattles.length} /{' '}
-                    {currentRoundBattles.length}
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 gap-4">
-                  {currentRoundBattles.map((battle) => {
-                    const activeMatch = battle.matches.find(
-                      (m) => m.matchId === battle.currentMatchId,
-                    );
-                    const submittedCount = activeMatch
-                      ? bundle.choices.filter(
-                          (c) =>
-                            c.battleId === battle.battleId &&
-                            c.matchId === activeMatch.matchId &&
-                            c.subRound === activeMatch.subRound,
-                        ).length
-                      : 0;
-                    const winnerName = battle.winnerStudentId
-                      ? presentParticipants.find((p) => p.studentId === battle.winnerStudentId)
-                          ?.displayName
-                      : null;
-                    const lastFinished = [...battle.matches]
-                      .reverse()
-                      .find((m) => m.resolution !== null);
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="font-mono tabular-nums text-lg font-extrabold text-[#143B2E]">
+                    完了 {currentRoundBattles.length - incompleteBattles.length} /{' '}
+                    {currentRoundBattles.length}件
+                  </div>
 
-                    return (
-                      <div
-                        key={battle.battleId}
-                        className={`rounded-2xl border-2 p-5 space-y-3 bg-white ${
-                          battle.status === BattleStatus.COMPLETED
-                            ? 'border-[#143B2E]/35'
-                            : 'border-amber-400'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-3">
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono text-base font-extrabold text-slate-900">
-                              座席 {battle.targetSeatLabel}
-                            </span>
-                            <span className="text-xs text-slate-500 tabular-nums">
-                              対象 {battle.participantIds.length}名
-                            </span>
-                          </div>
-                          {activeMatch?.deadlineMs && battle.status !== BattleStatus.COMPLETED && (
-                            <CountdownTimer
-                              deadlineMs={activeMatch.deadlineMs}
-                              label="残り"
-                              compact
-                              onExpire={() => onResolveBattleTimeout(battle.battleId)}
-                            />
-                          )}
-                        </div>
-
-                        {battle.status === BattleStatus.COMPLETED ? (
-                          <div className="rounded-xl bg-[#EDF5F1] px-4 py-3 flex items-center justify-between gap-3">
-                            <div className="inline-flex items-center gap-2 text-[#143B2E] font-extrabold text-lg">
-                              <Trophy className="w-5 h-5 shrink-0" />
-                              {winnerName ? `勝者：${winnerName}` : '勝者なし（空席へ返却）'}
-                            </div>
-                            {lastFinished?.revealedHandA && lastFinished?.revealedHandB && (
-                              <span className="text-xs font-semibold text-slate-600">
-                                {RPS_HAND_LABELS[lastFinished.revealedHandA]} vs{' '}
-                                {RPS_HAND_LABELS[lastFinished.revealedHandB]}
-                              </span>
-                            )}
-                          </div>
-                        ) : activeMatch ? (
-                          <div className="rounded-xl bg-[#F6F8F7] border border-slate-200 p-4 space-y-3">
-                            <div className="flex items-center justify-between text-xs font-semibold text-slate-600">
-                              <span>
-                                {activeMatch.bracketRound}回戦 · {activeMatch.subRound}本目
-                                {activeMatch.consecutiveDraws > 0
-                                  ? `（あいこ ${activeMatch.consecutiveDraws}回）`
-                                  : ''}
-                              </span>
-                              <span className="font-mono tabular-nums text-slate-900">
-                                提出 {submittedCount} / 2名
-                              </span>
-                            </div>
-                            <div className="grid grid-cols-11 items-center text-center gap-2">
-                              <div className="col-span-5 text-lg font-extrabold text-slate-900 truncate">
-                                {activeMatch.playerAName}
-                              </div>
-                              <div className="col-span-1 text-xs font-bold text-slate-400">VS</div>
-                              <div className="col-span-5 text-lg font-extrabold text-slate-900 truncate">
-                                {activeMatch.playerBName}
-                              </div>
-                            </div>
-                            <div className="flex justify-end">
-                              <button
-                                type="button"
-                                disabled={busyAction !== null}
-                                onClick={() => onResolveBattleTimeout(battle.battleId)}
-                                className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                              >
-                                時間切れ判定
-                              </button>
-                            </div>
-                          </div>
-                        ) : null}
-                      </div>
-                    );
-                  })}
+                  {/* Layout Switcher: Split / Arena Full / SeatMap Full */}
+                  <div
+                    className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl border border-slate-200"
+                    role="group"
+                    aria-label="表示レイアウト切替"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setBattleLayout('split')}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap ${
+                        battleLayout === 'split'
+                          ? 'bg-white text-slate-900 shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      <Columns2 className="w-3.5 h-3.5" />
+                      対戦＋座席表
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setBattleLayout('arena')}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap ${
+                        battleLayout === 'arena'
+                          ? 'bg-white text-slate-900 shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      <Swords className="w-3.5 h-3.5" />
+                      対戦を大きく
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setBattleLayout('map')}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap ${
+                        battleLayout === 'map'
+                          ? 'bg-white text-slate-900 shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      <LayoutGrid className="w-3.5 h-3.5" />
+                      座席表を大きく
+                    </button>
+                  </div>
                 </div>
               </div>
 
-              {/* Right: Live Classroom Map */}
-              <div className="xl:col-span-7 bg-white border border-slate-200 rounded-3xl p-6">
-                <div className="flex items-center justify-between mb-4">
-                  <h3 className="text-base font-bold text-slate-900">現在の確定・争奪戦マップ</h3>
-                  <span className="font-mono tabular-nums text-sm font-bold text-[#143B2E]">
-                    確定 {bundle.assignments.length} / {presentParticipants.length}名（{assignedPercent}%）
-                  </span>
+              {/* Battle Layout Grid */}
+              <div
+                className={
+                  battleLayout === 'split'
+                    ? 'grid grid-cols-1 xl:grid-cols-12 gap-4 items-start'
+                    : 'space-y-4'
+                }
+              >
+                {/* Live VS Arena Cards */}
+                {battleLayout !== 'map' && (
+                  <div
+                    className={
+                      battleLayout === 'split'
+                        ? 'xl:col-span-5 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-1 gap-3.5'
+                        : 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4'
+                    }
+                  >
+                    {currentRoundBattles.map((battle) => {
+                      const activeMatch = battle.matches.find(
+                        (m) => m.matchId === battle.currentMatchId,
+                      );
+                      const matchChoices = activeMatch
+                        ? bundle.choices.filter(
+                            (c) =>
+                              c.battleId === battle.battleId &&
+                              c.matchId === activeMatch.matchId &&
+                              c.subRound === activeMatch.subRound,
+                          )
+                        : [];
+                      const playerASubmitted = Boolean(
+                        activeMatch?.playerAId &&
+                          matchChoices.some((c) => c.studentId === activeMatch.playerAId),
+                      );
+                      const playerBSubmitted = Boolean(
+                        activeMatch?.playerBId &&
+                          matchChoices.some((c) => c.studentId === activeMatch.playerBId),
+                      );
+                      const winnerName = battle.winnerStudentId
+                        ? presentParticipants.find((p) => p.studentId === battle.winnerStudentId)
+                            ?.displayName
+                        : null;
+                      const lastFinished = [...battle.matches]
+                        .reverse()
+                        .find((m) => m.resolution !== null);
+                      const isCompleted = battle.status === BattleStatus.COMPLETED;
+
+                      return (
+                        <motion.div
+                          key={battle.battleId}
+                          layout={!prefersReducedMotion}
+                          initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{ duration: 0.25 }}
+                          className={`rounded-2xl border-2 p-4 sm:p-5 space-y-3.5 bg-white ${
+                            isCompleted
+                              ? 'border-[#143B2E]/40'
+                              : 'border-amber-400 shadow-xs'
+                          }`}
+                        >
+                          {/* Battle Card Header */}
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <span
+                                className={`font-mono text-lg sm:text-xl font-extrabold ${
+                                  isCompleted ? 'text-[#143B2E]' : 'text-slate-900'
+                                }`}
+                              >
+                                座席 {battle.targetSeatLabel}
+                              </span>
+                              <span className="text-xs font-semibold text-slate-500 tabular-nums">
+                                対象 {battle.participantIds.length}名
+                              </span>
+                            </div>
+                            {activeMatch?.deadlineMs && !isCompleted && (
+                              <CountdownTimer
+                                deadlineMs={activeMatch.deadlineMs}
+                                label="残り"
+                                compact
+                                onExpire={() => onResolveBattleTimeout(battle.battleId)}
+                              />
+                            )}
+                          </div>
+
+                          {/* Completed Winner Reveal */}
+                          {isCompleted ? (
+                            <motion.div
+                              initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.96 }}
+                              animate={{ opacity: 1, scale: 1 }}
+                              transition={{ duration: 0.3 }}
+                              className="rounded-xl bg-[#143B2E] text-white p-4 space-y-3"
+                            >
+                              <div className="flex items-center justify-between gap-3">
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <Trophy className="w-6 h-6 text-amber-300 shrink-0" />
+                                  <div className="min-w-0">
+                                    <div className="text-[11px] font-semibold text-white/75">
+                                      座席 {battle.targetSeatLabel} 獲得！
+                                    </div>
+                                    <div className="text-xl sm:text-2xl font-extrabold truncate">
+                                      {winnerName ?? '勝者なし（空席へ返却）'}
+                                    </div>
+                                  </div>
+                                </div>
+                              </div>
+
+                              {lastFinished?.revealedHandA && lastFinished?.revealedHandB && (
+                                <div className="pt-2.5 border-t border-white/15 flex items-center justify-between gap-2 text-xs text-white/90">
+                                  <span className="inline-flex items-center gap-1.5 font-semibold truncate">
+                                    <RpsHandIcon
+                                      hand={lastFinished.revealedHandA}
+                                      className="w-5 h-5 text-amber-200 shrink-0"
+                                    />
+                                    <span className="truncate">
+                                      {lastFinished.playerAName}（{RPS_HAND_LABELS[lastFinished.revealedHandA]}）
+                                    </span>
+                                  </span>
+                                  <span className="text-white/50 font-bold shrink-0">vs</span>
+                                  <span className="inline-flex items-center gap-1.5 font-semibold truncate">
+                                    <span className="truncate">
+                                      {lastFinished.playerBName}（{RPS_HAND_LABELS[lastFinished.revealedHandB]}）
+                                    </span>
+                                    <RpsHandIcon
+                                      hand={lastFinished.revealedHandB}
+                                      className="w-5 h-5 text-amber-200 shrink-0"
+                                    />
+                                  </span>
+                                </div>
+                              )}
+                            </motion.div>
+                          ) : activeMatch ? (
+                            <div className="space-y-3">
+                              {/* Draw Callout if consecutive draws occurred */}
+                              {activeMatch.consecutiveDraws > 0 && (
+                                <div className="rounded-xl bg-amber-100 border border-amber-300 px-3.5 py-2 flex items-center justify-between gap-2 text-amber-950">
+                                  <span className="text-xs sm:text-sm font-extrabold">
+                                    あいこ {activeMatch.consecutiveDraws}回目！もう一回！
+                                  </span>
+                                  {activeMatch.revealedHandA && (
+                                    <span className="inline-flex items-center gap-1 text-xs font-bold">
+                                      <RpsHandIcon
+                                        hand={activeMatch.revealedHandA}
+                                        className="w-4 h-4"
+                                      />
+                                      お互い{RPS_HAND_LABELS[activeMatch.revealedHandA]}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
+
+                              {/* High-Contrast VS Showdown Box */}
+                              <div className="grid grid-cols-11 items-stretch gap-2">
+                                {/* Player A */}
+                                <div
+                                  className={`col-span-5 rounded-xl border p-3 text-center flex flex-col items-center justify-center gap-1.5 transition-colors ${
+                                    playerASubmitted
+                                      ? 'bg-[#EDF5F1] border-[#143B2E]/40'
+                                      : 'bg-[#F6F8F7] border-slate-200'
+                                  }`}
+                                >
+                                  <div
+                                    className={`font-extrabold text-slate-950 leading-tight break-words w-full ${
+                                      battleLayout === 'arena'
+                                        ? 'text-xl sm:text-2xl'
+                                        : 'text-lg sm:text-xl'
+                                    }`}
+                                  >
+                                    {activeMatch.playerAName}
+                                  </div>
+                                  <div
+                                    className={`inline-flex items-center gap-1 text-xs font-bold ${
+                                      playerASubmitted ? 'text-[#143B2E]' : 'text-amber-700'
+                                    }`}
+                                  >
+                                    {playerASubmitted ? (
+                                      <>
+                                        <CheckCircle2 className="w-3.5 h-3.5" />
+                                        準備完了！
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Clock className="w-3.5 h-3.5" />
+                                        選択中...
+                                      </>
+                                    )}
+                                  </div>
+                                </div>
+
+                                {/* VS Divider */}
+                                <div className="col-span-1 flex items-center justify-center">
+                                  <span className="font-display text-sm sm:text-base font-black text-amber-600">
+                                    VS
+                                  </span>
+                                </div>
+
+                                {/* Player B */}
+                                <div
+                                  className={`col-span-5 rounded-xl border p-3 text-center flex flex-col items-center justify-center gap-1.5 transition-colors ${
+                                    playerBSubmitted
+                                      ? 'bg-[#EDF5F1] border-[#143B2E]/40'
+                                      : 'bg-[#F6F8F7] border-slate-200'
+                                  }`}
+                                >
+                                  <div
+                                    className={`font-extrabold text-slate-950 leading-tight break-words w-full ${
+                                      battleLayout === 'arena'
+                                        ? 'text-xl sm:text-2xl'
+                                        : 'text-lg sm:text-xl'
+                                    }`}
+                                  >
+                                    {activeMatch.playerBName}
+                                  </div>
+                                  <div
+                                    className={`inline-flex items-center gap-1 text-xs font-bold ${
+                                      playerBSubmitted ? 'text-[#143B2E]' : 'text-amber-700'
+                                    }`}
+                                  >
+                                    {playerBSubmitted ? (
+                                      <>
+                                        <CheckCircle2 className="w-3.5 h-3.5" />
+                                        準備完了！
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Clock className="w-3.5 h-3.5" />
+                                        選択中...
+                                      </>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="flex items-center justify-between text-xs text-slate-500 pt-0.5">
+                                <span className="tabular-nums font-medium">
+                                  {activeMatch.bracketRound}回戦 · {activeMatch.subRound}本目
+                                </span>
+                                <button
+                                  type="button"
+                                  disabled={busyAction !== null}
+                                  onClick={() => onResolveBattleTimeout(battle.battleId)}
+                                  className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                                >
+                                  時間切れ判定
+                                </button>
+                              </div>
+                            </div>
+                          ) : null}
+                        </motion.div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Live Classroom Map (Split OR Full-Screen Maximized) */}
+                {battleLayout !== 'arena' && (
+                  <div
+                    className={`${
+                      battleLayout === 'split' ? 'xl:col-span-7' : 'w-full'
+                    } bg-white border border-slate-200 rounded-3xl p-4 sm:p-5 lg:p-6`}
+                  >
+                    <div className="flex items-center justify-between mb-3">
+                      <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
+                        現在の確定・争奪戦マップ
+                      </h3>
+                      <span className="font-mono tabular-nums text-xs sm:text-sm font-bold text-[#143B2E]">
+                        確定 {bundle.assignments.length} / {presentParticipants.length}名（{assignedPercent}%）
+                      </span>
+                    </div>
+                    <SeatMap
+                      rows={event.rows}
+                      cols={event.cols}
+                      seats={bundle.seats}
+                      mode="teacher-live"
+                      size={battleLayout === 'map' ? 'projector-full' : 'projector'}
+                      flipView={flipView}
+                      showColumnGuides
+                      contestedSeatIds={contestedSeatIds}
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* STAGE 5: FINAL_REVIEW & COMPLETED — Celebratory Banner + Edge-to-Edge Giant SeatMap */}
+          {isFinalOrDone && (
+            <div className="space-y-2.5">
+              {event.status === EventStatus.COMPLETED ? (
+                <motion.div
+                  initial={prefersReducedMotion ? false : { opacity: 0, y: -6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.3 }}
+                  className="bg-[#143B2E] text-white rounded-2xl px-5 py-2.5 flex flex-wrap items-center justify-between gap-3 shadow-sm"
+                >
+                  <div className="flex items-center gap-2.5">
+                    <Sparkles className="w-6 h-6 text-amber-300 shrink-0" />
+                    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                      <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight">
+                        新しい座席表が確定しました！
+                      </h2>
+                      <span className="text-xs sm:text-sm text-white/80">
+                        各自の新しい席を確認してください（生徒端末にも公開済み）
+                      </span>
+                    </div>
+                  </div>
+                  <div className="font-mono tabular-nums text-lg sm:text-xl font-extrabold text-amber-200">
+                    確定 {bundle.assignments.length} / {presentParticipants.length} 名
+                  </div>
+                </motion.div>
+              ) : (
+                <div className="bg-white border border-slate-200 rounded-2xl px-5 py-2.5 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5">
+                    <Lock className="w-5 h-5 text-[#1D4ED8] shrink-0" />
+                    <div>
+                      <h2 className="text-lg sm:text-xl font-extrabold text-slate-900">
+                        {unassignedPresent.length > 0
+                          ? `最終割り当て待ち（残り ${unassignedPresent.length} 名）`
+                          : '最終座席表の確認（確定前プレビュー）'}
+                      </h2>
+                    </div>
+                  </div>
+                  <div className="font-mono tabular-nums text-lg font-extrabold text-[#143B2E]">
+                    {bundle.assignments.length} / {presentParticipants.length} 名
+                  </div>
                 </div>
+              )}
+
+              <div className="bg-white border border-slate-200 rounded-2xl p-3 sm:p-4">
                 <SeatMap
                   rows={event.rows}
                   cols={event.cols}
                   seats={bundle.seats}
                   mode="teacher-live"
-                  size="projector"
+                  size="projector-full"
                   flipView={flipView}
-                  contestedSeatIds={contestedSeatIds}
+                  showColumnGuides
+                  revealAnimation={event.status === EventStatus.COMPLETED}
                 />
               </div>
-            </div>
-          )}
-
-          {/* STAGE 5: FINAL_REVIEW & COMPLETED — Giant Full-Classroom Seat Map */}
-          {isFinalOrDone && (
-            <div className="bg-white border border-slate-200 rounded-3xl p-6 sm:p-8 space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-slate-100">
-                <div className="flex items-center gap-3">
-                  {event.status === EventStatus.COMPLETED ? (
-                    <CheckCircle2 className="w-8 h-8 text-[#143B2E] shrink-0" />
-                  ) : (
-                    <Lock className="w-7 h-7 text-[#1D4ED8] shrink-0" />
-                  )}
-                  <div>
-                    <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
-                      {event.status === EventStatus.COMPLETED
-                        ? '新しい座席表が確定しました！'
-                        : unassignedPresent.length > 0
-                          ? `最終割り当て待ち（残り ${unassignedPresent.length} 名）`
-                          : '最終座席表の確認（確定前プレビュー）'}
-                    </h2>
-                    <p className="text-sm text-slate-600 mt-0.5">
-                      {event.status === EventStatus.COMPLETED
-                        ? '各自の新しい座席位置を確認してください。生徒のスマートフォンにも結果が表示されています。'
-                        : unassignedPresent.length > 0
-                          ? '未割り当ての生徒をランダムで残席へ割り当ててから確定してください。'
-                          : 'すべての出席生徒の割り当てが完了しています。「座席表を確定する」を押すと確定します。'}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="text-right font-mono tabular-nums">
-                  <div className="text-xs text-slate-500">割り当て済み</div>
-                  <div className="text-2xl font-extrabold text-[#143B2E]">
-                    {bundle.assignments.length} / {presentParticipants.length} 名
-                  </div>
-                </div>
-              </div>
-
-              <SeatMap
-                rows={event.rows}
-                cols={event.cols}
-                seats={bundle.seats}
-                mode="teacher-live"
-                size="projector"
-                flipView={flipView}
-              />
             </div>
           )}
         </div>
