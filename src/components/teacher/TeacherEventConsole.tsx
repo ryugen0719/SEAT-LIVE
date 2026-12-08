@@ -57,7 +57,8 @@ import { PhaseProgressBar } from '../PhaseProgressBar';
 import { SeatBattleOverlay, SeatMap } from '../SeatMap';
 import { QrSpotlightModal } from './QrSpotlightModal';
 import { ProjectorStageModal } from './ProjectorStageModal';
-import { playConfirmSound, playWinSound } from '../../utils/sound';
+import { copyTextToClipboard } from '../../utils/clipboard';
+import { playConfirmSound, playTapSound, playWinSound } from '../../utils/sound';
 
 interface Props {
   repo: SeatLiveRepository;
@@ -90,6 +91,9 @@ function formatGroupResultScore(gameType: MiniGameType, entry: GroupMatchResultE
     return `${(entry.elapsedMs / 1000).toFixed(2)}秒（誤差 ${sign}${diff}秒）`;
   }
   if (gameType === MiniGameType.QUICK_DRAW && entry.elapsedMs != null) {
+    if (entry.isBurst || entry.elapsedMs >= SCHEMA_LIMITS.QUICK_DRAW_FALSE_START_MS) {
+      return `フライング失敗${entry.wonByTiebreak ? '（抽選勝）' : ''}`;
+    }
     return `${(entry.elapsedMs / 1000).toFixed(3)}秒`;
   }
   if (gameType === MiniGameType.ODD_ONE_OUT) {
@@ -315,12 +319,14 @@ export function TeacherEventConsole({
       : `/?join=${event.joinCode}`;
 
   const handleCopyCode = async () => {
-    try {
-      await navigator.clipboard.writeText(joinUrl);
+    const ok = await copyTextToClipboard(joinUrl);
+    if (ok) {
+      playTapSound();
       setCopiedCode(true);
-      setTimeout(() => setCopiedCode(false), 1800);
-    } catch {
-      setNotice(`参加コード: ${event.joinCode}`);
+      setNotice('参加URLをコピーしました！そのままLINEに貼り付けて共有できます。');
+      setTimeout(() => setCopiedCode(false), 2400);
+    } else {
+      setNotice(`参加URL: ${joinUrl}`);
     }
   };
 
@@ -764,6 +770,27 @@ export function TeacherEventConsole({
               >
                 <Monitor className="w-4 h-4" />
                 プロジェクター表示
+              </button>
+              <button
+                type="button"
+                onClick={handleCopyCode}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-colors whitespace-nowrap ${
+                  copiedCode
+                    ? 'bg-[#D2FAEE] text-[#006B56]'
+                    : 'bg-[#EAF7FF] text-[#005EA8] hover:bg-[#D6F0FF]'
+                }`}
+              >
+                {copiedCode ? (
+                  <>
+                    <Check className="w-4 h-4 text-[#00B894]" />
+                    URLコピー済み
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-4 h-4" />
+                    参加URLをコピー
+                  </>
+                )}
               </button>
               <button
                 type="button"
@@ -1320,17 +1347,21 @@ export function TeacherEventConsole({
                     <button
                       type="button"
                       onClick={handleCopyCode}
-                      className="flex-1 sm:flex-none min-h-[40px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#EAF7FF] text-xs font-semibold text-[#10243E] hover:bg-[#D6F0FF] transition-colors whitespace-nowrap"
+                      className={`flex-1 sm:flex-none min-h-[40px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-colors whitespace-nowrap ${
+                        copiedCode
+                          ? 'bg-[#D2FAEE] text-[#006B56]'
+                          : 'bg-[#EAF7FF] text-[#005EA8] hover:bg-[#D6F0FF]'
+                      }`}
                     >
                       {copiedCode ? (
                         <>
                           <Check className="w-3.5 h-3.5 text-[#00B894]" />
-                          コピー済み
+                          コピー済み（LINEに貼れます）
                         </>
                       ) : (
                         <>
                           <Copy className="w-3.5 h-3.5" />
-                          参加URLをコピー
+                          参加URLをコピー（LINE用）
                         </>
                       )}
                     </button>

@@ -5,9 +5,11 @@ import {
   ArrowRight,
   ArrowUpDown,
   Brain,
+  Check,
   CheckCircle2,
   Clock,
   Columns2,
+  Copy,
   Crown,
   Eye,
   EyeOff,
@@ -47,6 +49,8 @@ import { CountdownTimer } from '../CountdownTimer';
 import { PhaseProgressBar } from '../PhaseProgressBar';
 import { RpsHandIcon } from '../RpsHandIcon';
 import { SeatBattleOverlay, SeatMap } from '../SeatMap';
+import { copyTextToClipboard } from '../../utils/clipboard';
+import { playTapSound } from '../../utils/sound';
 
 function MiniGameBadgeIcon({ gameType, className = 'w-4 h-4' }: { gameType: MiniGameType; className?: string }) {
   switch (gameType) {
@@ -91,6 +95,9 @@ function formatProjectorGroupScore(gameType: MiniGameType, entry: GroupMatchResu
     return `${(entry.elapsedMs / 1000).toFixed(2)}秒 (${sign}${diff}s)`;
   }
   if (gameType === MiniGameType.QUICK_DRAW && entry.elapsedMs != null) {
+    if (entry.isBurst || entry.elapsedMs >= SCHEMA_LIMITS.QUICK_DRAW_FALSE_START_MS) {
+      return `フライング失敗${entry.wonByTiebreak ? ' (抽選)' : ''}`;
+    }
     return `${(entry.elapsedMs / 1000).toFixed(3)}秒`;
   }
   if (gameType === MiniGameType.ODD_ONE_OUT) {
@@ -173,6 +180,7 @@ export function ProjectorStageModal({
   const [battleLayout, setBattleLayout] = useState<BattleLayoutMode>('split');
   const [focusedSeatId, setFocusedSeatId] = useState<string | null>(null);
   const [showActiveOnly, setShowActiveOnly] = useState(false);
+  const [copiedUrl, setCopiedUrl] = useState(false);
   const stageScrollRef = useRef<HTMLDivElement | null>(null);
   const battleCardRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
@@ -531,6 +539,35 @@ export function ProjectorStageModal({
                     {event.joinCode}
                   </div>
                 </div>
+
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const ok = await copyTextToClipboard(joinUrl);
+                    if (ok) {
+                      playTapSound();
+                      setCopiedUrl(true);
+                      setTimeout(() => setCopiedUrl(false), 2400);
+                    }
+                  }}
+                  className={`w-full min-h-[46px] px-4 py-2.5 rounded-2xl text-sm font-extrabold inline-flex items-center justify-center gap-2 transition-colors ${
+                    copiedUrl
+                      ? 'bg-[#D2FAEE] text-[#006B56]'
+                      : 'bg-[#0095FF] text-white hover:bg-[#007DE0]'
+                  }`}
+                >
+                  {copiedUrl ? (
+                    <>
+                      <Check className="w-4 h-4" />
+                      URLをコピーしました！そのままLINEに貼れます
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-4 h-4" />
+                      参加URLをコピー（LINE用）
+                    </>
+                  )}
+                </button>
               </div>
 
               {/* Live Join Progress Column */}

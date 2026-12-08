@@ -31,7 +31,7 @@ import {
   SeatBattle,
 } from '../engine/types';
 import { StudentBattleArena } from './student/StudentBattleArena';
-import { playTapSound, playWinSound } from '../utils/sound';
+import { playTapSound } from '../utils/sound';
 
 interface Props {
   open: boolean;
@@ -58,7 +58,7 @@ const PRACTICE_GAME_META: Record<MiniGameType, GameMeta> = {
   [MiniGameType.CHICKEN_STOP]: {
     headline: '100.0%を超えずに、いちばんギリギリで止めろ！',
     subline: '約8秒 · 全員一斉 · 度胸勝負',
-    note: '100.0%を0.1%でも超えるとドボン！セーフの中で最高記録の勝ち',
+    note: '対戦ごとにスピードが変化！80%から一気に加速し、100.0%を超えるとドボン',
     activeClass: 'toy-btn-orange',
     accentBg: 'bg-[#FFF4BF] text-[#9A3D00]',
   },
@@ -72,21 +72,21 @@ const PRACTICE_GAME_META: Record<MiniGameType, GameMeta> = {
   [MiniGameType.TIMER_STOP]: {
     headline: '途中から消えるタイマーを、5.00秒ピッタリで止めろ！',
     subline: '約10秒 · 全員一斉 · 体内時計勝負',
-    note: '2.00秒で表示が隠れます。5.00秒にいちばん近い人の勝ち',
+    note: '2.00秒で表示が隠れます。5.00秒にいちばん近い人の勝ち（±0.10秒以内で神精度！）',
     activeClass: 'toy-btn-blue',
     accentBg: 'bg-[#D6F0FF] text-[#005EA8]',
   },
   [MiniGameType.QUICK_DRAW]: {
     headline: '合図が出た瞬間に、誰よりも速くタップせよ！',
     subline: '約8秒 · 全員一斉 · 反射神経勝負',
-    note: 'フライングするとやり直し！合図後の反応速度（0.001秒単位）で決着',
+    note: '合図の前に押すと一発でフライング失敗！合図後の反応速度（0.001秒単位）で決着',
     activeClass: 'toy-btn-berry',
     accentBg: 'bg-[#FFE0E9] text-[#A6143C]',
   },
   [MiniGameType.ODD_ONE_OUT]: {
-    headline: '16マスから「1つだけ違うアイコン」を3問連続で見つけろ！',
-    subline: '約15秒 · 全員一斉 · 観察スピード勝負',
-    note: '正解数がいちばん多い人（同点なら合計タイムが速い人）の勝ち',
+    headline: '1つだけ違うイラストを3問連続で最速タップ！',
+    subline: '約12秒 · 全員一斉 · 観察スピード勝負',
+    note: '3×3 → 4×4 → 4×4決勝へ進化！誤タップは+0.5秒ペナルティ、全問最速クリアの勝ち',
     activeClass: 'toy-btn-mint',
     accentBg: 'bg-[#D2FAEE] text-[#006B56]',
   },
@@ -191,16 +191,18 @@ function generateRivalChoice(
   }
 
   if (gameType === MiniGameType.QUICK_DRAW) {
-    // Realistic classroom reaction times: 235ms..445ms
-    const elapsedMs = 235 + Math.floor(Math.random() * 210);
+    // 12% dramatic false start, otherwise realistic 215ms..430ms human reactions
+    if (Math.random() < 0.12) {
+      return { ...base, elapsedMs: SCHEMA_LIMITS.QUICK_DRAW_FALSE_START_MS };
+    }
+    const elapsedMs = 215 + Math.floor(Math.random() * 215);
     return { ...base, elapsedMs };
   }
 
-  // ODD_ONE_OUT: realistic 2 or 3 correct in 3.2s..6.8s
-  const perfect = Math.random() < 0.72;
-  const memoryScore = perfect ? SCHEMA_LIMITS.ODD_ONE_OUT_QUESTION_COUNT : 2;
-  const elapsedMs = 3200 + Math.floor(Math.random() * 3600);
-  return { ...base, memoryScore, elapsedMs };
+  // ODD_ONE_OUT: everyone clears all 3 stages (3x3 -> 4x4 -> 4x4), racing on total time + occasional +0.5s mistake
+  const mistakes = Math.random() < 0.3 ? 1 : 0;
+  const elapsedMs = 3100 + Math.floor(Math.random() * 3400) + mistakes * SCHEMA_LIMITS.ODD_ONE_OUT_PENALTY_MS;
+  return { ...base, memoryScore: SCHEMA_LIMITS.ODD_ONE_OUT_QUESTION_COUNT, elapsedMs };
 }
 
 export function MiniGamePracticeModal({
@@ -342,9 +344,6 @@ export function MiniGamePracticeModal({
     }
 
     if (result.outcome === 'COMPLETED') {
-      if (result.updatedMatch.winnerId === PRACTICE_ME_ID) {
-        playWinSound();
-      }
       setBattle((prev) => ({
         ...prev,
         status: BattleStatus.COMPLETED,

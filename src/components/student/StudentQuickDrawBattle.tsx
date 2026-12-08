@@ -1,14 +1,34 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { AlertTriangle, CheckCircle2, Play, Trophy, Zap } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Play,
+  Sparkles,
+  Trophy,
+  Zap,
+} from 'lucide-react';
 import {
   BattleChoice,
   BattleStatus,
+  MatchResolution,
+  MatchStatus,
+  MiniGameType,
   SCHEMA_LIMITS,
   SeatBattle,
 } from '../../engine/types';
-import { CountdownTimer } from '../CountdownTimer';
-import { playConfirmSound, playRevealSound, playTapSound, playWinSound } from '../../utils/sound';
+import { computeCloseMarginCallout, getGodRecordBadge } from '../../utils/battleReveal';
+import {
+  playBurstSound,
+  playConfirmSound,
+  playGoSignalSound,
+  playTapSound,
+} from '../../utils/sound';
+import {
+  BattleRevealCurtain,
+  GodRecordBadgeChip,
+  useBattleRevealDrama,
+} from './BattleRevealOverlay';
 
 interface Props {
   battle: SeatBattle;
@@ -17,9 +37,7 @@ interface Props {
   onSubmitReaction: (matchId: string, subRound: number, elapsedMs: number) => Promise<void>;
 }
 
-type DrawPhase = 'READY' | 'WAITING' | 'GO' | 'FOUL_COOLDOWN' | 'LOCKED';
-
-function formatReactionSec(ms: number): string {
+function formatSec3(ms: number): string {
   return `${(ms / 1000).toFixed(3)}秒`;
 }
 
@@ -30,21 +48,19 @@ export function StudentQuickDrawBattle({
   onSubmitReaction,
 }: Props) {
   const prefersReducedMotion = useReducedMotion();
-  const [phase, setPhase] = useState<DrawPhase>('READY');
-  const [foulCount, setFoulCount] = useState(0);
-  const [penaltyMs, setPenaltyMs] = useState(0);
-  const [localElapsedMs, setLocalElapsedMs] = useState<number | null>(null);
+  const activeMatch =
+    battle.matches.find((m) => m.matchId === battle.currentMatchId) ??
+    battle.matches[battle.matches.length - 1] ??
+    null;
+
+  const [stage, setStage] = useState<'ready' | 'waiting' | 'go' | 'done' | 'false_start'>('ready');
+  const [reactionMs, setReactionMs] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const waitTimerRef = useRef<number | null>(null);
-  const foulTimerRef = useRef<number | null>(null);
-  const goPerfRef = useRef<number | null>(null);
-
-  const activeMatch =
-    battle.matches.find((m) => m.matchId === battle.currentMatchId) ?? battle.matches[0] ?? null;
-  const activeMatchId = activeMatch?.matchId ?? null;
-  const activeSubRound = activeMatch?.subRound ?? 1;
+  const timerRef = useRef<number | null>(null);
+  const goAtRef = useRef<number | null>(null);
+  const lockRef = useRef(false);
 
   const mySubmittedChoice = activeMatch
     ? myChoices.find(
@@ -57,297 +73,397 @@ export function StudentQuickDrawBattle({
       )
     : undefined;
 
-  const wonBattle =
-    battle.status === BattleStatus.COMPLETED && battle.winnerStudentId === myStudentId;
-  const lostBattle =
-    battle.status === BattleStatus.COMPLETED && battle.winnerStudentId !== myStudentId;
-
-  const clearTimers = () => {
-    if (waitTimerRef.current !== null) {
-      window.clearTimeout(waitTimerRef.current);
-      waitTimerRef.current = null;
-    }
-    if (foulTimerRef.current !== null) {
-      window.clearTimeout(foulTimerRef.current);
-      foulTimerRef.current = null;
-    }
-  };
+  const completedKey =
+    battle.status === BattleStatus.COMPLETED && activeMatch
+      ? `${battle.battleId}_${activeMatch.matchId}_done`
+      : null;
+  const iWon = battle.winnerStudentId === myStudentId;
+  const { isRevealing, skipReveal } = useBattleRevealDrama(completedKey, iWon);
 
   useEffect(() => {
-    clearTimers();
-    goPerfRef.current = null;
-    setPhase('READY');
-    setFoulCount(0);
-    setPenaltyMs(0);
-    setLocalElapsedMs(null);
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    goAtRef.current = null;
+    lockRef.current = false;
+    setStage('ready');
+    setReactionMs(null);
     setError(null);
-    return clearTimers;
-  }, [battle.battleId, activeMatchId, activeSubRound]);
+  }, [activeMatch?.matchId, activeMatch?.subRound]);
 
-  const armWaitTimer = () => {
-    clearTimers();
-    goPerfRef.current = null;
-    setPhase('WAITING');
-    // Fair random wait between 2.2s and 4.8s
-    const delayMs = 2200 + Math.floor(Math.random() * 2600);
-    waitTimerRef.current = window.setTimeout(() => {
-      waitTimerRef.current = null;
-      goPerfRef.current = performance.now();
-      playRevealSound();
-      setPhase('GO');
-    }, delayMs);
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+      }
+    };
+  }, []);
+
+  const scheduleGoSignal = () => {
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+    }
+    goAtRef.current = null;
+    setStage('waiting');
+    // Unpredictable 1.8s .. 4.3s tension wait
+    const waitMs = 1800 + Math.floor(Math.random() * 2500);
+    timerRef.current = window.setTimeout(() => {
+      goAtRef.current = performance.now();
+      setStage('go');
+      playGoSignalSound();
+    }, waitMs);
   };
 
   const handleStart = () => {
-    if (phase !== 'READY' || mySubmittedChoice || submitting || !activeMatch) return;
-    setError(null);
+    if (stage !== 'ready' || submitting || mySubmittedChoice) return;
     playTapSound();
-    armWaitTimer();
+    setError(null);
+    lockRef.current = false;
+    scheduleGoSignal();
   };
 
-  const handlePadTap = async () => {
-    if (!activeMatch || submitting) return;
+  const handleArenaPress = async () => {
+    if (!activeMatch || lockRef.current || submitting || mySubmittedChoice) return;
 
-    if (phase === 'WAITING') {
-      // Friendly false-start recovery: never auto-forfeit!
-      clearTimers();
-      playTapSound();
-      const nextFoul = foulCount + 1;
-      setFoulCount(nextFoul);
-      if (nextFoul >= 3) {
-        setPenaltyMs((prev) => prev + SCHEMA_LIMITS.QUICK_DRAW_PENALTY_MS);
+    // FALSE START => Immediate failure!
+    if (stage === 'waiting') {
+      lockRef.current = true;
+      if (timerRef.current !== null) {
+        window.clearTimeout(timerRef.current);
+        timerRef.current = null;
       }
-      setPhase('FOUL_COOLDOWN');
-      foulTimerRef.current = window.setTimeout(() => {
-        foulTimerRef.current = null;
-        armWaitTimer();
-      }, 1000);
+      playBurstSound();
+      setStage('false_start');
+      setReactionMs(SCHEMA_LIMITS.QUICK_DRAW_FALSE_START_MS);
+      setSubmitting(true);
+      setError(null);
+      try {
+        await onSubmitReaction(
+          activeMatch.matchId,
+          activeMatch.subRound,
+          SCHEMA_LIMITS.QUICK_DRAW_FALSE_START_MS,
+        );
+      } catch (err) {
+        lockRef.current = false;
+        setStage('ready');
+        setReactionMs(null);
+        setError(err instanceof Error ? err.message : '送信に失敗しました。もう一度お試しください。');
+      } finally {
+        setSubmitting(false);
+      }
       return;
     }
 
-    if (phase !== 'GO' || goPerfRef.current === null) return;
-    const rawReaction = Math.round(performance.now() - goPerfRef.current) + penaltyMs;
-    const clampedMs = Math.max(
-      SCHEMA_LIMITS.TIMER_MIN_MS,
-      Math.min(SCHEMA_LIMITS.TIMER_MAX_MS, rawReaction),
-    );
-    goPerfRef.current = null;
-    setLocalElapsedMs(clampedMs);
-    setPhase('LOCKED');
-    setSubmitting(true);
-    setError(null);
-    playConfirmSound();
-    try {
-      await onSubmitReaction(activeMatch.matchId, activeMatch.subRound, clampedMs);
-      playWinSound();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : '反応タイムの送信に失敗しました。');
-      setPhase('READY');
-    } finally {
-      setSubmitting(false);
+    // VALID HIT AFTER GO SIGNAL!
+    if (stage === 'go' && goAtRef.current !== null) {
+      lockRef.current = true;
+      const rawMs = Math.max(1, Math.round(performance.now() - goAtRef.current));
+      const clampedMs = Math.max(
+        SCHEMA_LIMITS.TIMER_MIN_MS,
+        Math.min(SCHEMA_LIMITS.QUICK_DRAW_FALSE_START_MS - 1, rawMs),
+      );
+      setReactionMs(clampedMs);
+      setStage('done');
+      playConfirmSound();
+      setSubmitting(true);
+      setError(null);
+      try {
+        await onSubmitReaction(activeMatch.matchId, activeMatch.subRound, clampedMs);
+      } catch (err) {
+        lockRef.current = false;
+        setStage('ready');
+        setReactionMs(null);
+        setError(err instanceof Error ? err.message : '送信に失敗しました。もう一度お試しください。');
+      } finally {
+        setSubmitting(false);
+      }
     }
   };
 
-  const recordedMs = mySubmittedChoice?.elapsedMs ?? localElapsedMs;
-  const podium = activeMatch?.revealedGroupResults ?? [];
+  if (battle.status === BattleStatus.COMPLETED) {
+    if (isRevealing) {
+      return (
+        <BattleRevealCurtain
+          seatLabel={battle.targetSeatLabel}
+          subtitle="反射神経勝負！ 0.001秒単位でタイムを比較中…"
+          onSkip={skipReveal}
+        />
+      );
+    }
 
-  return (
-    <div className="surface-card rounded-3xl p-5 sm:p-6 space-y-5">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#FF6B00]">
-            <Zap className="w-4 h-4" />
-            反射神経勝負！
-          </div>
-          <h2 className="font-display text-xl font-bold text-[#10243E] mt-0.5">
-            座席 {battle.targetSeatLabel} 争奪戦
-          </h2>
-          <p className="text-xs text-[#7A90A6] mt-0.5 tabular-nums">
-            希望者 {battle.participantIds.length}名で一斉勝負・最も反応が速い1名が獲得！
+    const results = activeMatch?.revealedGroupResults ?? [];
+    const marginCallout = computeCloseMarginCallout(MiniGameType.QUICK_DRAW, results);
+    const myEntry = results.find((r) => r.studentId === myStudentId);
+    const myBadge = myEntry ? getGodRecordBadge(MiniGameType.QUICK_DRAW, myEntry) : null;
+
+    return (
+      <motion.div
+        initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.96 }}
+        animate={{ opacity: 1, scale: 1 }}
+        transition={{ type: 'spring', stiffness: 320, damping: 24 }}
+        className={`rounded-3xl border-2 p-6 text-center space-y-4 ${
+          iWon
+            ? 'bg-[#E3FCF4] border-[#00B894] shadow-[0_8px_24px_rgba(0,184,148,0.18)]'
+            : 'bg-white border-[#CFE3F2] shadow-[0_6px_20px_rgba(16,36,62,0.08)]'
+        }`}
+      >
+        <div
+          className={`w-14 h-14 mx-auto rounded-2xl flex items-center justify-center ${
+            iWon
+              ? 'bg-[#00B894] text-white shadow-[0_4px_0_#00896E]'
+              : 'bg-[#EAF7FF] text-[#4A627A]'
+          }`}
+        >
+          <Trophy className="w-7 h-7" />
+        </div>
+        <div className="space-y-1.5">
+          <h3 className="font-display text-2xl font-extrabold text-[#10243E]">
+            {iWon
+              ? `やった！座席 ${battle.targetSeatLabel} を獲得！`
+              : battle.winnerStudentId === null
+                ? '今回は勝者なし（空席へ返却）'
+                : 'おしい！今回はあと一歩！'}
+          </h3>
+          {marginCallout && (
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFF4BF] text-[#9A3D00] text-xs font-extrabold">
+              <Sparkles className="w-3.5 h-3.5" />
+              {marginCallout}
+            </div>
+          )}
+          {myBadge && (
+            <div className="pt-1 flex justify-center">
+              <GodRecordBadgeChip badge={myBadge} />
+            </div>
+          )}
+          <p className="text-xs font-semibold text-[#4A627A]">
+            {activeMatch?.resolution === MatchResolution.DRAW_RANDOM_TIEBREAK
+              ? '同タイム（または全員フライング）のため公平抽選で決着しました。'
+              : '合図のあとに最速でタップした1名が勝利！'}
           </p>
         </div>
 
-        {activeMatch?.deadlineMs && battle.status !== BattleStatus.COMPLETED && (
-          <CountdownTimer deadlineMs={activeMatch.deadlineMs} label="目安" />
+        {results.length > 0 && (
+          <div className="bg-white/95 rounded-2xl border border-[#DCEBF7] p-3 text-left space-y-1.5">
+            <div className="text-[11px] font-extrabold text-[#7A90A6] px-1">
+              反応タイム順位（座席 {battle.targetSeatLabel}）
+            </div>
+            {results.map((entry) => {
+              const isMe = entry.studentId === myStudentId;
+              const isWinnerRow = entry.studentId === battle.winnerStudentId;
+              const isFalseStart =
+                Boolean(entry.isBurst) ||
+                (entry.elapsedMs != null && entry.elapsedMs >= SCHEMA_LIMITS.QUICK_DRAW_FALSE_START_MS);
+              const entryBadge = getGodRecordBadge(MiniGameType.QUICK_DRAW, entry);
+              return (
+                <div
+                  key={entry.studentId}
+                  className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-sm ${
+                    isWinnerRow
+                      ? 'bg-[#E3FCF4] font-extrabold text-[#006B56] ring-1 ring-[#00B894]/40'
+                      : isMe
+                        ? 'bg-[#EAF7FF] font-bold text-[#10243E]'
+                        : 'text-[#4A627A]'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                    <span className="w-6 text-center text-xs font-mono font-extrabold">
+                      {entry.submitted ? `${entry.rank}位` : '未'}
+                    </span>
+                    <span className="truncate">
+                      {entry.displayName}
+                      {isMe ? '（あなた）' : ''}
+                    </span>
+                    {entryBadge && <GodRecordBadgeChip badge={entryBadge} />}
+                  </div>
+                  <div className="text-xs font-mono font-extrabold shrink-0">
+                    {entry.submitted && entry.elapsedMs != null ? (
+                      isFalseStart ? (
+                        <span className="text-[#D92350]">
+                          フライング失敗{entry.wonByTiebreak ? ' · 抽選勝' : ''}
+                        </span>
+                      ) : (
+                        <span>
+                          {formatSec3(entry.elapsedMs)}
+                          {entry.wonByTiebreak ? ' · 抽選勝' : ''}
+                        </span>
+                      )
+                    ) : (
+                      '未提出'
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         )}
+      </motion.div>
+    );
+  }
+
+  if (!activeMatch || activeMatch.status !== MatchStatus.IN_PROGRESS) {
+    return (
+      <div className="bg-white rounded-3xl border border-[#DCEBF7] p-6 text-center space-y-2">
+        <div className="text-sm font-bold text-[#4A627A]">バトル開始を準備しています...</div>
+      </div>
+    );
+  }
+
+  const contenderCount = activeMatch.groupParticipantIds?.length ?? battle.participantIds.length;
+  const effectiveElapsed = mySubmittedChoice?.elapsedMs ?? reactionMs;
+  const isMyFalseStart =
+    stage === 'false_start' ||
+    (effectiveElapsed != null && effectiveElapsed >= SCHEMA_LIMITS.QUICK_DRAW_FALSE_START_MS);
+  const myLocalDone = Boolean(mySubmittedChoice) || stage === 'done' || stage === 'false_start';
+
+  return (
+    <div className="bg-white rounded-3xl border-2 border-[#FF3B6B]/35 p-5 sm:p-6 space-y-5 shadow-[0_8px_24px_rgba(255,59,107,0.12)]">
+      {/* Header */}
+      <div>
+        <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#A6143C] bg-[#FFE0E9] px-3 py-1 rounded-full">
+          <Zap className="w-3.5 h-3.5" />
+          反射神経勝負！（{contenderCount}名一斉）
+        </span>
+        <h3 className="font-display text-xl font-extrabold text-[#10243E] mt-2">
+          座席 {battle.targetSeatLabel} 争奪戦
+        </h3>
       </div>
 
-      {error && (
-        <div className="surface-clay rounded-2xl px-4 py-3 text-sm font-medium">{error}</div>
-      )}
-
-      {/* COMPLETED */}
-      {battle.status === BattleStatus.COMPLETED && (
-        <div className="space-y-4">
-          {wonBattle ? (
-            <motion.div
-              initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.96 }}
-              animate={{ opacity: 1, scale: 1 }}
-              className="rounded-3xl bg-[#00B894] text-white p-6 text-center space-y-2 shadow-[0_8px_24px_rgba(0,184,148,0.2)]"
-            >
-              <Trophy className="w-10 h-10 mx-auto text-[#FFF4BF]" />
-              <div className="font-display text-xl font-bold">
-                最速タップ！座席 {battle.targetSeatLabel} を獲得しました
-              </div>
-              {recordedMs != null && (
-                <div className="font-mono tabular-nums text-sm text-[#FFF4BF] font-bold">
-                  あなたの反応速度：{formatReactionSec(recordedMs)}
-                </div>
-              )}
-            </motion.div>
-          ) : lostBattle ? (
-            <div className="rounded-3xl bg-[#FAFDFE] p-5 text-center space-y-1.5">
-              <div className="font-display text-lg font-bold text-[#10243E]">
-                今回は座席 {battle.targetSeatLabel} を獲得できませんでした
-              </div>
-              <p className="text-xs sm:text-sm text-[#4A627A]">
-                次の希望受付（または最終ランダム割り当て）で新しい席が決まります。
-              </p>
-            </div>
-          ) : null}
-
-          {podium.length > 0 && (
-            <div className="space-y-2">
-              <div className="text-xs font-bold text-[#7A90A6]">全員の反応速度ランキング</div>
-              <div className="space-y-1.5">
-                {podium.map((entry) => {
-                  const isMe = entry.studentId === myStudentId;
-                  const isWinner = entry.studentId === battle.winnerStudentId;
-                  return (
-                    <div
-                      key={entry.studentId}
-                      className={`rounded-2xl px-4 py-3 flex items-center justify-between gap-2 text-sm ${
-                        isWinner
-                          ? 'bg-[#D2FAEE] font-extrabold text-[#006B56]'
-                          : isMe
-                            ? 'bg-[#D6F0FF] font-bold text-[#005EA8]'
-                            : 'bg-[#FAFDFE] text-[#4A627A]'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="font-mono tabular-nums text-xs font-extrabold w-7 shrink-0">
-                          {entry.submitted ? `${entry.rank}位` : '未'}
-                        </span>
-                        <span className="truncate">
-                          {entry.displayName}
-                          {isMe ? '（あなた）' : ''}
-                        </span>
-                      </div>
-                      <div className="font-mono tabular-nums text-xs sm:text-sm shrink-0">
-                        {entry.submitted && entry.elapsedMs != null ? (
-                          <strong>{formatReactionSec(entry.elapsedMs)}</strong>
-                        ) : (
-                          <span className="text-[#7A90A6]">未提出</span>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+      {/* Clear 3-level rule box */}
+      <div className="rounded-2xl bg-[#FFF0F4] px-4 py-3 text-center space-y-0.5">
+        <div className="text-sm font-extrabold text-[#10243E]">
+          「いま！」の合図が出た瞬間に即タップ！
         </div>
+        <div className="text-[11px] font-bold text-[#A6143C]">
+          注意：合図の前に押すと一発で「フライング失敗」になります！
+        </div>
+      </div>
+
+      {myLocalDone ? (
+        <motion.div
+          initial={prefersReducedMotion ? false : { scale: 0.94, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          className={`rounded-2xl border-2 p-6 text-center space-y-2 ${
+            isMyFalseStart
+              ? 'bg-[#FFE5EC] border-[#FF3B6B]'
+              : 'bg-[#E3FCF4] border-[#00B894]'
+          }`}
+        >
+          <div
+            className={`inline-flex items-center gap-1.5 text-sm font-extrabold ${
+              isMyFalseStart ? 'text-[#D92350]' : 'text-[#006B56]'
+            }`}
+          >
+            {isMyFalseStart ? (
+              <AlertTriangle className="w-5 h-5" />
+            ) : (
+              <CheckCircle2 className="w-5 h-5" />
+            )}
+            {isMyFalseStart ? 'フライング失敗…！' : '反応タイムを送信しました！'}
+          </div>
+          {!isMyFalseStart && effectiveElapsed != null && (
+            <div className="font-display text-4xl font-extrabold font-mono text-[#006B56] tabular-nums">
+              {formatSec3(effectiveElapsed)}
+            </div>
+          )}
+          <p className="text-xs font-semibold text-[#4A627A]">
+            {isMyFalseStart
+              ? '合図より早く押してしまった！全員の結果が出そろうのを待っています…'
+              : '全員が押し終わると自動で勝者が発表されます！'}
+          </p>
+        </motion.div>
+      ) : stage === 'ready' ? (
+        <button
+          type="button"
+          onPointerDown={(e) => {
+            e.preventDefault();
+            handleStart();
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              handleStart();
+            }
+          }}
+          disabled={submitting}
+          className="toy-btn-berry w-full min-h-[76px] px-6 py-4 rounded-2xl font-display text-xl font-extrabold flex items-center justify-center gap-2.5 touch-manipulation select-none"
+        >
+          <Play className="w-6 h-6 fill-current" />
+          かまえる（スタート）
+        </button>
+      ) : stage === 'waiting' ? (
+        <button
+          type="button"
+          onPointerDown={(e) => {
+            e.preventDefault();
+            void handleArenaPress();
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              void handleArenaPress();
+            }
+          }}
+          className="relative w-full min-h-[196px] rounded-3xl bg-[#10243E] text-white border-4 border-[#2B4C74] flex flex-col items-center justify-center gap-3 p-6 overflow-hidden touch-manipulation select-none cursor-pointer"
+        >
+          {/* Subtle shrinking focus ring for rising anticipation */}
+          {!prefersReducedMotion && (
+            <motion.div
+              animate={{ scale: [1.35, 0.85, 1.35], opacity: [0.22, 0.55, 0.22] }}
+              transition={{ duration: 1.1, repeat: Infinity, ease: 'easeInOut' }}
+              className="pointer-events-none absolute w-36 h-36 rounded-full border-4 border-[#FFD000]/50"
+            />
+          )}
+          <div className="relative z-10 w-12 h-12 rounded-2xl bg-white/10 border-2 border-white/25 flex items-center justify-center">
+            <span className="font-display text-2xl font-extrabold text-[#FFD000]">…</span>
+          </div>
+          <div className="relative z-10 font-display text-3xl font-extrabold tracking-tight">
+            かまえて…
+          </div>
+          <div className="relative z-10 text-xs font-extrabold text-[#FF9AB2]">
+            まだ押すな！（今押すとフライング失敗！）
+          </div>
+        </button>
+      ) : (
+        /* High-contrast shape + color + flash GO signal! */
+        <motion.button
+          type="button"
+          initial={prefersReducedMotion ? false : { scale: 0.9 }}
+          animate={{ scale: 1 }}
+          transition={{ type: 'spring', stiffness: 520, damping: 22 }}
+          onPointerDown={(e) => {
+            e.preventDefault();
+            void handleArenaPress();
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              void handleArenaPress();
+            }
+          }}
+          className="relative w-full min-h-[204px] rounded-3xl bg-gradient-to-br from-[#00D6A3] via-[#00B894] to-[#FFD000] text-[#10243E] border-4 border-white shadow-[0_10px_0_#00896E,0_14px_32px_rgba(0,184,148,0.42)] flex flex-col items-center justify-center gap-2 p-6 overflow-hidden touch-manipulation select-none cursor-pointer"
+        >
+          {!prefersReducedMotion && (
+            <motion.div
+              initial={{ scale: 0.4, opacity: 0.9 }}
+              animate={{ scale: 2.2, opacity: 0 }}
+              transition={{ duration: 0.5 }}
+              className="pointer-events-none absolute w-40 h-40 rounded-full border-8 border-white"
+            />
+          )}
+          <div className="relative z-10 w-16 h-16 rounded-2xl bg-white text-[#FF6B00] flex items-center justify-center shadow-[0_4px_0_rgba(16,36,62,0.18)] rotate-6">
+            <Zap className="w-10 h-10 fill-current" />
+          </div>
+          <div className="relative z-10 font-display text-4xl sm:text-5xl font-extrabold tracking-tight text-white drop-shadow-[0_3px_0_rgba(16,36,62,0.35)]">
+            いま！タップ！！
+          </div>
+        </motion.button>
       )}
 
-      {/* IN PROGRESS */}
-      {battle.status !== BattleStatus.COMPLETED && (
-        <>
-          {mySubmittedChoice || (phase === 'LOCKED' && recordedMs != null) ? (
-            <motion.div
-              initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="surface-notice rounded-3xl p-6 text-center space-y-3"
-            >
-              <div className="inline-flex items-center gap-1.5 text-sm font-extrabold text-[#006B56]">
-                <CheckCircle2 className="w-5 h-5" />
-                反応タイムを送信しました！
-              </div>
-              {recordedMs != null && (
-                <div className="space-y-1">
-                  <div className="font-mono tabular-nums text-4xl sm:text-5xl font-black text-[#10243E]">
-                    {formatReactionSec(recordedMs)}
-                  </div>
-                  {penaltyMs > 0 && (
-                    <div className="text-xs font-bold text-[#A6143C]">
-                      （フライングペナルティ +{(penaltyMs / 1000).toFixed(2)}秒 含む）
-                    </div>
-                  )}
-                </div>
-              )}
-              <p className="text-xs text-[#006B56]/80 leading-relaxed">
-                他の参加者がタップし終わると自動でランキングと勝者が発表されます。
-              </p>
-            </motion.div>
-          ) : phase === 'READY' ? (
-            <div className="space-y-4">
-              <div className="rounded-3xl bg-[#FAFDFE] p-5 text-center space-y-2">
-                <div className="font-display text-lg font-bold text-[#10243E]">
-                  合図が出たら一瞬でタップ！
-                </div>
-                <p className="text-xs sm:text-sm text-[#4A627A] leading-relaxed">
-                  スタート後、画面が<strong className="text-[#00B894]">緑色の「いま！！」</strong>に変わったら即タップしよう。
-                  <br />
-                  フライングしても2回まではやり直しOK（自動失格なし）！
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={handleStart}
-                className="toy-btn-berry touch-manipulation select-none w-full min-h-[72px] rounded-2xl text-lg sm:text-xl font-extrabold flex items-center justify-center gap-2.5"
-              >
-                <Play className="w-6 h-6 fill-current" />
-                かまえる！（スタート）
-              </button>
-            </div>
-          ) : phase === 'FOUL_COOLDOWN' ? (
-            <div className="surface-warm rounded-3xl min-h-[180px] p-6 flex flex-col items-center justify-center text-center gap-2.5">
-              <AlertTriangle className="w-9 h-9 text-[#FF6B00]" />
-              <div className="font-display text-xl font-bold text-[#9A3D00]">
-                フライング！まだ合図が出ていません
-              </div>
-              <p className="text-xs sm:text-sm font-bold text-[#9A3D00]/90">
-                {foulCount >= 3
-                  ? `3回目以降のフライングのため +${(SCHEMA_LIMITS.QUICK_DRAW_PENALTY_MS / 1000).toFixed(2)}秒加算で再スタートします…`
-                  : `もう一度かまえ直します（フライング ${foulCount}回目・失格なし）`}
-              </p>
-            </div>
-          ) : (
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={() => void handlePadTap()}
-              data-testid="quick-draw-pad"
-              className={`touch-manipulation select-none w-full min-h-[200px] sm:min-h-[220px] rounded-3xl p-6 flex flex-col items-center justify-center gap-3 transition-all active:scale-[0.98] ${
-                phase === 'GO'
-                  ? 'bg-[#00B894] text-white shadow-[0_12px_28px_rgba(0,184,148,0.28)]'
-                  : 'bg-[#E4EEF5] text-[#4A627A]'
-              }`}
-            >
-              {phase === 'GO' ? (
-                <>
-                  <Zap className="w-12 h-12 text-[#FFF4BF] fill-current" />
-                  <span className="font-display text-3xl sm:text-4xl font-black tracking-wide">
-                    いま！！タップ！
-                  </span>
-                  <span className="text-xs sm:text-sm font-bold text-[#FFF4BF]">
-                    できるだけ速く画面をタップ！
-                  </span>
-                </>
-              ) : (
-                <>
-                  <div className="w-4 h-4 rounded-full bg-[#FF6B00] animate-pulse" />
-                  <span className="font-display text-2xl sm:text-3xl font-bold text-[#10243E]">
-                    かまえて…
-                  </span>
-                  <span className="text-xs sm:text-sm font-semibold text-[#7A90A6]">
-                    緑色に変わるまで待ってください
-                    {penaltyMs > 0 ? `（+0.50秒ペナルティ適用中）` : ''}
-                  </span>
-                </>
-              )}
-            </button>
-          )}
-        </>
+      {error && (
+        <div className="rounded-xl bg-[#FFE5EC] border border-[#FF3B6B]/40 px-3 py-2 text-xs font-bold text-[#A6143C] text-center">
+          {error}
+        </div>
       )}
     </div>
   );

@@ -74,40 +74,65 @@ export function isGiantKilling(
 }
 
 /**
- * Curated silhouette-distinct icon pairs for Odd One Out (まぎれこみ探し！).
- * Each pair has clear shape contrast while feeling snappy and playful in a 4x4 grid.
+ * Escalating silhouette-curated icon pairs for Odd One Out (違うものをさがせ！):
+ * Q1 (3x3 warm-up): unmistakable silhouette contrast for an instant confidence boost.
+ * Q2 (4x4 main): crisp playful contrast in a 16-tile grid.
+ * Q3 (4x4 finale): closer silhouette shapes for a thrilling photo finish!
  */
-const ODD_ONE_OUT_PAIRS: ReadonlyArray<[MemoryIconId, MemoryIconId]> = [
+const ODD_ONE_OUT_TIER_1: ReadonlyArray<[MemoryIconId, MemoryIconId]> = [
   ['SUN', 'STAR'],
   ['HEART', 'CLOVER'],
-  ['APPLE', 'FLAME'],
-  ['MUSIC', 'BELL'],
   ['BOOK', 'CROWN'],
+  ['APPLE', 'FLAME'],
   ['UMBRELLA', 'ROCKET'],
+];
+
+const ODD_ONE_OUT_TIER_2: ReadonlyArray<[MemoryIconId, MemoryIconId]> = [
+  ['MUSIC', 'BELL'],
   ['STAR', 'CROWN'],
   ['CLOVER', 'SUN'],
-  ['BELL', 'HEART'],
+  ['APPLE', 'HEART'],
+  ['BOOK', 'BELL'],
+];
+
+const ODD_ONE_OUT_TIER_3: ReadonlyArray<[MemoryIconId, MemoryIconId]> = [
   ['FLAME', 'ROCKET'],
+  ['BELL', 'HEART'],
+  ['UMBRELLA', 'CLOVER'],
+  ['SUN', 'CROWN'],
+  ['APPLE', 'CLOVER'],
 ];
 
 /**
- * Generates 3 fair, shared 4x4 Odd One Out puzzles for all contenders on a contested seat.
+ * Generates 3 fair, shared escalating Odd One Out puzzles (Q1: 3x3, Q2: 4x4, Q3: 4x4 finale)
+ * for all contenders on a contested seat.
  */
 export function generateOddOneOutPuzzle(
   rng: RandomIntFn = secureRandomInt,
 ): OddOneOutPuzzle {
-  const shuffledPairs = secureShuffle([...ODD_ONE_OUT_PAIRS], rng).slice(
-    0,
-    SCHEMA_LIMITS.ODD_ONE_OUT_QUESTION_COUNT,
-  );
-  const questions: OddOneOutQuestion[] = shuffledPairs.map(([a, b]) => {
+  const tiers: Array<{ pairs: ReadonlyArray<[MemoryIconId, MemoryIconId]>; gridCols: number }> = [
+    { pairs: ODD_ONE_OUT_TIER_1, gridCols: 3 },
+    { pairs: ODD_ONE_OUT_TIER_2, gridCols: 4 },
+    { pairs: ODD_ONE_OUT_TIER_3, gridCols: 4 },
+  ];
+
+  const usedKeys = new Set<string>();
+  const questions: OddOneOutQuestion[] = tiers.map(({ pairs, gridCols }) => {
+    const candidates = secureShuffle([...pairs], rng);
+    const chosen =
+      candidates.find(([a, b]) => !usedKeys.has(`${a}_${b}`) && !usedKeys.has(`${b}_${a}`)) ??
+      candidates[0];
+    usedKeys.add(`${chosen[0]}_${chosen[1]}`);
     const flip = rng(2) === 1;
+    const cellCount = gridCols * gridCols;
     return {
-      baseIcon: flip ? b : a,
-      oddIcon: flip ? a : b,
-      oddIndex: rng(SCHEMA_LIMITS.ODD_ONE_OUT_GRID_SIZE),
+      baseIcon: flip ? chosen[1] : chosen[0],
+      oddIcon: flip ? chosen[0] : chosen[1],
+      oddIndex: rng(cellCount),
+      gridCols,
     };
   });
+
   return { questions };
 }
 
@@ -924,8 +949,10 @@ export function resolveTimerStopGroupMatch(params: {
 }
 
 /**
- * 4. QUICK_DRAW (はやうち！合図で即タップ)
- * Smallest effective reaction elapsedMs wins; exact ms ties broken via Web Crypto rng.
+ * 4. QUICK_DRAW (反射神経勝負！)
+ * Smallest valid reaction elapsedMs wins.
+ * False starts submit QUICK_DRAW_FALSE_START_MS (60000) and are marked isBurst: true (即失敗),
+ * always ranking strictly below valid reaction hits! If everyone false-starts, fair RNG tiebreak decides.
  */
 export function resolveQuickDrawGroupMatch(params: {
   match: BattleMatch;
@@ -961,6 +988,7 @@ export function resolveQuickDrawGroupMatch(params: {
     studentId: string;
     displayName: string;
     elapsedMs: number;
+    isFalseStart: boolean;
   }> = [];
   const missingEntries: GroupMatchResultEntry[] = [];
 
@@ -968,13 +996,16 @@ export function resolveQuickDrawGroupMatch(params: {
     const choice = choicesByStudentId.get(pid);
     const displayName = participantNames[pid] ?? pid;
     if (choice && typeof choice.elapsedMs === 'number') {
+      const clamped = Math.max(
+        SCHEMA_LIMITS.TIMER_MIN_MS,
+        Math.min(SCHEMA_LIMITS.TIMER_MAX_MS, Math.round(choice.elapsedMs)),
+      );
+      const isFalseStart = clamped >= SCHEMA_LIMITS.QUICK_DRAW_FALSE_START_MS;
       submittedEntries.push({
         studentId: pid,
         displayName,
-        elapsedMs: Math.max(
-          SCHEMA_LIMITS.TIMER_MIN_MS,
-          Math.min(SCHEMA_LIMITS.TIMER_MAX_MS, Math.round(choice.elapsedMs)),
-        ),
+        elapsedMs: clamped,
+        isFalseStart,
       });
     } else {
       missingEntries.push({
@@ -984,6 +1015,7 @@ export function resolveQuickDrawGroupMatch(params: {
         elapsedMs: null,
         diffMs: null,
         memoryScore: null,
+        isBurst: false,
         submitted: false,
       });
     }
@@ -1004,10 +1036,15 @@ export function resolveQuickDrawGroupMatch(params: {
   }
 
   const ordered = secureShuffle(submittedEntries, rng);
-  ordered.sort((a, b) => a.elapsedMs - b.elapsedMs);
+  ordered.sort((a, b) => {
+    if (a.isFalseStart !== b.isFalseStart) return a.isFalseStart ? 1 : -1;
+    return a.elapsedMs - b.elapsedMs;
+  });
 
-  const fastestMs = ordered[0].elapsedMs;
-  const tiedTopCount = ordered.filter((e) => e.elapsedMs === fastestMs).length;
+  const top = ordered[0];
+  const tiedTopCount = ordered.filter(
+    (e) => e.isFalseStart === top.isFalseStart && e.elapsedMs === top.elapsedMs,
+  ).length;
 
   const rankedSubmitted: GroupMatchResultEntry[] = ordered.map((entry, idx) => ({
     studentId: entry.studentId,
@@ -1016,6 +1053,7 @@ export function resolveQuickDrawGroupMatch(params: {
     elapsedMs: entry.elapsedMs,
     diffMs: null,
     memoryScore: null,
+    isBurst: entry.isFalseStart,
     submitted: true,
     wonByTiebreak: idx === 0 && tiedTopCount > 1,
   }));
@@ -1030,7 +1068,7 @@ export function resolveQuickDrawGroupMatch(params: {
     updatedMatch: {
       ...match,
       status: MatchStatus.COMPLETED,
-      winnerId: ordered[0].studentId,
+      winnerId: top.studentId,
       resolution:
         tiedTopCount > 1
           ? MatchResolution.DRAW_RANDOM_TIEBREAK

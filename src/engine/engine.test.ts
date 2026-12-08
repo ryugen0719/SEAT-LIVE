@@ -15,10 +15,15 @@ import {
   MiniGameType,
   ParticipantStatus,
   RpsHand,
+  SCHEMA_LIMITS,
   SeatPreference,
   makeSeatId,
   makeSeatLabel,
 } from './types';
+import {
+  computeChickenSpeedProfile,
+  evaluateChickenTenths,
+} from '../utils/battleReveal';
 import { createSeededRng, generateJoinCode, secureShuffle } from './random';
 import { canTransition, isAttendanceEditable, isEventReadOnly } from './stateMachine';
 import {
@@ -1149,4 +1154,81 @@ test('Round 3 state machine transitions and early skip to FINAL_REVIEW work clea
     true,
   );
 });
+
+test('QUICK_DRAW false start marks isBurst and ranks strictly below valid hits; all false starts resolve via fair tiebreak', () => {
+  const rng = createSeededRng(777);
+  const ids = ['stu_1', 'stu_2', 'stu_3'];
+  const names = { stu_1: '佐藤', stu_2: '鈴木', stu_3: '高橋' };
+  const battle = createTournamentBattle({
+    battleId: 'B_QD_FS',
+    round: 1,
+    targetSeatId: 'R3C1',
+    targetSeatLabel: '3-1',
+    participantIds: ids,
+    participantNames: names,
+    rpsTimeLimitSec: 30,
+    gameType: MiniGameType.QUICK_DRAW,
+    nowMs: 1000,
+    rng,
+  });
+  const match = battle.matches[0];
+
+  // stu_1 false-starts (60000), stu_2 valid 310ms, stu_3 valid 270ms -> stu_3 wins, stu_1 isBurst rank 3
+  const mixedRes = resolveQuickDrawGroupMatch({
+    match,
+    participantIds: ids,
+    participantNames: names,
+    choicesByStudentId: new Map([
+      ['stu_1', { id: 'f1', battleId: 'B_QD_FS', matchId: match.matchId, subRound: 1, studentId: 'stu_1', uid: 'u1', elapsedMs: SCHEMA_LIMITS.QUICK_DRAW_FALSE_START_MS, submittedAtMs: 2000 }],
+      ['stu_2', { id: 'f2', battleId: 'B_QD_FS', matchId: match.matchId, subRound: 1, studentId: 'stu_2', uid: 'u2', elapsedMs: 310, submittedAtMs: 2000 }],
+      ['stu_3', { id: 'f3', battleId: 'B_QD_FS', matchId: match.matchId, subRound: 1, studentId: 'stu_3', uid: 'u3', elapsedMs: 270, submittedAtMs: 2000 }],
+    ]),
+    timedOut: false,
+    rng,
+  });
+  assert.equal(mixedRes.outcome, 'COMPLETED');
+  assert.equal(mixedRes.updatedMatch.winnerId, 'stu_3');
+  assert.equal(mixedRes.updatedMatch.resolution, MatchResolution.QUICK_DRAW_WIN);
+  assert.equal(mixedRes.updatedMatch.revealedGroupResults?.[2].studentId, 'stu_1');
+  assert.equal(mixedRes.updatedMatch.revealedGroupResults?.[2].isBurst, true);
+
+  // All 3 false-start -> DRAW_RANDOM_TIEBREAK with wonByTiebreak=true
+  const allFsRes = resolveQuickDrawGroupMatch({
+    match,
+    participantIds: ids,
+    participantNames: names,
+    choicesByStudentId: new Map([
+      ['stu_1', { id: 'af1', battleId: 'B_QD_FS', matchId: match.matchId, subRound: 1, studentId: 'stu_1', uid: 'u1', elapsedMs: SCHEMA_LIMITS.QUICK_DRAW_FALSE_START_MS, submittedAtMs: 2000 }],
+      ['stu_2', { id: 'af2', battleId: 'B_QD_FS', matchId: match.matchId, subRound: 1, studentId: 'stu_2', uid: 'u2', elapsedMs: SCHEMA_LIMITS.QUICK_DRAW_FALSE_START_MS, submittedAtMs: 2000 }],
+      ['stu_3', { id: 'af3', battleId: 'B_QD_FS', matchId: match.matchId, subRound: 1, studentId: 'stu_3', uid: 'u3', elapsedMs: SCHEMA_LIMITS.QUICK_DRAW_FALSE_START_MS, submittedAtMs: 2000 }],
+    ]),
+    timedOut: false,
+    rng,
+  });
+  assert.equal(allFsRes.outcome, 'COMPLETED');
+  assert.equal(allFsRes.updatedMatch.resolution, MatchResolution.DRAW_RANDOM_TIEBREAK);
+  assert.equal(allFsRes.updatedMatch.revealedGroupResults?.[0].isBurst, true);
+  assert.equal(allFsRes.updatedMatch.revealedGroupResults?.[0].wonByTiebreak, true);
+});
+
+test('ODD_ONE_OUT escalates 3x3 -> 4x4 -> 4x4 and CHICKEN_STOP speed profile is deterministic per battle seed', () => {
+  const rng = createSeededRng(888);
+  const puzzle = generateOddOneOutPuzzle(rng);
+  assert.equal(puzzle.questions.length, 3);
+  assert.equal(puzzle.questions[0].gridCols, 3);
+  assert.ok(puzzle.questions[0].oddIndex >= 0 && puzzle.questions[0].oddIndex < 9);
+  assert.equal(puzzle.questions[1].gridCols, 4);
+  assert.ok(puzzle.questions[1].oddIndex >= 0 && puzzle.questions[1].oddIndex < 16);
+  assert.equal(puzzle.questions[2].gridCols, 4);
+  assert.ok(puzzle.questions[2].oddIndex >= 0 && puzzle.questions[2].oddIndex < 16);
+
+  const pA1 = computeChickenSpeedProfile('battle_R1C1_m1_1');
+  const pA2 = computeChickenSpeedProfile('battle_R1C1_m1_1');
+  const pB = computeChickenSpeedProfile('battle_R2C4_m1_1');
+  assert.deepEqual(pA1, pA2);
+  assert.notEqual(pA1.durationToTargetMs, pB.durationToTargetMs);
+  assert.equal(evaluateChickenTenths(pA1.durationToTargetMs, pA1), 1000);
+  assert.ok(evaluateChickenTenths(pA1.durationToTargetMs + 250, pA1) > 1000);
+});
+
 

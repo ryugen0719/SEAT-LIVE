@@ -4,11 +4,25 @@ import { CheckCircle2, Crown, RefreshCw, Sparkles, Trophy } from 'lucide-react';
 import {
   BattleChoice,
   BattleStatus,
+  GroupMatchResultEntry,
+  MatchResolution,
+  MatchStatus,
+  MiniGameType,
   SCHEMA_LIMITS,
   SeatBattle,
 } from '../../engine/types';
-import { CountdownTimer } from '../CountdownTimer';
-import { playConfirmSound, playRevealSound, playTapSound } from '../../utils/sound';
+import { computeCloseMarginCallout, getGodRecordBadge } from '../../utils/battleReveal';
+import {
+  playCardFlipSound,
+  playCollideStampSound,
+  playConfirmSound,
+  playTapSound,
+} from '../../utils/sound';
+import {
+  BattleRevealCurtain,
+  GodRecordBadgeChip,
+  useBattleRevealDrama,
+} from './BattleRevealOverlay';
 
 interface Props {
   battle: SeatBattle;
@@ -17,7 +31,141 @@ interface Props {
   onSubmitCard: (matchId: string, subRound: number, cardNumber: number) => Promise<void>;
 }
 
-const CARDS = [1, 2, 3, 4, 5, 6] as const;
+const CARDS = Array.from(
+  { length: SCHEMA_LIMITS.UNIQUE_CARD_MAX - SCHEMA_LIMITS.UNIQUE_CARD_MIN + 1 },
+  (_, idx) => SCHEMA_LIMITS.UNIQUE_CARD_MIN + idx,
+);
+
+/**
+ * Playful card-flip reveal grid for Unique Card ("かぶるな！数字勝負"):
+ * Cards flip face-up, collided cards get a tilted "カブリ！" stamp,
+ * and the winning card gets a bouncing Crown!
+ */
+function UniqueCardFlipDeck({
+  results,
+  myStudentId,
+  winnerStudentId,
+  isCollisionPreview = false,
+}: {
+  results: GroupMatchResultEntry[];
+  myStudentId: string;
+  winnerStudentId: string | null;
+  isCollisionPreview?: boolean;
+}) {
+  const prefersReducedMotion = useReducedMotion();
+
+  useEffect(() => {
+    const submitted = results.filter((r) => r.submitted && r.cardNumber != null);
+    submitted.forEach((entry, idx) => {
+      playCardFlipSound(idx * 0.08);
+      if (!entry.isUniqueCard) {
+        playCollideStampSound(idx * 0.08 + 0.16);
+      }
+    });
+  }, [results]);
+
+  return (
+    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+      {results.map((entry, idx) => {
+        const isMe = entry.studentId === myStudentId;
+        const isWinner = !isCollisionPreview && entry.studentId === winnerStudentId;
+        const isCollided = entry.submitted && entry.cardNumber != null && !entry.isUniqueCard;
+        return (
+          <motion.div
+            key={`${entry.studentId}_${entry.cardNumber ?? 'none'}`}
+            initial={
+              prefersReducedMotion
+                ? false
+                : { opacity: 0, rotateY: 160, scale: 0.85 }
+            }
+            animate={{ opacity: 1, rotateY: 0, scale: 1 }}
+            transition={{
+              duration: 0.42,
+              delay: prefersReducedMotion ? 0 : idx * 0.08,
+              type: 'spring',
+              stiffness: 240,
+              damping: 20,
+            }}
+            className={`relative rounded-2xl p-3 border-2 flex flex-col items-center justify-center gap-1 overflow-hidden ${
+              isWinner
+                ? 'bg-[#E3FCF4] border-[#00B894] shadow-[0_6px_16px_rgba(0,184,148,0.22)]'
+                : isCollided
+                  ? 'bg-[#FFF0F4] border-[#FF3B6B]/45'
+                  : isMe
+                    ? 'bg-[#EAF7FF] border-[#0095FF]/40'
+                    : 'bg-white border-[#DCEBF7]'
+            }`}
+          >
+            {/* Winner bouncing crown */}
+            {isWinner && (
+              <motion.div
+                initial={prefersReducedMotion ? false : { y: -14, scale: 0.5, opacity: 0 }}
+                animate={{ y: 0, scale: 1, opacity: 1 }}
+                transition={{ delay: prefersReducedMotion ? 0 : idx * 0.08 + 0.25, type: 'spring' }}
+                className="w-7 h-7 rounded-full bg-[#FFD000] text-[#10243E] flex items-center justify-center shadow-[0_2px_0_#D99B00]"
+              >
+                <Crown className="w-4 h-4" />
+              </motion.div>
+            )}
+
+            {/* Giant Number */}
+            <div
+              className={`font-display text-3xl font-extrabold font-mono leading-none ${
+                isWinner
+                  ? 'text-[#006B56]'
+                  : isCollided
+                    ? 'text-[#D92350]/65'
+                    : 'text-[#10243E]'
+              }`}
+            >
+              {entry.submitted && entry.cardNumber != null ? entry.cardNumber : '—'}
+            </div>
+
+            {/* Player Name */}
+            <div className="text-[11px] font-extrabold text-[#10243E] truncate max-w-full">
+              {entry.displayName}
+              {isMe ? '（自分）' : ''}
+            </div>
+
+            {/* Status label */}
+            <div className="text-[10px] font-extrabold">
+              {entry.isGiantKilling ? (
+                <span className="text-[#D92350]">下剋上！</span>
+              ) : isWinner ? (
+                <span className="text-[#006B56]">
+                  {entry.wonByTiebreak ? '抽選勝利' : '単独勝利！'}
+                </span>
+              ) : isCollided ? (
+                <span className="text-[#D92350]">カブリ…</span>
+              ) : entry.submitted ? (
+                <span className="text-[#4A627A]">単独セーフ</span>
+              ) : (
+                <span className="text-[#7A90A6]">未提出</span>
+              )}
+            </div>
+
+            {/* Tilted "カブリ！" stamp on collided cards */}
+            {isCollided && (
+              <motion.div
+                initial={prefersReducedMotion ? false : { scale: 2.2, opacity: 0, rotate: -18 }}
+                animate={{ scale: 1, opacity: 1, rotate: -12 }}
+                transition={{
+                  delay: prefersReducedMotion ? 0 : idx * 0.08 + 0.22,
+                  type: 'spring',
+                  stiffness: 380,
+                  damping: 22,
+                }}
+                className="pointer-events-none absolute top-2 right-1.5 px-1.5 py-0.5 rounded-md border-2 border-[#FF3B6B] bg-white/90 text-[#D92350] text-[10px] font-extrabold tracking-tight shadow-xs"
+              >
+                カブリ！
+              </motion.div>
+            )}
+          </motion.div>
+        );
+      })}
+    </div>
+  );
+}
 
 export function StudentUniqueCardBattle({
   battle,
@@ -26,16 +174,14 @@ export function StudentUniqueCardBattle({
   onSubmitCard,
 }: Props) {
   const prefersReducedMotion = useReducedMotion();
+  const activeMatch =
+    battle.matches.find((m) => m.matchId === battle.currentMatchId) ??
+    battle.matches[battle.matches.length - 1] ??
+    null;
+
   const [selectedCard, setSelectedCard] = useState<number | null>(null);
-  const [localSubmittedCard, setLocalSubmittedCard] = useState<number | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  const activeMatch =
-    battle.matches.find((m) => m.matchId === battle.currentMatchId) ?? battle.matches[0] ?? null;
-  const activeMatchId = activeMatch?.matchId ?? null;
-  const activeSubRound = activeMatch?.subRound ?? 1;
-  const isDuel = battle.participantIds.length === 2;
 
   const mySubmittedChoice = activeMatch
     ? myChoices.find(
@@ -48,17 +194,17 @@ export function StudentUniqueCardBattle({
       )
     : undefined;
 
-  const wonBattle =
-    battle.status === BattleStatus.COMPLETED && battle.winnerStudentId === myStudentId;
-  const lostBattle =
-    battle.status === BattleStatus.COMPLETED && battle.winnerStudentId !== myStudentId;
+  const completedKey =
+    battle.status === BattleStatus.COMPLETED && activeMatch
+      ? `${battle.battleId}_${activeMatch.matchId}_done`
+      : null;
+  const iWon = battle.winnerStudentId === myStudentId;
+  const { isRevealing, skipReveal } = useBattleRevealDrama(completedKey, iWon);
 
-  // Reset local selection cleanly whenever a rematch subRound starts
   useEffect(() => {
     setSelectedCard(null);
-    setLocalSubmittedCard(null);
     setError(null);
-  }, [battle.battleId, activeMatchId, activeSubRound]);
+  }, [activeMatch?.matchId, activeMatch?.subRound]);
 
   const handleConfirm = async () => {
     if (!activeMatch || selectedCard === null || submitting || mySubmittedChoice) return;
@@ -67,242 +213,250 @@ export function StudentUniqueCardBattle({
     playConfirmSound();
     try {
       await onSubmitCard(activeMatch.matchId, activeMatch.subRound, selectedCard);
-      setLocalSubmittedCard(selectedCard);
-      playRevealSound();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'カードの送信に失敗しました。');
+      setError(err instanceof Error ? err.message : '送信に失敗しました。もう一度お試しください。');
     } finally {
       setSubmitting(false);
     }
   };
 
-  const submittedCard = mySubmittedChoice?.cardNumber ?? localSubmittedCard;
-  const podium = activeMatch?.revealedGroupResults ?? [];
-  const isRematch = battle.status !== BattleStatus.COMPLETED && activeSubRound > 1;
+  if (battle.status === BattleStatus.COMPLETED) {
+    if (isRevealing) {
+      return (
+        <BattleRevealCurtain
+          seatLabel={battle.targetSeatLabel}
+          subtitle="全員の数字カードを一斉オープン！"
+          onSkip={skipReveal}
+        />
+      );
+    }
 
-  return (
-    <div className="surface-card rounded-3xl p-5 sm:p-6 space-y-5">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#FF6B00]">
-            <Crown className="w-4 h-4" />
-            かぶるな！数字勝負
-          </div>
-          <h2 className="font-display text-xl font-bold text-[#10243E] mt-0.5">
-            座席 {battle.targetSeatLabel} 争奪戦
-          </h2>
-          <p className="text-xs text-[#7A90A6] mt-0.5 tabular-nums">
-            希望者 {battle.participantIds.length}名 · 第 {activeSubRound} 戦
+    const results = activeMatch?.revealedGroupResults ?? [];
+    const hasGiantKilling = results.some((r) => r.isGiantKilling);
+    const marginCallout = computeCloseMarginCallout(MiniGameType.UNIQUE_CARD, results);
+    const myEntry = results.find((r) => r.studentId === myStudentId);
+    const myBadge = myEntry ? getGodRecordBadge(MiniGameType.UNIQUE_CARD, myEntry) : null;
+
+    return (
+      <motion.div
+        initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.96 }}
+        animate={{ opacity: 1, scale: 1 }}
+        transition={{ type: 'spring', stiffness: 320, damping: 24 }}
+        className={`rounded-3xl border-2 p-6 text-center space-y-4 ${
+          iWon
+            ? 'bg-[#E3FCF4] border-[#00B894] shadow-[0_8px_24px_rgba(0,184,148,0.18)]'
+            : 'bg-white border-[#CFE3F2] shadow-[0_6px_20px_rgba(16,36,62,0.08)]'
+        }`}
+      >
+        <div
+          className={`w-14 h-14 mx-auto rounded-2xl flex items-center justify-center ${
+            iWon
+              ? 'bg-[#00B894] text-white shadow-[0_4px_0_#00896E]'
+              : 'bg-[#EAF7FF] text-[#4A627A]'
+          }`}
+        >
+          <Trophy className="w-7 h-7" />
+        </div>
+        <div className="space-y-1.5">
+          <h3 className="font-display text-2xl font-extrabold text-[#10243E]">
+            {iWon
+              ? `やった！座席 ${battle.targetSeatLabel} を獲得！`
+              : battle.winnerStudentId === null
+                ? '今回は勝者なし（空席へ返却）'
+                : 'おしい！今回はあと一歩！'}
+          </h3>
+          {marginCallout && (
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFF4BF] text-[#9A3D00] text-xs font-extrabold">
+              <Sparkles className="w-3.5 h-3.5" />
+              {marginCallout}
+            </div>
+          )}
+          {myBadge && (
+            <div className="pt-1 flex justify-center">
+              <GodRecordBadgeChip badge={myBadge} />
+            </div>
+          )}
+          <p className="text-xs font-semibold text-[#4A627A]">
+            {hasGiantKilling
+              ? 'なんと「1」が「6」を撃破する大逆転（下剋上）が決まりました！'
+              : activeMatch?.resolution === MatchResolution.DRAW_RANDOM_TIEBREAK
+                ? '全員かぶりが続いたため、公平抽選で勝者が決まりました。'
+                : '誰とも被らなかった最大数字のカードが勝利しました！'}
           </p>
         </div>
 
-        {activeMatch?.deadlineMs && battle.status !== BattleStatus.COMPLETED && (
-          <CountdownTimer deadlineMs={activeMatch.deadlineMs} label="目安" />
+        {/* Dramatic flipped card reveal deck */}
+        {results.length > 0 && (
+          <div className="bg-white/80 rounded-2xl border border-[#DCEBF7] p-3 text-left space-y-2.5">
+            <div className="text-[11px] font-extrabold text-[#7A90A6] px-1">
+              開票カード（座席 {battle.targetSeatLabel}）
+            </div>
+            <UniqueCardFlipDeck
+              results={results}
+              myStudentId={myStudentId}
+              winnerStudentId={battle.winnerStudentId}
+            />
+          </div>
+        )}
+      </motion.div>
+    );
+  }
+
+  if (!activeMatch || activeMatch.status !== MatchStatus.IN_PROGRESS) {
+    return (
+      <div className="bg-white rounded-3xl border border-[#DCEBF7] p-6 text-center space-y-2">
+        <div className="text-sm font-bold text-[#4A627A]">バトル開始を準備しています...</div>
+      </div>
+    );
+  }
+
+  const contenderCount = activeMatch.groupParticipantIds?.length ?? battle.participantIds.length;
+  const isTwoPlayer = contenderCount === 2;
+  const previousCollision =
+    activeMatch.subRound > 1 && (activeMatch.revealedGroupResults?.length ?? 0) > 0;
+
+  return (
+    <div className="bg-white rounded-3xl border-2 border-[#FFD000] p-5 sm:p-6 space-y-5 shadow-[0_8px_24px_rgba(255,208,0,0.18)]">
+      {/* Header */}
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#9A3D00] bg-[#FFF4BF] px-3 py-1 rounded-full">
+            <Crown className="w-3.5 h-3.5" />
+            かぶるな！数字勝負（{contenderCount}名一斉）
+          </span>
+          <h3 className="font-display text-xl font-extrabold text-[#10243E] mt-2">
+            座席 {battle.targetSeatLabel} 争奪戦
+          </h3>
+        </div>
+        {activeMatch.subRound > 1 && (
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#FFE5EC] text-[#D92350] text-xs font-extrabold">
+            <RefreshCw className="w-3 h-3" />
+            再戦（第{activeMatch.subRound}戦）
+          </span>
         )}
       </div>
 
-      {/* Clear Auto-Switched Rule Banner */}
-      <div className="rounded-2xl bg-[#D6F0FF] px-4 py-3 text-xs sm:text-sm text-[#005EA8] font-bold leading-relaxed flex items-start gap-2">
-        <Sparkles className="w-4 h-4 shrink-0 mt-0.5 text-[#0095FF]" />
-        <span>
-          {isDuel
-            ? '2人対決ルール：大きい数字が勝ち！ただし「1」だけは「6」に勝つ下剋上あり！'
-            : `3人以上ルール：誰とも被らなかった中で「一番大きい数字」の1名が勝ち！（同じ数字はドボン）`}
-        </span>
+      {/* Previous collision card-flip preview */}
+      {previousCollision && activeMatch.revealedGroupResults && (
+        <div className="rounded-2xl bg-[#FFF0F4] border border-[#FF3B6B]/30 p-3.5 space-y-2.5">
+          <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#D92350]">
+            <Sparkles className="w-4 h-4 shrink-0" />
+            全員カブリ！前回のカードを公開してもう1回勝負！
+          </div>
+          <UniqueCardFlipDeck
+            results={activeMatch.revealedGroupResults}
+            myStudentId={myStudentId}
+            winnerStudentId={null}
+            isCollisionPreview
+          />
+        </div>
+      )}
+
+      {/* Rule Box */}
+      <div className="rounded-2xl bg-[#FFF8DC] px-4 py-3 text-center space-y-0.5">
+        <div className="text-sm font-extrabold text-[#10243E]">
+          {isTwoPlayer
+            ? '大きい数字の勝ち！ただし「1」だけは「6」に勝つ！'
+            : '誰とも被らずに、いちばん大きい数字を出した1名の勝ち！'}
+        </div>
+        <div className="text-[11px] font-semibold text-[#7A5400]">
+          {isTwoPlayer
+            ? '最強の6で押すか、裏をかく1で下剋上を狙うか！？'
+            : '6は強力だけど被りやすい！2〜5で抜け駆けするのもアリ！'}
+        </div>
       </div>
 
-      {isRematch && (
-        <div className="surface-warm rounded-2xl px-4 py-3 text-xs sm:text-sm font-bold text-[#9A3D00] flex items-center gap-2">
-          <RefreshCw className="w-4 h-4 shrink-0" />
-          <span>
-            前の戦いは全員被り（引き分け）！もう一度カードを選び直そう！（第 {activeSubRound} 戦）
-          </span>
+      {mySubmittedChoice ? (
+        <div className="rounded-2xl bg-[#E3FCF4] border-2 border-[#00B894]/40 p-5 text-center space-y-2">
+          <div className="inline-flex items-center gap-1.5 text-sm font-extrabold text-[#006B56]">
+            <CheckCircle2 className="w-4 h-4" />
+            カード［{mySubmittedChoice.cardNumber}］を伏せて提出しました！
+          </div>
+          <p className="text-xs font-semibold text-[#4A627A]">
+            全員が出しそろうと、カードが一斉にめくられます…！
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <div className="grid grid-cols-3 gap-2.5">
+            {CARDS.map((num) => {
+              const isSelected = selectedCard === num;
+              const hint = isTwoPlayer
+                ? num === 1
+                  ? '6に勝つ！'
+                  : num === 6
+                    ? '最強(1に弱)'
+                    : ''
+                : num === 6
+                  ? '最強/被り注意'
+                  : num === 5
+                    ? '狙い目'
+                    : num === 1
+                      ? '超安全'
+                      : '';
+              return (
+                <button
+                  key={num}
+                  type="button"
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    playTapSound();
+                    setSelectedCard(num);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      playTapSound();
+                      setSelectedCard(num);
+                    }
+                  }}
+                  disabled={submitting}
+                  className={`min-h-[82px] rounded-2xl border-2 p-2.5 flex flex-col items-center justify-center gap-1 transition-all touch-manipulation select-none ${
+                    isSelected
+                      ? 'bg-[#FFD000] border-[#D99B00] text-[#10243E] shadow-[0_5px_0_#D99B00] -translate-y-0.5'
+                      : 'bg-white border-[#CFE3F2] text-[#10243E] shadow-[0_3px_0_#CFE3F2] hover:border-[#0095FF] hover:bg-[#EAF7FF]'
+                  }`}
+                >
+                  <span className="font-display text-3xl font-extrabold font-mono leading-none">
+                    {num}
+                  </span>
+                  {hint && (
+                    <span
+                      className={`text-[10px] font-extrabold leading-tight ${
+                        isSelected ? 'text-[#7A3500]' : 'text-[#4A627A]'
+                      }`}
+                    >
+                      {hint}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={handleConfirm}
+            disabled={selectedCard === null || submitting}
+            className={`w-full min-h-[58px] px-6 py-3.5 rounded-2xl font-display text-lg font-extrabold flex items-center justify-center gap-2 transition-all ${
+              selectedCard !== null
+                ? 'toy-btn-mint'
+                : 'bg-[#E3EEF7] text-[#7A90A6] cursor-not-allowed'
+            }`}
+          >
+            {submitting
+              ? '提出中...'
+              : selectedCard !== null
+                ? `カード［${selectedCard}］で勝負する！`
+                : '数字カードを1枚選んでください'}
+          </button>
         </div>
       )}
 
       {error && (
-        <div className="surface-clay rounded-2xl px-4 py-3 text-sm font-medium">{error}</div>
-      )}
-
-      {/* COMPLETED: Winner Banner + Card Reveal */}
-      {battle.status === BattleStatus.COMPLETED && (
-        <div className="space-y-4">
-          {wonBattle ? (
-            <motion.div
-              initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.96 }}
-              animate={{ opacity: 1, scale: 1 }}
-              className="rounded-3xl bg-[#00B894] text-white p-6 text-center space-y-2 shadow-[0_8px_24px_rgba(0,184,148,0.2)]"
-            >
-              <Trophy className="w-10 h-10 mx-auto text-[#FFF4BF]" />
-              <div className="font-display text-xl font-bold">
-                読み勝ち！座席 {battle.targetSeatLabel} を獲得しました
-              </div>
-              {submittedCard != null && (
-                <div className="font-mono tabular-nums text-sm text-[#FFF4BF] font-bold">
-                  あなたの選んだカード：【 {submittedCard} 】
-                </div>
-              )}
-            </motion.div>
-          ) : lostBattle ? (
-            <div className="rounded-3xl bg-[#FAFDFE] p-5 text-center space-y-1.5">
-              <div className="font-display text-lg font-bold text-[#10243E]">
-                今回は座席 {battle.targetSeatLabel} を獲得できませんでした
-              </div>
-              <p className="text-xs sm:text-sm text-[#4A627A]">
-                次の希望受付（または最終ランダム割り当て）で新しい席が決まります。
-              </p>
-            </div>
-          ) : null}
-
-          {podium.length > 0 && (
-            <div className="space-y-2">
-              <div className="text-xs font-bold text-[#7A90A6]">全員のオープン結果</div>
-              <div className="space-y-1.5">
-                {podium.map((entry) => {
-                  const isMe = entry.studentId === myStudentId;
-                  const isWinner = entry.studentId === battle.winnerStudentId;
-                  return (
-                    <div
-                      key={entry.studentId}
-                      className={`rounded-2xl px-4 py-3 flex items-center justify-between gap-2 text-sm ${
-                        isWinner
-                          ? 'bg-[#D2FAEE] font-extrabold text-[#006B56]'
-                          : isMe
-                            ? 'bg-[#D6F0FF] font-bold text-[#005EA8]'
-                            : 'bg-[#FAFDFE] text-[#4A627A]'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="font-mono tabular-nums text-xs font-extrabold w-7 shrink-0">
-                          {entry.submitted ? `${entry.rank}位` : '未'}
-                        </span>
-                        <span className="truncate">
-                          {entry.displayName}
-                          {isMe ? '（あなた）' : ''}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1.5 shrink-0 font-mono tabular-nums">
-                        {entry.submitted && entry.cardNumber != null ? (
-                          <>
-                            <span className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-white/90 text-[#10243E] text-base font-black">
-                              {entry.cardNumber}
-                            </span>
-                            {entry.isGiantKilling ? (
-                              <span className="rounded-md bg-[#FFF4BF] text-[#9A3D00] px-1.5 py-0.5 text-[10px] font-extrabold">
-                                下剋上！
-                              </span>
-                            ) : entry.wonByTiebreak ? (
-                              <span className="rounded-md bg-[#D6F0FF] text-[#005EA8] px-1.5 py-0.5 text-[10px] font-extrabold">
-                                抽選勝利
-                              </span>
-                            ) : entry.isUniqueCard ? (
-                              <span className="rounded-md bg-[#D2FAEE] text-[#006B56] px-1.5 py-0.5 text-[10px] font-extrabold">
-                                {isWinner ? '単独トップ' : 'かぶりなし'}
-                              </span>
-                            ) : (
-                              <span className="rounded-md bg-[#FFC2D4] text-[#A6143C] px-1.5 py-0.5 text-[10px] font-extrabold">
-                                被り
-                              </span>
-                            )}
-                          </>
-                        ) : (
-                          <span className="text-xs text-[#7A90A6]">未提出</span>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+        <div className="rounded-xl bg-[#FFE5EC] border border-[#FF3B6B]/40 px-3 py-2 text-xs font-bold text-[#A6143C] text-center">
+          {error}
         </div>
-      )}
-
-      {/* IN PROGRESS */}
-      {battle.status !== BattleStatus.COMPLETED && (
-        <>
-          {submittedCard != null ? (
-            <motion.div
-              initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="surface-notice rounded-3xl p-6 text-center space-y-3"
-            >
-              <div className="inline-flex items-center gap-1.5 text-sm font-extrabold text-[#006B56]">
-                <CheckCircle2 className="w-5 h-5" />
-                カード【 {submittedCard} 】を伏せて提出しました！
-              </div>
-              <div className="mx-auto w-20 h-24 rounded-2xl bg-[#00B894] text-white flex flex-col items-center justify-center shadow-[0_8px_20px_rgba(0,184,148,0.22)]">
-                <span className="text-[10px] font-bold text-[#FFF4BF]">お宝カード</span>
-                <span className="font-mono tabular-nums text-4xl font-black">{submittedCard}</span>
-              </div>
-              <p className="text-xs text-[#006B56]/80 leading-relaxed">
-                全員が選び終わると一斉オープンして結果が決まります（時間切れ自動失格はありません）。
-              </p>
-            </motion.div>
-          ) : (
-            <div className="space-y-4">
-              <div
-                className="grid grid-cols-3 gap-2.5 sm:gap-3"
-                role="radiogroup"
-                aria-label="お宝カードを選択"
-              >
-                {CARDS.map((card) => {
-                  const isSelected = selectedCard === card;
-                  const subLabel = isDuel
-                    ? card === 1
-                      ? '6に勝つ！'
-                      : card === 6
-                        ? '最強(1に弱い)'
-                        : 'カード'
-                    : card === SCHEMA_LIMITS.UNIQUE_CARD_MAX
-                      ? '最強・人気'
-                      : card === 1
-                        ? '穴場カード'
-                        : 'お宝';
-                  return (
-                    <button
-                      key={card}
-                      type="button"
-                      onClick={() => {
-                        playTapSound();
-                        setSelectedCard(card);
-                      }}
-                      className={`touch-manipulation select-none rounded-2xl min-h-[86px] sm:min-h-[96px] p-3 flex flex-col items-center justify-center gap-1 transition-all active:scale-[0.96] ${
-                        isSelected
-                          ? 'bg-[#00B894] text-white shadow-[0_8px_20px_rgba(0,184,148,0.22)] scale-[1.02]'
-                          : 'bg-[#FAFDFE] text-[#10243E] hover:bg-[#D6F0FF]'
-                      }`}
-                    >
-                      <span className="font-mono tabular-nums text-3xl sm:text-4xl font-black leading-none">
-                        {card}
-                      </span>
-                      <span
-                        className={`text-[10px] sm:text-[11px] font-bold ${
-                          isSelected ? 'text-[#FFF4BF]' : 'text-[#7A90A6]'
-                        }`}
-                      >
-                        {subLabel}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <button
-                type="button"
-                disabled={selectedCard === null || submitting}
-                onClick={() => void handleConfirm()}
-                className="toy-btn-blue touch-manipulation select-none w-full min-h-[64px] rounded-2xl text-lg font-extrabold disabled:opacity-45 disabled:cursor-not-allowed"
-              >
-                {submitting
-                  ? '送信中...'
-                  : selectedCard !== null
-                    ? `カード【 ${selectedCard} 】で勝負する！`
-                    : '1〜6のカードをタップして選択'}
-              </button>
-            </div>
-          )}
-        </>
       )}
     </div>
   );

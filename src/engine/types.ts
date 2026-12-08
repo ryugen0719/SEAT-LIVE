@@ -175,16 +175,18 @@ export interface MemoryGridPuzzle {
 }
 
 export interface OddOneOutQuestion {
-  /** Majority icon placed in 15 of the 16 cells */
+  /** Majority icon placed in all cells except oddIndex */
   baseIcon: MemoryIconId;
   /** Single odd-one-out icon placed at oddIndex */
   oddIcon: MemoryIconId;
-  /** 0..15 index in 4x4 grid */
+  /** 0..(gridCols*gridCols - 1) index in the grid */
   oddIndex: number;
+  /** Grid columns & rows (3 for 3x3 warm-up, 4 for 4x4 main/finale; defaults to 4 for legacy puzzles) */
+  gridCols?: number;
 }
 
 export interface OddOneOutPuzzle {
-  /** 3 sequential 4x4 odd-one-out grids shared fairly by all contenders */
+  /** 3 sequential escalating odd-one-out grids (3x3 -> 4x4 -> 4x4 finale) shared fairly by all contenders */
   questions: OddOneOutQuestion[];
 }
 
@@ -442,7 +444,7 @@ export const MINI_GAME_MODE_DESCRIPTIONS: Record<
   { summary: string; format: string; durationLabel: string }
 > = {
   [MiniGameMode.CHICKEN_STOP]: {
-    summary: '伸びるゲージを100.0%の崖ギリギリでストップ！超えたらドボン。',
+    summary: '毎回スピードが変わるゲージを100.0%の崖ギリギリでストップ！超えたらドボン。',
     format: '全員一斉・度胸勝負',
     durationLabel: '約8秒',
   },
@@ -457,12 +459,12 @@ export const MINI_GAME_MODE_DESCRIPTIONS: Record<
     durationLabel: '約10秒',
   },
   [MiniGameMode.QUICK_DRAW]: {
-    summary: '「かまえて…」から「いま！」の合図で最速タップ！反応速度勝負。',
+    summary: '合図が出た瞬間に最速タップ！合図前のフライングは即失敗の緊張勝負。',
     format: '全員一斉・反射勝負',
     durationLabel: '約8秒',
   },
   [MiniGameMode.ODD_ONE_OUT]: {
-    summary: '16マスから1つだけ違う仲間外れを3問連続で最速タップ！',
+    summary: '3×3から4×4へ進化する全3問で仲間外れを最速発見！誤タップは+0.5秒罰則。',
     format: '全員一斉・観察勝負',
     durationLabel: '約12秒',
   },
@@ -556,6 +558,7 @@ export const SCHEMA_LIMITS = {
   DEFAULT_RPS_TIME_SEC: 30,
   TIMER_TARGET_MS: 5000,
   TIMER_MASK_AFTER_MS: 2000,
+  TIMER_AUTO_STOP_MS: 12000,
   TIMER_MIN_MS: 50,
   TIMER_MAX_MS: 60000,
   CHICKEN_TARGET_TENTHS: 1000, // 100.0%
@@ -564,7 +567,9 @@ export const SCHEMA_LIMITS = {
   UNIQUE_CARD_MAX: 6,
   ODD_ONE_OUT_QUESTION_COUNT: 3,
   ODD_ONE_OUT_GRID_SIZE: 16,
+  ODD_ONE_OUT_PENALTY_MS: 500,
   QUICK_DRAW_PENALTY_MS: 500,
+  QUICK_DRAW_FALSE_START_MS: 60000,
   MEMORY_MEMORIZE_SEC: 8,
   MEMORY_QUESTION_COUNT: 5,
   MEMORY_MIN_TIME_LIMIT_SEC: 45,

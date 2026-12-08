@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { Check, Copy, X, Users, ArrowRight } from 'lucide-react';
+import { Check, Copy, X, Users, ArrowRight, Link2 } from 'lucide-react';
 import { EVENT_STATUS_LABELS, EventStatus, RegistrationMode } from '../../engine/types';
+import { copyTextToClipboard } from '../../utils/clipboard';
+import { playTapSound } from '../../utils/sound';
 
 interface Props {
   title: string;
@@ -57,12 +59,11 @@ export function QrSpotlightModal({
       : 0;
 
   const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(joinUrl);
+    const ok = await copyTextToClipboard(joinUrl);
+    if (ok) {
+      playTapSound();
       setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
-    } catch {
-      // ignore clipboard restriction
+      setTimeout(() => setCopied(false), 2400);
     }
   };
 
@@ -176,37 +177,55 @@ export function QrSpotlightModal({
               </li>
             </ol>
 
-            {/* Utility + Primary Action */}
-            <div className="flex flex-wrap items-center gap-3 pt-2">
-              <button
-                type="button"
-                onClick={handleCopy}
-                className="min-h-[46px] px-4 py-2.5 rounded-xl bg-[#EAF7FF] text-sm font-semibold text-[#10243E] hover:bg-[#D6F0FF] transition-colors inline-flex items-center gap-2 whitespace-nowrap"
-              >
-                {copied ? (
-                  <>
-                    <Check className="w-4 h-4 text-[#00B894]" />
-                    URLをコピーしました
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-4 h-4" />
-                    参加URLをコピー
-                  </>
-                )}
-              </button>
+            {/* Direct URL Preview + One-Tap LINE Copy + Primary Action */}
+            <div className="space-y-3 pt-1">
+              <div className="rounded-xl bg-[#FAFDFE] border border-[#DCEBF7] px-3 py-2 flex items-center gap-2">
+                <Link2 className="w-4 h-4 text-[#0095FF] shrink-0" />
+                <input
+                  type="text"
+                  readOnly
+                  value={joinUrl}
+                  aria-label="生徒参加用URL"
+                  onFocus={(e) => e.currentTarget.select()}
+                  className="w-full bg-transparent text-xs font-mono text-[#4A627A] focus:outline-none truncate"
+                />
+              </div>
 
-              {primaryActionLabel && onPrimaryAction && (
+              <div className="flex flex-wrap items-center gap-3">
                 <button
                   type="button"
-                  disabled={primaryActionDisabled}
-                  onClick={onPrimaryAction}
-                  className="flex-1 min-h-[46px] px-5 py-2.5 rounded-xl bg-[#00B894] text-white text-sm font-bold hover:bg-[#009E7E] disabled:opacity-40 transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap"
+                  onClick={handleCopy}
+                  className={`min-h-[46px] px-4 py-2.5 rounded-xl text-sm font-bold transition-colors inline-flex items-center gap-2 whitespace-nowrap ${
+                    copied
+                      ? 'bg-[#D2FAEE] text-[#006B56]'
+                      : 'bg-[#EAF7FF] text-[#10243E] hover:bg-[#D6F0FF]'
+                  }`}
                 >
-                  <span>{primaryActionLabel}</span>
-                  <ArrowRight className="w-4 h-4" />
+                  {copied ? (
+                    <>
+                      <Check className="w-4 h-4 text-[#00B894]" />
+                      コピー完了！LINEに貼れます
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-4 h-4 text-[#0095FF]" />
+                      参加URLをコピー（LINE用）
+                    </>
+                  )}
                 </button>
-              )}
+
+                {primaryActionLabel && onPrimaryAction && (
+                  <button
+                    type="button"
+                    disabled={primaryActionDisabled}
+                    onClick={onPrimaryAction}
+                    className="flex-1 min-h-[46px] px-5 py-2.5 rounded-xl bg-[#00B894] text-white text-sm font-bold hover:bg-[#009E7E] disabled:opacity-40 transition-colors inline-flex items-center justify-center gap-2 whitespace-nowrap"
+                  >
+                    <span>{primaryActionLabel}</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         </div>
