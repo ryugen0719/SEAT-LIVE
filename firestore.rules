@@ -69,6 +69,8 @@ service cloud.firestore {
         'BATTLE_1',
         'PREFERENCE_2',
         'BATTLE_2',
+        'PREFERENCE_3',
+        'BATTLE_3',
         'FINAL_REVIEW',
         'COMPLETED',
         'CANCELLED'
@@ -80,11 +82,39 @@ service cloud.firestore {
     }
 
     function isValidMiniGameMode(m) {
-      return m in ['RPS', 'NUMBER_CARD', 'TIMER_STOP', 'MEMORY_GRID', 'RANDOM'];
+      return m in [
+        'CHICKEN_STOP',
+        'UNIQUE_CARD',
+        'TIMER_STOP',
+        'QUICK_DRAW',
+        'ODD_ONE_OUT',
+        'RANDOM',
+        'RPS',
+        'NUMBER_CARD',
+        'MEMORY_GRID'
+      ];
     }
 
     function isValidMiniGameType(t) {
-      return t in ['RPS', 'NUMBER_CARD', 'TIMER_STOP', 'MEMORY_GRID'];
+      return t in [
+        'CHICKEN_STOP',
+        'UNIQUE_CARD',
+        'TIMER_STOP',
+        'QUICK_DRAW',
+        'ODD_ONE_OUT',
+        'RPS',
+        'NUMBER_CARD',
+        'MEMORY_GRID'
+      ];
+    }
+
+    function isValidRoundMiniGames(rmg) {
+      return rmg is map
+        && rmg.keys().hasAll(['round1', 'round2', 'round3'])
+        && rmg.keys().hasOnly(['round1', 'round2', 'round3'])
+        && isValidMiniGameMode(rmg.round1)
+        && isValidMiniGameMode(rmg.round2)
+        && isValidMiniGameMode(rmg.round3);
     }
 
     function isValidRegistrationMode(m) {
@@ -140,7 +170,9 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'title', 'classId', 'className', 'hostUid', 'joinCode', 'status', 'round',
-          'rows', 'cols', 'absentSeatPolicy', 'registrationMode', 'miniGameMode', 'preferenceTimeLimitSec', 'rpsTimeLimitSec',
+          'rows', 'cols', 'absentSeatPolicy', 'registrationMode', 'miniGameMode',
+          'roundMiniGames', 'maxRounds', 'maxConsecutiveDraws',
+          'preferenceTimeLimitSec', 'rpsTimeLimitSec',
           'phaseDeadlineMs', 'presentCount', 'availableSeatCount', 'createdAt', 'updatedAt'
         ])
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 80
@@ -149,12 +181,15 @@ service cloud.firestore {
         && data.hostUid is string && data.hostUid == request.auth.uid && isValidId(data.hostUid)
         && isValidJoinCode(data.joinCode)
         && isValidEventStatus(data.status)
-        && data.round is int && data.round >= 0 && data.round <= 2
+        && data.round is int && data.round >= 0 && data.round <= 3
         && data.rows is int && data.rows >= 1 && data.rows <= 12
         && data.cols is int && data.cols >= 1 && data.cols <= 12
         && data.absentSeatPolicy in ['ALL_OPEN', 'LOCK_SPECIFIC']
         && (!('registrationMode' in data) || isValidRegistrationMode(data.registrationMode))
         && (!('miniGameMode' in data) || isValidMiniGameMode(data.miniGameMode))
+        && (!('roundMiniGames' in data) || isValidRoundMiniGames(data.roundMiniGames))
+        && (!('maxRounds' in data) || (data.maxRounds is int && data.maxRounds >= 1 && data.maxRounds <= 3))
+        && (!('maxConsecutiveDraws' in data) || (data.maxConsecutiveDraws is int && data.maxConsecutiveDraws >= 1 && data.maxConsecutiveDraws <= 5))
         && data.preferenceTimeLimitSec is int && data.preferenceTimeLimitSec >= 15 && data.preferenceTimeLimitSec <= 600
         && data.rpsTimeLimitSec is int && data.rpsTimeLimitSec >= 10 && data.rpsTimeLimitSec <= 120
         && (!('phaseDeadlineMs' in data) || data.phaseDeadlineMs == null || data.phaseDeadlineMs is int)
@@ -172,7 +207,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'studentId', 'displayName', 'studentNumber', 'attendance',
           'uid', 'participantStatus', 'reconnectRequestedUid',
-          'hasSubmittedRound1', 'hasSubmittedRound2', 'updatedAt'
+          'hasSubmittedRound1', 'hasSubmittedRound2', 'hasSubmittedRound3', 'updatedAt'
         ])
         && isValidId(data.studentId)
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40
@@ -183,6 +218,7 @@ service cloud.firestore {
         && (!('reconnectRequestedUid' in data) || data.reconnectRequestedUid == null || (data.reconnectRequestedUid is string && data.reconnectRequestedUid.size() >= 1 && data.reconnectRequestedUid.size() <= 128))
         && data.hasSubmittedRound1 is bool
         && data.hasSubmittedRound2 is bool
+        && (!('hasSubmittedRound3' in data) || data.hasSubmittedRound3 is bool)
         && data.updatedAt is timestamp;
     }
 
@@ -207,7 +243,7 @@ service cloud.firestore {
         && data.keys().hasOnly(['studentId', 'uid', 'round', 'seatId', 'submittedAt'])
         && isValidId(data.studentId)
         && data.uid is string && data.uid == request.auth.uid && isValidId(data.uid)
-        && data.round is int && (data.round == 1 || data.round == 2)
+        && data.round is int && (data.round == 1 || data.round == 2 || data.round == 3)
         && isValidId(data.seatId) && data.seatId.size() <= 32
         && data.submittedAt is timestamp;
     }
@@ -223,7 +259,7 @@ service cloud.firestore {
           'matches', 'updatedAt'
         ])
         && isValidId(data.battleId) && data.battleId.size() <= 64
-        && data.round is int && (data.round == 1 || data.round == 2)
+        && data.round is int && (data.round == 1 || data.round == 2 || data.round == 3)
         && isValidId(data.targetSeatId) && data.targetSeatId.size() <= 32
         && data.targetSeatLabel is string && data.targetSeatLabel.size() >= 1 && data.targetSeatLabel.size() <= 20
         && (!('gameType' in data) || isValidMiniGameType(data.gameType))
@@ -240,7 +276,7 @@ service cloud.firestore {
       return data.keys().hasAll(['battleId', 'matchId', 'subRound', 'studentId', 'uid', 'submittedAt'])
         && data.keys().hasOnly([
           'battleId', 'matchId', 'subRound', 'studentId', 'uid',
-          'hand', 'cardNumber', 'elapsedMs', 'memoryScore', 'submittedAt'
+          'hand', 'cardNumber', 'elapsedMs', 'memoryScore', 'chickenTenths', 'submittedAt'
         ])
         && isValidId(data.battleId) && data.battleId.size() <= 64
         && isValidId(data.matchId) && data.matchId.size() <= 64
@@ -248,14 +284,16 @@ service cloud.firestore {
         && isValidId(data.studentId)
         && data.uid is string && data.uid == request.auth.uid && isValidId(data.uid)
         && (!('hand' in data) || data.hand == null || data.hand in ['ROCK', 'PAPER', 'SCISSORS'])
-        && (!('cardNumber' in data) || data.cardNumber == null || (data.cardNumber is int && data.cardNumber >= 1 && data.cardNumber <= 5))
-        && (!('elapsedMs' in data) || data.elapsedMs == null || (data.elapsedMs is int && data.elapsedMs >= 100 && data.elapsedMs <= 60000))
+        && (!('cardNumber' in data) || data.cardNumber == null || (data.cardNumber is int && data.cardNumber >= 1 && data.cardNumber <= 6))
+        && (!('elapsedMs' in data) || data.elapsedMs == null || (data.elapsedMs is int && data.elapsedMs >= 50 && data.elapsedMs <= 60000))
         && (!('memoryScore' in data) || data.memoryScore == null || (data.memoryScore is int && data.memoryScore >= 0 && data.memoryScore <= 5))
+        && (!('chickenTenths' in data) || data.chickenTenths == null || (data.chickenTenths is int && data.chickenTenths >= 0 && data.chickenTenths <= 1300))
         && (
           ('hand' in data && data.hand != null) ||
           ('cardNumber' in data && data.cardNumber != null) ||
           ('elapsedMs' in data && data.elapsedMs != null) ||
-          ('memoryScore' in data && data.memoryScore != null)
+          ('memoryScore' in data && data.memoryScore != null) ||
+          ('chickenTenths' in data && data.chickenTenths != null)
         )
         && data.submittedAt is timestamp;
     }
@@ -362,7 +400,6 @@ service cloud.firestore {
     // =========================================================================
 
     match /events/{eventId} {
-      // Host teacher can list/get own events; signed-in students with joinCode can get specific event
       allow get: if isSignedIn() && isValidId(eventId);
       allow list: if isVerifiedUser() && resource.data.hostUid == request.auth.uid;
 
@@ -391,23 +428,29 @@ service cloud.firestore {
           (
             existing().status == 'SETUP'
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'title', 'rows', 'cols', 'absentSeatPolicy', 'registrationMode', 'miniGameMode', 'preferenceTimeLimitSec',
-              'rpsTimeLimitSec', 'presentCount', 'availableSeatCount', 'status', 'phaseDeadlineMs', 'updatedAt'
+              'title', 'rows', 'cols', 'absentSeatPolicy', 'registrationMode',
+              'miniGameMode', 'roundMiniGames', 'maxRounds', 'maxConsecutiveDraws',
+              'preferenceTimeLimitSec', 'rpsTimeLimitSec', 'presentCount',
+              'availableSeatCount', 'status', 'phaseDeadlineMs', 'updatedAt'
             ])
           ) ||
-          // Action B1: Locking attendance & transitioning out of CHECK_IN (supports SELF_ENTRY final presentCount lock)
+          // Action B1: Locking attendance & live config updates during CHECK_IN
           (
             existing().status == 'CHECK_IN'
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'status', 'round', 'phaseDeadlineMs', 'presentCount', 'updatedAt'
+              'status', 'round', 'phaseDeadlineMs', 'presentCount',
+              'miniGameMode', 'roundMiniGames', 'maxRounds', 'maxConsecutiveDraws',
+              'preferenceTimeLimitSec', 'rpsTimeLimitSec', 'updatedAt'
             ])
           ) ||
-          // Action B2: Phase transitions after CHECK_IN
+          // Action B2: Phase transitions & live pacing/mini-game updates after CHECK_IN
           (
             existing().status != 'SETUP'
             && existing().status != 'CHECK_IN'
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'status', 'round', 'phaseDeadlineMs', 'updatedAt'
+              'status', 'round', 'phaseDeadlineMs',
+              'miniGameMode', 'roundMiniGames', 'maxRounds', 'maxConsecutiveDraws',
+              'preferenceTimeLimitSec', 'rpsTimeLimitSec', 'updatedAt'
             ])
           )
         );
@@ -433,7 +476,6 @@ service cloud.firestore {
           && incoming().studentId == studentId
           && incoming().updatedAt == request.time
           && (
-            // Tier 1: Host teacher adds pre-registered students during SETUP, or adds a student during CHECK_IN in SELF_ENTRY mode
             (
               isEventHost(eventId)
               && (
@@ -445,7 +487,6 @@ service cloud.firestore {
                 )
               )
             ) ||
-            // Tier 2: Signed-in student self-registers their own number & name ONLY during CHECK_IN in SELF_ENTRY mode
             (
               isSignedIn()
               && getEvent(eventId).data.status == 'CHECK_IN'
@@ -457,6 +498,7 @@ service cloud.firestore {
               && incoming().reconnectRequestedUid == null
               && incoming().hasSubmittedRound1 == false
               && incoming().hasSubmittedRound2 == false
+              && (!('hasSubmittedRound3' in incoming()) || incoming().hasSubmittedRound3 == false)
             )
           );
 
@@ -476,16 +518,16 @@ service cloud.firestore {
               && getEvent(eventId).data.status == 'SETUP'
               && incoming().diff(existing()).affectedKeys().hasOnly(['attendance', 'updatedAt'])
             ) ||
-            // Tier 1b: Host approves reconnect or resets device binding (never alters attendance)
+            // Tier 1b: Host approves reconnect or resets device binding
             (
               isEventHost(eventId)
               && incoming().attendance == existing().attendance
               && incoming().diff(existing()).affectedKeys().hasOnly([
                 'uid', 'participantStatus', 'reconnectRequestedUid',
-                'hasSubmittedRound1', 'hasSubmittedRound2', 'updatedAt'
+                'hasSubmittedRound1', 'hasSubmittedRound2', 'hasSubmittedRound3', 'updatedAt'
               ])
             ) ||
-            // Tier 2a: Student initial join (only if PRESENT and unclaimed, not in SETUP)
+            // Tier 2a: Student initial join
             (
               existing().attendance == 'PRESENT'
               && existing().uid == null
@@ -516,7 +558,7 @@ service cloud.firestore {
               && incoming().attendance == existing().attendance
               && incoming().uid == existing().uid
               && incoming().diff(existing()).affectedKeys().hasOnly([
-                'hasSubmittedRound1', 'hasSubmittedRound2', 'updatedAt'
+                'hasSubmittedRound1', 'hasSubmittedRound2', 'hasSubmittedRound3', 'updatedAt'
               ])
             )
           );
@@ -597,7 +639,8 @@ service cloud.firestore {
           && prefId == (incoming().studentId + '_' + string(incoming().round))
           && (
             (incoming().round == 1 && getEvent(eventId).data.status == 'PREFERENCE_1') ||
-            (incoming().round == 2 && getEvent(eventId).data.status == 'PREFERENCE_2')
+            (incoming().round == 2 && getEvent(eventId).data.status == 'PREFERENCE_2') ||
+            (incoming().round == 3 && getEvent(eventId).data.status == 'PREFERENCE_3')
           )
           && exists(/databases/$(database)/documents/events/$(eventId)/participants/$(incoming().studentId))
           && get(/databases/$(database)/documents/events/$(eventId)/participants/$(incoming().studentId)).data.uid == request.auth.uid
@@ -622,14 +665,15 @@ service cloud.firestore {
           )
           && (
             (existing().round == 1 && getEvent(eventId).data.status == 'PREFERENCE_1') ||
-            (existing().round == 2 && getEvent(eventId).data.status == 'PREFERENCE_2')
+            (existing().round == 2 && getEvent(eventId).data.status == 'PREFERENCE_2') ||
+            (existing().round == 3 && getEvent(eventId).data.status == 'PREFERENCE_3')
           );
 
         allow delete: if false;
       }
 
       // -----------------------------------------------------------------------
-      // 3d. Battles (Public Bracket State; Unrevealed Hands in Subcollection)
+      // 3d. Battles (Public Simultaneous Match State; Private Choices Below)
       // -----------------------------------------------------------------------
       match /battles/{battleId} {
         allow get: if isSignedIn() && isValidId(eventId) && isValidId(battleId);
@@ -680,14 +724,14 @@ service cloud.firestore {
             && isValidBattleChoice(incoming())
             && incoming().battleId == battleId
             && incoming().submittedAt == request.time
-            && getEvent(eventId).data.status in ['BATTLE_1', 'BATTLE_2']
+            && getEvent(eventId).data.status in ['BATTLE_1', 'BATTLE_2', 'BATTLE_3']
             && exists(/databases/$(database)/documents/events/$(eventId)/battles/$(battleId))
             && get(/databases/$(database)/documents/events/$(eventId)/battles/$(battleId)).data.status != 'COMPLETED'
             && exists(/databases/$(database)/documents/events/$(eventId)/participants/$(incoming().studentId))
             && get(/databases/$(database)/documents/events/$(eventId)/participants/$(incoming().studentId)).data.uid == request.auth.uid
             && get(/databases/$(database)/documents/events/$(eventId)/participants/$(incoming().studentId)).data.attendance == 'PRESENT';
 
-          // Strictly immutable once submitted (Spec 5-3)
+          // Strictly immutable once submitted
           allow update: if false;
           allow delete: if false;
         }

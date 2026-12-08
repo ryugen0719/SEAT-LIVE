@@ -5,33 +5,36 @@
   --font-sans: "Zen Kaku Gothic New", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  /* SEAT LIVE — "Kokuban & Notebook" Borderless Classroom Color Palette */
-  --color-canvas: #F4F5F2;
+  /* SEAT LIVE — "Clear Chalk & Cobalt Arena" High-Contrast Classroom Palette
+   * 60% Crisp Chalk-Slate Neutrals | 30% Deep Classroom Teal & Surfaces | 10% Cobalt & Vermilion Battle Accents
+   * Engineered for bright classroom projectors & mobile readability (WCAG AA+ & CVD-safe dual coding).
+   */
+  --color-canvas: #F4F6FA;
   --color-surface: #FFFFFF;
-  --color-surface-soft: #EBEEE9;
-  --color-surface-hover: #E1E6DE;
+  --color-surface-soft: #E9EEF5;
+  --color-surface-hover: #DCE4F0;
 
-  --color-ink: #1D2622;
-  --color-ink-secondary: #4C5953;
-  --color-ink-muted: #6F7D77;
+  --color-ink: #0F172A;
+  --color-ink-secondary: #475569;
+  --color-ink-muted: #64748B;
 
-  --color-primary: #1F5E4B;
-  --color-primary-hover: #184C3C;
-  --color-primary-soft: #E2F0EB;
-  --color-primary-ink: #144335;
+  --color-primary: #0F766E;
+  --color-primary-hover: #115E59;
+  --color-primary-soft: #D9F5EE;
+  --color-primary-ink: #0D524C;
 
-  --color-sky: #2866A8;
-  --color-sky-hover: #1F548E;
-  --color-sky-soft: #E6F0FA;
-  --color-sky-ink: #1A4677;
+  --color-sky: #2563EB;
+  --color-sky-hover: #1D4ED8;
+  --color-sky-soft: #DBEAFE;
+  --color-sky-ink: #1E40AF;
 
-  --color-warm: #C77A14;
-  --color-warm-soft: #FDF0DA;
-  --color-warm-ink: #7A4707;
+  --color-warm: #EA580C;
+  --color-warm-soft: #FFEDD5;
+  --color-warm-ink: #9A3412;
 
-  --color-clay: #9E5238;
-  --color-clay-soft: #F9ECE7;
-  --color-clay-ink: #7A3B26;
+  --color-clay: #BE123C;
+  --color-clay-soft: #FFE4E6;
+  --color-clay-ink: #9F1239;
 }
 
 @layer base {
@@ -56,16 +59,16 @@
   }
 }
 
-/* Borderless Tonal Surfaces (zero outline borders — depth via warm tone & whisper shadow) */
+/* Clean Tonal Surfaces (depth via crisp cool-slate tone & soft ambient lift) */
 @layer components {
   .surface-card {
     background-color: var(--color-surface);
-    box-shadow: 0 2px 14px rgba(29, 38, 34, 0.045);
+    box-shadow: 0 2px 14px rgba(15, 23, 42, 0.055);
   }
 
   .surface-elevated {
     background-color: var(--color-surface);
-    box-shadow: 0 12px 36px rgba(29, 38, 34, 0.09);
+    box-shadow: 0 12px 36px rgba(15, 23, 42, 0.11);
   }
 
   .surface-well {
@@ -101,7 +104,7 @@
   .input-well:focus {
     background-color: var(--color-surface);
     outline: none;
-    box-shadow: 0 0 0 2px rgba(31, 94, 75, 0.35), 0 2px 10px rgba(29, 38, 34, 0.06);
+    box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.38), 0 2px 10px rgba(15, 23, 42, 0.07);
   }
 }
 

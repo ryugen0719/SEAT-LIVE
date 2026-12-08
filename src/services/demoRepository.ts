@@ -18,19 +18,25 @@ import {
   BattleStatus,
   Classroom,
   ClassStudent,
+  DEFAULT_ROUND_MINI_GAMES,
   EventParticipant,
   EventSeat,
   EventStatus,
+  getRoundMiniGameMode,
   isGroupMiniGame,
   makeSeatId,
   makeSeatLabel,
   makeSelfEntryStudentId,
   MiniGameType,
+  parseMaxConsecutiveDraws,
+  parseMaxRounds,
   parseMiniGameMode,
   parseMiniGameType,
   parseRegistrationMode,
+  parseRoundMiniGames,
   ParticipantStatus,
   RegistrationMode,
+  RoundNumber,
   RpsHand,
   SCHEMA_LIMITS,
   SeatAssignment,
@@ -43,6 +49,7 @@ import {
   CreateEventInput,
   EventBundle,
   JoinResult,
+  LiveEventConfigUpdate,
   SeatLiveRepository,
 } from './storeTypes';
 
@@ -228,11 +235,17 @@ export const demoRepository: SeatLiveRepository = {
       const db = loadState();
       const list = Object.values(db.events)
         .filter((e) => e.hostUid === hostUid)
-        .map((e) => ({
-          ...e,
-          miniGameMode: parseMiniGameMode(e.miniGameMode),
-          registrationMode: parseRegistrationMode(e.registrationMode),
-        }))
+        .map((e) => {
+          const mg = parseMiniGameMode(e.miniGameMode);
+          return {
+            ...e,
+            miniGameMode: mg,
+            roundMiniGames: parseRoundMiniGames(e.roundMiniGames, mg),
+            maxRounds: parseMaxRounds(e.maxRounds),
+            maxConsecutiveDraws: parseMaxConsecutiveDraws(e.maxConsecutiveDraws),
+            registrationMode: parseRegistrationMode(e.registrationMode),
+          };
+        })
         .sort((a, b) => b.createdAtMs - a.createdAtMs);
       onData(list);
     };
@@ -261,6 +274,7 @@ export const demoRepository: SeatLiveRepository = {
           reconnectRequestedUid: null,
           hasSubmittedRound1: false,
           hasSubmittedRound2: false,
+          hasSubmittedRound3: false,
           updatedAtMs: now,
         }));
 
@@ -281,6 +295,13 @@ export const demoRepository: SeatLiveRepository = {
       }
     }
 
+    const roundMiniGames = parseRoundMiniGames(
+      input.roundMiniGames ?? DEFAULT_ROUND_MINI_GAMES,
+      input.miniGameMode,
+    );
+    const maxRounds = parseMaxRounds(input.maxRounds);
+    const maxConsecutiveDraws = parseMaxConsecutiveDraws(input.maxConsecutiveDraws);
+
     const event: SeatEvent = {
       id,
       title: input.title.trim().slice(0, SCHEMA_LIMITS.EVENT_TITLE_MAX),
@@ -294,7 +315,10 @@ export const demoRepository: SeatLiveRepository = {
       cols: input.classroom.cols,
       absentSeatPolicy: input.absentSeatPolicy,
       registrationMode: input.registrationMode,
-      miniGameMode: input.miniGameMode,
+      miniGameMode: roundMiniGames.round1,
+      roundMiniGames,
+      maxRounds,
+      maxConsecutiveDraws,
       preferenceTimeLimitSec: input.preferenceTimeLimitSec,
       rpsTimeLimitSec: input.rpsTimeLimitSec,
       phaseDeadlineMs: null,
@@ -325,11 +349,17 @@ export const demoRepository: SeatLiveRepository = {
       const allChoices = db.choices[eventId] ?? [];
 
       const normalizedEvent = evt
-        ? {
-            ...evt,
-            miniGameMode: parseMiniGameMode(evt.miniGameMode),
-            registrationMode: parseRegistrationMode(evt.registrationMode),
-          }
+        ? (() => {
+            const mg = parseMiniGameMode(evt.miniGameMode);
+            return {
+              ...evt,
+              miniGameMode: mg,
+              roundMiniGames: parseRoundMiniGames(evt.roundMiniGames, mg),
+              maxRounds: parseMaxRounds(evt.maxRounds),
+              maxConsecutiveDraws: parseMaxConsecutiveDraws(evt.maxConsecutiveDraws),
+              registrationMode: parseRegistrationMode(evt.registrationMode),
+            };
+          })()
         : null;
       const normalizedBattles = (db.battles[eventId] ?? []).map((b) => ({
         ...b,
@@ -338,7 +368,6 @@ export const demoRepository: SeatLiveRepository = {
 
       const bundle: EventBundle = {
         event: normalizedEvent,
-        // Mirror Firestore privacy rule: students NEVER receive absent participants
         participants:
           role === 'teacher'
             ? allParticipants
@@ -346,7 +375,6 @@ export const demoRepository: SeatLiveRepository = {
         seats: db.seats[eventId] ?? [],
         battles: normalizedBattles,
         assignments: db.assignments[eventId] ?? [],
-        // Mirror Firestore privacy rule: students ONLY receive own preferences & own choices
         preferences: role === 'teacher' ? allPrefs : allPrefs.filter((p) => p.uid === viewerUid),
         choices: role === 'teacher' ? allChoices : allChoices.filter((c) => c.uid === viewerUid),
       };
@@ -399,6 +427,34 @@ export const demoRepository: SeatLiveRepository = {
     saveState(db);
   },
 
+  async updateLiveEventConfig(eventId: string, config: LiveEventConfigUpdate) {
+    const db = loadState();
+    const evt = db.events[eventId];
+    if (!evt || evt.status === EventStatus.COMPLETED || evt.status === EventStatus.CANCELLED) return;
+    const nextRoundMiniGames = config.roundMiniGames ?? evt.roundMiniGames;
+    db.events[eventId] = {
+      ...evt,
+      ...config,
+      roundMiniGames: nextRoundMiniGames,
+      miniGameMode: config.miniGameMode ?? nextRoundMiniGames?.round1 ?? evt.miniGameMode,
+      updatedAtMs: Date.now(),
+    };
+    saveState(db);
+  },
+
+  async extendPhaseDeadline(eventId: string, extraSec: number) {
+    const db = loadState();
+    const evt = db.events[eventId];
+    if (!evt || evt.status === EventStatus.COMPLETED || evt.status === EventStatus.CANCELLED) return;
+    const base = Math.max(Date.now(), evt.phaseDeadlineMs ?? Date.now());
+    db.events[eventId] = {
+      ...evt,
+      phaseDeadlineMs: base + Math.max(10, Math.trunc(extraSec)) * 1000,
+      updatedAtMs: Date.now(),
+    };
+    saveState(db);
+  },
+
   async addManualParticipant(eventId, studentNumber, displayName) {
     const db = loadState();
     const evt = db.events[eventId];
@@ -430,6 +486,7 @@ export const demoRepository: SeatLiveRepository = {
         reconnectRequestedUid: null,
         hasSubmittedRound1: false,
         hasSubmittedRound2: false,
+        hasSubmittedRound3: false,
         updatedAtMs: Date.now(),
       },
     ].sort((a, b) => a.studentNumber - b.studentNumber);
@@ -476,7 +533,12 @@ export const demoRepository: SeatLiveRepository = {
     const db = loadState();
     const evt = db.events[eventId];
     if (!evt) throw new Error('イベントが見つかりません。');
-    const target = round === 1 ? EventStatus.PREFERENCE_1 : EventStatus.PREFERENCE_2;
+    const target =
+      round === 1
+        ? EventStatus.PREFERENCE_1
+        : round === 2
+          ? EventStatus.PREFERENCE_2
+          : EventStatus.PREFERENCE_3;
     const incompleteBattles = (db.battles[eventId] ?? []).filter(
       (b) => b.status !== BattleStatus.COMPLETED,
     ).length;
@@ -510,7 +572,12 @@ export const demoRepository: SeatLiveRepository = {
     const db = loadState();
     const evt = db.events[eventId];
     if (!evt) throw new Error('イベントが見つかりません。');
-    const expected = round === 1 ? EventStatus.PREFERENCE_1 : EventStatus.PREFERENCE_2;
+    const expected =
+      round === 1
+        ? EventStatus.PREFERENCE_1
+        : round === 2
+          ? EventStatus.PREFERENCE_2
+          : EventStatus.PREFERENCE_3;
     if (evt.status !== expected) throw new Error('希望受付中ではありません。');
 
     const now = Date.now();
@@ -518,6 +585,7 @@ export const demoRepository: SeatLiveRepository = {
     const seats = db.seats[eventId] ?? [];
     const preferences = db.preferences[eventId] ?? [];
     const existingAssignments = db.assignments[eventId] ?? [];
+    const maxRounds = parseMaxRounds(evt.maxRounds);
 
     const result = resolvePreferencesRound({
       round,
@@ -526,7 +594,7 @@ export const demoRepository: SeatLiveRepository = {
       preferences,
       existingAssignments,
       rpsTimeLimitSec: evt.rpsTimeLimitSec,
-      miniGameMode: parseMiniGameMode(evt.miniGameMode),
+      miniGameMode: getRoundMiniGameMode(evt, round),
       nowMs: now,
     });
 
@@ -547,20 +615,28 @@ export const demoRepository: SeatLiveRepository = {
     db.battles[eventId] = [...(db.battles[eventId] ?? []), ...result.newBattles];
 
     let nextStatus: EventStatus;
+    let nextRound: RoundNumber = round;
     if (result.newBattles.length > 0) {
-      nextStatus = round === 1 ? EventStatus.BATTLE_1 : EventStatus.BATTLE_2;
-    } else if (round === 1 && nextAssignments.length < evt.presentCount) {
-      nextStatus = EventStatus.PREFERENCE_2;
+      nextStatus =
+        round === 1
+          ? EventStatus.BATTLE_1
+          : round === 2
+            ? EventStatus.BATTLE_2
+            : EventStatus.BATTLE_3;
+    } else if (nextAssignments.length < evt.presentCount && round < maxRounds) {
+      nextRound = (round + 1) as RoundNumber;
+      nextStatus = nextRound === 2 ? EventStatus.PREFERENCE_2 : EventStatus.PREFERENCE_3;
     } else {
       nextStatus = EventStatus.FINAL_REVIEW;
     }
 
+    const isNextPref =
+      nextStatus === EventStatus.PREFERENCE_2 || nextStatus === EventStatus.PREFERENCE_3;
     db.events[eventId] = {
       ...evt,
       status: nextStatus,
-      round: nextStatus === EventStatus.PREFERENCE_2 ? 2 : round,
-      phaseDeadlineMs:
-        nextStatus === EventStatus.PREFERENCE_2 ? now + evt.preferenceTimeLimitSec * 1000 : null,
+      round: nextRound,
+      phaseDeadlineMs: isNextPref ? now + evt.preferenceTimeLimitSec * 1000 : null,
       updatedAtMs: now,
     };
     saveState(db);
@@ -588,7 +664,8 @@ export const demoRepository: SeatLiveRepository = {
 
     const allChoices = db.choices[eventId] ?? [];
     const now = Date.now();
-    const timedOut = forceTimeout || (activeMatch.deadlineMs !== null && now >= activeMatch.deadlineMs);
+    // Never auto-forfeit by wall clock! Only resolve when all submit OR teacher clicks forceTimeout.
+    const timedOut = forceTimeout;
     const allSubmitted = areAllActiveMatchChoicesSubmitted(battle, activeMatch, allChoices);
     if (!allSubmitted && !timedOut) return;
 
@@ -602,6 +679,7 @@ export const demoRepository: SeatLiveRepository = {
       participantNames,
       timedOut,
       rpsTimeLimitSec: evt.rpsTimeLimitSec,
+      maxConsecutiveDraws: parseMaxConsecutiveDraws(evt.maxConsecutiveDraws),
       nowMs: now,
     });
     if (outcome.outcome === 'WAITING') return;
@@ -981,6 +1059,7 @@ export const demoRepository: SeatLiveRepository = {
         reconnectRequestedUid: null,
         hasSubmittedRound1: false,
         hasSubmittedRound2: false,
+        hasSubmittedRound3: false,
         updatedAtMs: Date.now(),
       },
     ].sort((a, b) => a.studentNumber - b.studentNumber);
@@ -996,7 +1075,12 @@ export const demoRepository: SeatLiveRepository = {
   async submitPreference(eventId, studentId, studentUid, round, seatId) {
     const db = loadState();
     const evt = db.events[eventId];
-    const expected = round === 1 ? EventStatus.PREFERENCE_1 : EventStatus.PREFERENCE_2;
+    const expected =
+      round === 1
+        ? EventStatus.PREFERENCE_1
+        : round === 2
+          ? EventStatus.PREFERENCE_2
+          : EventStatus.PREFERENCE_3;
     if (!evt || evt.status !== expected) {
       throw new Error('希望受付期間外のため送信できません。');
     }
@@ -1015,7 +1099,11 @@ export const demoRepository: SeatLiveRepository = {
       p.studentId === studentId
         ? {
             ...p,
-            ...(round === 1 ? { hasSubmittedRound1: true } : { hasSubmittedRound2: true }),
+            ...(round === 1
+              ? { hasSubmittedRound1: true }
+              : round === 2
+                ? { hasSubmittedRound2: true }
+                : { hasSubmittedRound3: true }),
             updatedAtMs: Date.now(),
           }
         : p,
@@ -1042,7 +1130,10 @@ export const demoRepository: SeatLiveRepository = {
         hand: payload.hand ?? null,
         cardNumber:
           typeof payload.cardNumber === 'number'
-            ? Math.max(1, Math.min(5, Math.round(payload.cardNumber)))
+            ? Math.max(
+                SCHEMA_LIMITS.UNIQUE_CARD_MIN,
+                Math.min(SCHEMA_LIMITS.UNIQUE_CARD_MAX, Math.round(payload.cardNumber)),
+              )
             : null,
         elapsedMs:
           typeof payload.elapsedMs === 'number'
@@ -1054,6 +1145,10 @@ export const demoRepository: SeatLiveRepository = {
         memoryScore:
           typeof payload.memoryScore === 'number'
             ? Math.max(0, Math.min(SCHEMA_LIMITS.MEMORY_QUESTION_COUNT, Math.round(payload.memoryScore)))
+            : null,
+        chickenTenths:
+          typeof payload.chickenTenths === 'number'
+            ? Math.max(0, Math.min(SCHEMA_LIMITS.CHICKEN_MAX_TENTHS, Math.round(payload.chickenTenths)))
             : null,
         submittedAtMs: Date.now(),
       },
@@ -1152,7 +1247,7 @@ export const demoRepository: SeatLiveRepository = {
 
     async simulateOtherStudentsPreferences(
       eventId: string,
-      round: 1 | 2,
+      round: RoundNumber,
       excludeStudentId?: string,
     ) {
       const db = loadState();
@@ -1176,11 +1271,9 @@ export const demoRepository: SeatLiveRepository = {
           !alreadySubmittedIds.has(p.studentId),
       );
 
-      // Leave 2 students intentionally unsubmitted in Round 1 to demonstrate Spec 4-3
       const submitters = round === 1 && eligible.length > 5 ? eligible.slice(0, -2) : eligible;
       const now = Date.now();
 
-      // If the tester student already picked a seat, put 1-2 other students on that same seat so they experience RPS!
       const excludedPref = excludeStudentId
         ? existingPrefs.find((p) => p.round === round && p.studentId === excludeStudentId)
         : undefined;
@@ -1191,10 +1284,8 @@ export const demoRepository: SeatLiveRepository = {
       submitters.forEach((student, idx) => {
         let targetSeatId: string;
         if (excludedPref && idx < 2 && round === 1) {
-          // Create a 3-person tournament on the tester's chosen seat
           targetSeatId = excludedPref.seatId;
         } else if (idx < 3 && seats.length > 2) {
-          // Create a 3-person contested seat at the back-left corner (popular seat!)
           targetSeatId = seats[seats.length - 1].seatId;
         } else {
           targetSeatId = seats[secureRandomInt(seats.length)].seatId;
@@ -1216,7 +1307,11 @@ export const demoRepository: SeatLiveRepository = {
         if (!submittedIds.has(p.studentId)) return p;
         return {
           ...p,
-          ...(round === 1 ? { hasSubmittedRound1: true } : { hasSubmittedRound2: true }),
+          ...(round === 1
+            ? { hasSubmittedRound1: true }
+            : round === 2
+              ? { hasSubmittedRound2: true }
+              : { hasSubmittedRound3: true }),
           updatedAtMs: now,
         };
       });
@@ -1245,7 +1340,9 @@ export const demoRepository: SeatLiveRepository = {
           const choiceId = `${active.matchId}_${active.subRound}_${pid}`;
           if (existingChoices.some((c) => c.id === choiceId)) continue;
 
-          if (gameType === MiniGameType.NUMBER_CARD) {
+          if (gameType === MiniGameType.CHICKEN_STOP) {
+            // Realistic gauge stops around 76.0%..104.0% (occasional dramatic burst!)
+            const simulatedTenths = 760 + secureRandomInt(281);
             existingChoices.push({
               id: choiceId,
               battleId: battle.battleId,
@@ -1253,11 +1350,21 @@ export const demoRepository: SeatLiveRepository = {
               subRound: active.subRound,
               studentId: pid,
               uid: `demo_uid_${pid}`,
-              cardNumber: 1 + secureRandomInt(5),
+              chickenTenths: simulatedTenths,
+              submittedAtMs: now,
+            });
+          } else if (gameType === MiniGameType.UNIQUE_CARD) {
+            existingChoices.push({
+              id: choiceId,
+              battleId: battle.battleId,
+              matchId: active.matchId,
+              subRound: active.subRound,
+              studentId: pid,
+              uid: `demo_uid_${pid}`,
+              cardNumber: 1 + secureRandomInt(6),
               submittedAtMs: now,
             });
           } else if (gameType === MiniGameType.TIMER_STOP) {
-            // Human-like timing around 5000ms (4250ms..5750ms)
             const simulatedMs = 4250 + secureRandomInt(1501);
             existingChoices.push({
               id: choiceId,
@@ -1269,8 +1376,44 @@ export const demoRepository: SeatLiveRepository = {
               elapsedMs: simulatedMs,
               submittedAtMs: now,
             });
+          } else if (gameType === MiniGameType.QUICK_DRAW) {
+            const simulatedMs = 190 + secureRandomInt(290);
+            existingChoices.push({
+              id: choiceId,
+              battleId: battle.battleId,
+              matchId: active.matchId,
+              subRound: active.subRound,
+              studentId: pid,
+              uid: `demo_uid_${pid}`,
+              elapsedMs: simulatedMs,
+              submittedAtMs: now,
+            });
+          } else if (gameType === MiniGameType.ODD_ONE_OUT) {
+            const simulatedScore = 2 + secureRandomInt(2); // 2 or 3 out of 3
+            const simulatedMs = 4200 + secureRandomInt(7500);
+            existingChoices.push({
+              id: choiceId,
+              battleId: battle.battleId,
+              matchId: active.matchId,
+              subRound: active.subRound,
+              studentId: pid,
+              uid: `demo_uid_${pid}`,
+              memoryScore: simulatedScore,
+              elapsedMs: simulatedMs,
+              submittedAtMs: now,
+            });
+          } else if (gameType === MiniGameType.NUMBER_CARD) {
+            existingChoices.push({
+              id: choiceId,
+              battleId: battle.battleId,
+              matchId: active.matchId,
+              subRound: active.subRound,
+              studentId: pid,
+              uid: `demo_uid_${pid}`,
+              cardNumber: 1 + secureRandomInt(5),
+              submittedAtMs: now,
+            });
           } else if (gameType === MiniGameType.MEMORY_GRID) {
-            // Human-like score (2..5 out of 5) & quiz duration (6500ms..16500ms)
             const simulatedScore = 2 + secureRandomInt(4);
             const simulatedMs = 6500 + secureRandomInt(10001);
             existingChoices.push({

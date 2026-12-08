@@ -70,7 +70,7 @@
     },
     "SeatEvent": {
       "title": "SeatEvent",
-      "description": "A seat-change event with explicit state machine status.",
+      "description": "A seat-change event with explicit state machine status up to 3 preference/battle rounds.",
       "type": "object",
       "properties": {
         "title": {
@@ -110,6 +110,8 @@
             "BATTLE_1",
             "PREFERENCE_2",
             "BATTLE_2",
+            "PREFERENCE_3",
+            "BATTLE_3",
             "FINAL_REVIEW",
             "COMPLETED",
             "CANCELLED"
@@ -135,8 +137,30 @@
         },
         "miniGameMode": {
           "type": "string",
-          "enum": ["RPS", "NUMBER_CARD", "TIMER_STOP", "MEMORY_GRID", "RANDOM"],
-          "description": "Teacher-selected mini-game mode for contested seats."
+          "enum": [
+            "CHICKEN_STOP",
+            "UNIQUE_CARD",
+            "TIMER_STOP",
+            "QUICK_DRAW",
+            "ODD_ONE_OUT",
+            "RANDOM",
+            "RPS",
+            "NUMBER_CARD",
+            "MEMORY_GRID"
+          ],
+          "description": "Primary/fallback mini-game mode for contested seats."
+        },
+        "roundMiniGames": {
+          "type": "object",
+          "description": "Per-round mini-game mode selection (round1, round2, round3)."
+        },
+        "maxRounds": {
+          "type": "number",
+          "description": "Maximum number of preference rounds (1-3)."
+        },
+        "maxConsecutiveDraws": {
+          "type": "number",
+          "description": "Maximum consecutive rematches on collision/draw before fair RNG tiebreak (1-5)."
         },
         "preferenceTimeLimitSec": {
           "type": "number"
@@ -249,6 +273,9 @@
         "hasSubmittedRound2": {
           "type": "boolean"
         },
+        "hasSubmittedRound3": {
+          "type": "boolean"
+        },
         "updatedAt": {
           "type": "string",
           "format": "date-time"
@@ -307,7 +334,7 @@
     },
     "SeatPreference": {
       "title": "SeatPreference",
-      "description": "Private seat preference submitted by a student for round 1 or 2.",
+      "description": "Private seat preference submitted by a student for round 1, 2, or 3.",
       "type": "object",
       "properties": {
         "studentId": {
@@ -340,7 +367,7 @@
     },
     "SeatBattle": {
       "title": "SeatBattle",
-      "description": "Public RPS battle/tournament state for a contested seat.",
+      "description": "Public simultaneous mini-game battle state for a contested seat.",
       "type": "object",
       "properties": {
         "battleId": {
@@ -365,7 +392,16 @@
         },
         "gameType": {
           "type": "string",
-          "enum": ["RPS", "NUMBER_CARD", "TIMER_STOP", "MEMORY_GRID"],
+          "enum": [
+            "CHICKEN_STOP",
+            "UNIQUE_CARD",
+            "TIMER_STOP",
+            "QUICK_DRAW",
+            "ODD_ONE_OUT",
+            "RPS",
+            "NUMBER_CARD",
+            "MEMORY_GRID"
+          ],
           "description": "Concrete mini-game assigned to this contested seat."
         },
         "participantIds": {
@@ -404,7 +440,7 @@
     },
     "BattleChoice": {
       "title": "BattleChoice",
-      "description": "Private, immutable RPS hand submitted by a student for a battle match sub-round.",
+      "description": "Private, immutable mini-game submission by a student for a battle match sub-round.",
       "type": "object",
       "properties": {
         "battleId": {
@@ -440,15 +476,19 @@
         },
         "cardNumber": {
           "type": "number",
-          "description": "Chosen card 1-5 for NUMBER_CARD mini-game."
+          "description": "Chosen card 1-6 for UNIQUE_CARD (or 1-5 legacy NUMBER_CARD)."
         },
         "elapsedMs": {
           "type": "number",
-          "description": "Measured milliseconds (100-60000) for TIMER_STOP or MEMORY_GRID tiebreak."
+          "description": "Measured milliseconds (50-60000) for TIMER_STOP, QUICK_DRAW, ODD_ONE_OUT, or legacy MEMORY_GRID."
         },
         "memoryScore": {
           "type": "number",
-          "description": "Correct answers out of 5 (0-5) for MEMORY_GRID mini-game."
+          "description": "Correct answers (0-5) for ODD_ONE_OUT (0-3) or legacy MEMORY_GRID (0-5)."
+        },
+        "chickenTenths": {
+          "type": "number",
+          "description": "Stopped gauge value in tenths of a percent (0-1300 => 0.0%-130.0%) for CHICKEN_STOP."
         },
         "submittedAt": {
           "type": "string",
@@ -533,11 +573,11 @@
     },
     "/events/{eventId}/battles/{battleId}": {
       "schema": { "$ref": "#/entities/SeatBattle" },
-      "description": "Contested seat RPS battle and tournament state."
+      "description": "Contested seat simultaneous mini-game battle state."
     },
     "/events/{eventId}/battles/{battleId}/choices/{choiceId}": {
       "schema": { "$ref": "#/entities/BattleChoice" },
-      "description": "Private immutable RPS hand choices readable only by submitter and host teacher."
+      "description": "Private immutable mini-game choices readable only by submitter and host teacher."
     },
     "/events/{eventId}/assignments/{studentId}": {
       "schema": { "$ref": "#/entities/SeatAssignment" },

@@ -8,13 +8,14 @@ import {
   IntegrityCheckItem,
   IntegrityReport,
   MiniGameMode,
+  RoundNumber,
   SeatAssignment,
   SeatBattle,
   SeatPreference,
 } from './types';
 
 export interface ResolveRoundInput {
-  round: 1 | 2;
+  round: RoundNumber;
   participants: EventParticipant[];
   seats: EventSeat[];
   preferences: SeatPreference[];
@@ -32,7 +33,7 @@ export interface ResolveRoundOutput {
 }
 
 /**
- * Processes all preferences submitted for Round 1 or Round 2 (Spec 5-2, 6-1):
+ * Processes all preferences submitted for Round 1, Round 2, or Round 3:
  * - Excludes absent students and already-assigned students.
  * - Excludes disabled seats and already-assigned seats.
  * - 1 valid applicant -> immediate PREFERENCE assignment.
@@ -47,7 +48,7 @@ export function resolvePreferencesRound(input: ResolveRoundInput): ResolveRoundO
     preferences,
     existingAssignments,
     rpsTimeLimitSec,
-    miniGameMode = MiniGameMode.RPS,
+    miniGameMode = MiniGameMode.UNIQUE_CARD,
     nowMs,
     rng = secureRandomInt,
   } = input;

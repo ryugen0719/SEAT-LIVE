@@ -19,17 +19,23 @@ import {
   Maximize2,
   UserPlus,
   Trash2,
+  Clock,
+  Plus,
 } from 'lucide-react';
 import { verifyDataIntegrity } from '../../engine/allocation';
 import { areAllActiveMatchChoicesSubmitted, isGiantKilling } from '../../engine/rps';
 import { isAttendanceEditable, isEventReadOnly } from '../../engine/stateMachine';
 import {
+  ACTIVE_MINI_GAME_MODES,
   ASSIGNMENT_TYPE_LABELS,
   AttendanceStatus,
   BattleStatus,
   EVENT_STATUS_LABELS,
   EventSeat,
   EventStatus,
+  getCurrentRoundNumber,
+  getRoundMiniGameMode,
+  GroupMatchResultEntry,
   isGroupMiniGame,
   MatchResolution,
   MINI_GAME_LABELS,
@@ -39,6 +45,8 @@ import {
   normalizeStudentNumberInput,
   ParticipantStatus,
   RegistrationMode,
+  RoundMiniGames,
+  RoundNumber,
   RPS_HAND_LABELS,
   SCHEMA_LIMITS,
 } from '../../engine/types';
@@ -46,7 +54,7 @@ import { EventBundle, SeatLiveRepository } from '../../services/storeTypes';
 import { formatUserErrorMessage } from '../../utils/errorFormat';
 import { CountdownTimer } from '../CountdownTimer';
 import { PhaseProgressBar } from '../PhaseProgressBar';
-import { SeatMap } from '../SeatMap';
+import { SeatBattleOverlay, SeatMap } from '../SeatMap';
 import { QrSpotlightModal } from './QrSpotlightModal';
 import { ProjectorStageModal } from './ProjectorStageModal';
 import { playConfirmSound, playWinSound } from '../../utils/sound';
@@ -58,6 +66,40 @@ interface Props {
   onBack: () => void;
   onOpenStudentPreview?: (joinCode: string) => void;
   demoActiveStudentId?: string | null;
+}
+
+function formatGroupResultScore(gameType: MiniGameType, entry: GroupMatchResultEntry): string {
+  if (!entry.submitted) return '未提出';
+  if (gameType === MiniGameType.CHICKEN_STOP && entry.chickenTenths != null) {
+    const pct = `${(entry.chickenTenths / 10).toFixed(1)}%`;
+    return entry.isBurst ? `ドボン ${pct}` : `${pct}（セーフ）`;
+  }
+  if (gameType === MiniGameType.UNIQUE_CARD && entry.cardNumber != null) {
+    const tag = entry.isGiantKilling
+      ? '下剋上！'
+      : entry.wonByTiebreak
+        ? '抽選'
+        : entry.isUniqueCard
+          ? '単独'
+          : '被り';
+    return `カード［${entry.cardNumber}］${tag}`;
+  }
+  if (gameType === MiniGameType.TIMER_STOP && entry.elapsedMs != null) {
+    const sign = entry.elapsedMs >= SCHEMA_LIMITS.TIMER_TARGET_MS ? '+' : '-';
+    const diff = (Math.abs(entry.elapsedMs - SCHEMA_LIMITS.TIMER_TARGET_MS) / 1000).toFixed(2);
+    return `${(entry.elapsedMs / 1000).toFixed(2)}秒（誤差 ${sign}${diff}秒）`;
+  }
+  if (gameType === MiniGameType.QUICK_DRAW && entry.elapsedMs != null) {
+    return `${(entry.elapsedMs / 1000).toFixed(3)}秒`;
+  }
+  if (gameType === MiniGameType.ODD_ONE_OUT) {
+    return `${entry.memoryScore ?? 0} / ${SCHEMA_LIMITS.ODD_ONE_OUT_QUESTION_COUNT}問${
+      entry.elapsedMs != null ? ` (${(entry.elapsedMs / 1000).toFixed(2)}秒)` : ''
+    }`;
+  }
+  return `${entry.memoryScore ?? 0} / ${SCHEMA_LIMITS.MEMORY_QUESTION_COUNT}問${
+    entry.elapsedMs != null ? ` (${(entry.elapsedMs / 1000).toFixed(1)}秒)` : ''
+  }`;
 }
 
 export function TeacherEventConsole({
@@ -101,12 +143,13 @@ export function TeacherEventConsole({
     }
   }, [bundle?.event?.status]);
 
-  // Host auto-resolution engine for all 4 mini-games (both 1v1 and simultaneous group matches)
+  // Host auto-resolution engine: ONLY triggers when 100% of match participants submit (ZERO auto-forfeit)
   useEffect(() => {
     if (!bundle?.event) return;
     if (
       bundle.event.status !== EventStatus.BATTLE_1 &&
-      bundle.event.status !== EventStatus.BATTLE_2
+      bundle.event.status !== EventStatus.BATTLE_2 &&
+      bundle.event.status !== EventStatus.BATTLE_3
     ) {
       return;
     }
@@ -156,7 +199,7 @@ export function TeacherEventConsole({
   if (!bundle || !bundle.event) {
     return (
       <div className="max-w-6xl mx-auto px-4 py-12">
-        <div className="surface-card rounded-3xl p-8 text-center text-sm text-[#4C5953]">
+        <div className="surface-card rounded-3xl p-8 text-center text-sm text-[#475569]">
           イベント情報を読み込んでいます...
         </div>
       </div>
@@ -175,7 +218,17 @@ export function TeacherEventConsole({
   const assignedStudentIds = new Set(assignments.map((a) => a.studentId));
   const unassignedPresent = presentParticipants.filter((p) => !assignedStudentIds.has(p.studentId));
 
-  const currentRound = event.round === 2 ? 2 : 1;
+  const currentRound: RoundNumber = getCurrentRoundNumber(event.status);
+  const currentRoundMiniGameMode = getRoundMiniGameMode(event, currentRound);
+  const isPreferencePhase =
+    event.status === EventStatus.PREFERENCE_1 ||
+    event.status === EventStatus.PREFERENCE_2 ||
+    event.status === EventStatus.PREFERENCE_3;
+  const isBattlePhase =
+    event.status === EventStatus.BATTLE_1 ||
+    event.status === EventStatus.BATTLE_2 ||
+    event.status === EventStatus.BATTLE_3;
+
   const currentRoundPrefs = preferences.filter((p) => p.round === currentRound);
   const prefCountBySeat: Record<string, number> = {};
   for (const p of currentRoundPrefs) {
@@ -187,12 +240,47 @@ export function TeacherEventConsole({
   const completedBattlesCount = battles.length - incompleteBattles.length;
   const contestedSeatIds = new Set(incompleteBattles.map((b) => b.targetSeatId));
 
+  const battleInfoBySeat: Record<string, SeatBattleOverlay> = {};
+  for (const battle of currentRoundBattles) {
+    const isDone = battle.status === BattleStatus.COMPLETED;
+    const activeMatch = battle.matches.find((m) => m.matchId === battle.currentMatchId);
+    const isGroup = isGroupMiniGame(battle.gameType);
+    const totalCount = activeMatch
+      ? isGroup
+        ? (activeMatch.groupParticipantIds?.length ?? battle.participantIds.length)
+        : [activeMatch.playerAId, activeMatch.playerBId].filter(Boolean).length
+      : battle.participantIds.length;
+    const submittedCount = activeMatch
+      ? new Set(
+          choices
+            .filter(
+              (c) =>
+                c.battleId === battle.battleId &&
+                c.matchId === activeMatch.matchId &&
+                c.subRound === activeMatch.subRound,
+            )
+            .map((c) => c.studentId),
+        ).size
+      : 0;
+    battleInfoBySeat[battle.targetSeatId] = {
+      battleId: battle.battleId,
+      gameType: battle.gameType,
+      contenderCount: battle.participantIds.length,
+      submittedCount,
+      totalCount,
+      status: isDone ? 'completed' : 'active',
+      winnerName: battle.winnerStudentId
+        ? participants.find((p) => p.studentId === battle.winnerStudentId)?.displayName ?? null
+        : null,
+    };
+  }
+
   const isSelfEntry = event.registrationMode === RegistrationMode.SELF_ENTRY;
   const livePresentCount =
     event.status === EventStatus.CHECK_IN ? presentParticipants.length : event.presentCount;
 
   const roundTargetCount =
-    event.status === EventStatus.PREFERENCE_2
+    event.status === EventStatus.PREFERENCE_2 || event.status === EventStatus.PREFERENCE_3
       ? Math.max(unassignedPresent.length, currentRoundPrefs.length)
       : livePresentCount;
 
@@ -324,7 +412,7 @@ export function TeacherEventConsole({
       };
     }
     if (event.status === EventStatus.BATTLE_1 && incompleteBattles.length === 0) {
-      if (unassignedPresent.length > 0) {
+      if (unassignedPresent.length > 0 && event.maxRounds >= 2) {
         return {
           label: `第2希望受付を開始する（対象 ${unassignedPresent.length}名）`,
           tone: 'emerald' as const,
@@ -338,7 +426,7 @@ export function TeacherEventConsole({
         };
       }
       return {
-        label: '最終確認へ進む',
+        label: '最終割り当て・確認へ進む',
         tone: 'emerald' as const,
         disabled: busyAction !== null,
         onClick: () => void runAction('enter-final', () => repo.enterFinalReview(event.id)),
@@ -361,6 +449,47 @@ export function TeacherEventConsole({
       };
     }
     if (event.status === EventStatus.BATTLE_2 && incompleteBattles.length === 0) {
+      if (unassignedPresent.length > 0 && event.maxRounds >= 3) {
+        return {
+          label: `第3希望受付を開始する（対象 ${unassignedPresent.length}名）`,
+          tone: 'emerald' as const,
+          disabled: busyAction !== null,
+          onClick: () =>
+            void runAction('start-pref-3', async () => {
+              await repo.startPreferenceRound(event.id, 3);
+              playConfirmSound();
+              setActiveTab('overview');
+            }),
+        };
+      }
+      return {
+        label: '最終割り当て・確認へ進む',
+        tone: 'emerald' as const,
+        disabled: busyAction !== null,
+        onClick: () =>
+          void runAction('enter-final', async () => {
+            await repo.enterFinalReview(event.id);
+            setActiveTab('overview');
+          }),
+      };
+    }
+    if (event.status === EventStatus.PREFERENCE_3) {
+      return {
+        label: '第3希望を締め切って判定する',
+        tone: 'blue' as const,
+        disabled: busyAction !== null,
+        onClick: () =>
+          void runAction('close-pref-3', async () => {
+            const res = await repo.closePreferenceRound(event.id, 3);
+            playConfirmSound();
+            setNotice(
+              `第3希望を締め切りました：単独確定 ${res.autoAssignedCount}名 / 争奪戦 ${res.battleCount}件`,
+            );
+            if (res.battleCount > 0) setActiveTab('battles');
+          }),
+      };
+    }
+    if (event.status === EventStatus.BATTLE_3 && incompleteBattles.length === 0) {
       return {
         label: '最終割り当て・確認へ進む',
         tone: 'emerald' as const,
@@ -388,20 +517,40 @@ export function TeacherEventConsole({
     return null;
   })();
 
-  const secondaryPhaseControl =
-    event.status === EventStatus.FINAL_REVIEW && unassignedPresent.length > 0
-      ? {
-          label: `未割り当て(${unassignedPresent.length}名)をランダム割り当て`,
-          icon: 'shuffle' as const,
-          disabled: busyAction !== null,
-          onClick: () =>
-            void runAction('final-random', async () => {
-              const count = await repo.runFinalRandom(event.id);
-              playConfirmSound();
-              setNotice(`未割り当ての ${count} 名にランダムで座席を割り当てました。`);
-            }),
-        }
-      : null;
+  const secondaryPhaseControl = (() => {
+    if (event.status === EventStatus.FINAL_REVIEW && unassignedPresent.length > 0) {
+      return {
+        label: `未割り当て(${unassignedPresent.length}名)をランダム割り当て`,
+        icon: 'shuffle' as const,
+        disabled: busyAction !== null,
+        onClick: () =>
+          void runAction('final-random', async () => {
+            const count = await repo.runFinalRandom(event.id);
+            playConfirmSound();
+            setNotice(`未割り当ての ${count} 名にランダムで座席を割り当てました。`);
+          }),
+      };
+    }
+    // Flexible classroom pacing: let teacher skip straight to final random after Round 1 or 2 battles if short on time
+    if (
+      ((event.status === EventStatus.BATTLE_1 && event.maxRounds >= 2) ||
+        (event.status === EventStatus.BATTLE_2 && event.maxRounds >= 3)) &&
+      incompleteBattles.length === 0 &&
+      unassignedPresent.length > 0
+    ) {
+      return {
+        label: '最終確認へスキップ（残りランダム）',
+        icon: 'shuffle' as const,
+        disabled: busyAction !== null,
+        onClick: () =>
+          void runAction('skip-to-final', async () => {
+            await repo.enterFinalReview(event.id);
+            setActiveTab('overview');
+          }),
+      };
+    }
+    return null;
+  })();
 
   const demoPhaseAction = (() => {
     if (!repo.demoHelpers || readOnly || event.status === EventStatus.SETUP) return null;
@@ -429,8 +578,8 @@ export function TeacherEventConsole({
           }),
       };
     }
-    if (event.status === EventStatus.PREFERENCE_1 || event.status === EventStatus.PREFERENCE_2) {
-      const r = event.status === EventStatus.PREFERENCE_1 ? 1 : 2;
+    if (isPreferencePhase) {
+      const r: RoundNumber = currentRound;
       return {
         label: '他の生徒の希望を一括提出',
         onClick: () =>
@@ -444,7 +593,7 @@ export function TeacherEventConsole({
           }),
       };
     }
-    if (event.status === EventStatus.BATTLE_1 || event.status === EventStatus.BATTLE_2) {
+    if (isBattlePhase) {
       return {
         label: '他生徒のミニゲーム回答を送信',
         onClick: () =>
@@ -469,7 +618,7 @@ export function TeacherEventConsole({
           value: `${event.availableSeatCount}席`,
           sub: '受付開始後に生徒が登録',
           percent: capacityOk ? 100 : 0,
-          barColor: capacityOk ? 'bg-[#1F5E4B]' : 'bg-[#B45E43]',
+          barColor: capacityOk ? 'bg-[#0F766E]' : 'bg-[#BE123C]',
         };
       }
       return {
@@ -479,7 +628,7 @@ export function TeacherEventConsole({
         percent: capacityOk
           ? 100
           : Math.min(100, Math.round((event.availableSeatCount / Math.max(1, event.presentCount)) * 100)),
-        barColor: capacityOk ? 'bg-[#1F5E4B]' : 'bg-[#B45E43]',
+        barColor: capacityOk ? 'bg-[#0F766E]' : 'bg-[#BE123C]',
       };
     }
     if (event.status === EventStatus.CHECK_IN) {
@@ -493,7 +642,7 @@ export function TeacherEventConsole({
           value: `${livePresentCount}名`,
           sub: `/ 上限 ${event.availableSeatCount}席`,
           percent: regPercent,
-          barColor: livePresentCount > event.availableSeatCount ? 'bg-[#B45E43]' : 'bg-[#1F5E4B]',
+          barColor: livePresentCount > event.availableSeatCount ? 'bg-[#BE123C]' : 'bg-[#0F766E]',
         };
       }
       return {
@@ -501,25 +650,25 @@ export function TeacherEventConsole({
         value: `${joinedCount}`,
         sub: `/ ${livePresentCount}名（${joinPercent}%）`,
         percent: joinPercent,
-        barColor: 'bg-[#1F5E4B]',
+        barColor: 'bg-[#0F766E]',
       };
     }
-    if (event.status === EventStatus.PREFERENCE_1 || event.status === EventStatus.PREFERENCE_2) {
+    if (isPreferencePhase) {
       return {
         label: `第${currentRound}希望 提出済み`,
         value: `${currentRoundPrefs.length}`,
         sub: `/ ${roundTargetCount}名（${prefPercent}%）`,
         percent: prefPercent,
-        barColor: 'bg-[#2866A8]',
+        barColor: 'bg-[#2563EB]',
       };
     }
-    if (event.status === EventStatus.BATTLE_1 || event.status === EventStatus.BATTLE_2) {
+    if (isBattlePhase) {
       return {
         label: 'ミニゲーム争奪戦',
         value: `${completedBattlesCount}`,
         sub: `/ ${battles.length}件完了（残 ${incompleteBattles.length}）`,
         percent: battlePercent,
-        barColor: incompleteBattles.length > 0 ? 'bg-[#C77A14]' : 'bg-[#1F5E4B]',
+        barColor: incompleteBattles.length > 0 ? 'bg-[#EA580C]' : 'bg-[#0F766E]',
       };
     }
     return {
@@ -527,7 +676,7 @@ export function TeacherEventConsole({
       value: `${assignments.length}`,
       sub: `/ ${livePresentCount}名（${assignPercent}%）`,
       percent: assignPercent,
-      barColor: 'bg-[#1F5E4B]',
+      barColor: 'bg-[#0F766E]',
     };
   })();
 
@@ -542,13 +691,13 @@ export function TeacherEventConsole({
         ? `QRコードまたは参加コード（${event.joinCode}）を共有してください。生徒が名前と出席番号を登録し終えたら「第1希望受付を開始」で人数を確定します。`
         : `QRコードまたは参加コード（${event.joinCode}）を共有し、準備ができたら第1希望受付を開始してください。`;
     }
-    if (event.status === EventStatus.PREFERENCE_1 || event.status === EventStatus.PREFERENCE_2) {
-      return `生徒が希望席を提出中です。締め切ると単独希望は即確定し、重複席は「${MINI_GAME_MODE_LABELS[event.miniGameMode]}」で争奪戦を行います。`;
+    if (isPreferencePhase) {
+      return `生徒が第${currentRound}希望を提出中です。締め切ると単独希望は即確定し、重複席は全員一斉「${MINI_GAME_MODE_LABELS[currentRoundMiniGameMode]}」で決着します。`;
     }
-    if (event.status === EventStatus.BATTLE_1 || event.status === EventStatus.BATTLE_2) {
+    if (isBattlePhase) {
       return incompleteBattles.length > 0
-        ? `残り ${incompleteBattles.length} 件の争奪戦が進行中です。参加者の回答が揃うと自動で勝敗が確定します。`
-        : 'すべての争奪戦が完了しました！次のフェーズへ進んでください。';
+        ? `残り ${incompleteBattles.length} 件の争奪戦が進行中です。全員提出で即決着します（自動失格なし・未提出は先生のボタンで締切可能）。`
+        : 'すべての争奪戦が完了しました！次のラウンドへ進むか、最終確認へスキップできます。';
     }
     if (event.status === EventStatus.FINAL_REVIEW) {
       return unassignedPresent.length > 0
@@ -569,20 +718,20 @@ export function TeacherEventConsole({
           <button
             type="button"
             onClick={onBack}
-            className="min-h-[38px] px-3.5 rounded-xl bg-white surface-card text-xs font-semibold text-[#1D2622] hover:bg-[#EBEEE9] transition-colors inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap"
+            className="min-h-[38px] px-3.5 rounded-xl bg-white surface-card text-xs font-semibold text-[#0F172A] hover:bg-[#E9EEF5] transition-colors inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap"
           >
-            <ArrowLeft className="w-4 h-4 text-[#4C5953]" />
+            <ArrowLeft className="w-4 h-4 text-[#475569]" />
             一覧へ
           </button>
           <div className="min-w-0">
-            <h1 className="font-display text-lg sm:text-xl font-bold text-[#1D2622] truncate leading-tight">
+            <h1 className="font-display text-lg sm:text-xl font-bold text-[#0F172A] truncate leading-tight">
               {event.title}
             </h1>
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#6F7D77] tabular-nums">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#64748B] tabular-nums">
               <span>{event.className}</span>
               <span aria-hidden="true">·</span>
               <span>
-                コード <strong className="font-mono text-[#1D2622]">{event.joinCode}</strong>
+                コード <strong className="font-mono text-[#0F172A]">{event.joinCode}</strong>
               </span>
               <span aria-hidden="true">·</span>
               <span>
@@ -596,8 +745,10 @@ export function TeacherEventConsole({
               <span>有効 {event.availableSeatCount}席</span>
               <span aria-hidden="true">·</span>
               <span>
-                ミニゲーム{' '}
-                <strong className="text-[#1D2622]">{MINI_GAME_MODE_LABELS[event.miniGameMode]}</strong>
+                第{currentRound}戦ゲーム{' '}
+                <strong className="text-[#0F172A]">
+                  {MINI_GAME_MODE_LABELS[currentRoundMiniGameMode]}
+                </strong>
               </span>
             </div>
           </div>
@@ -609,7 +760,7 @@ export function TeacherEventConsole({
               <button
                 type="button"
                 onClick={() => setShowProjectorMode(true)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#1F5E4B] text-white text-xs font-bold hover:bg-[#184C3C] transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#0F766E] text-white text-xs font-bold hover:bg-[#115E59] transition-colors whitespace-nowrap"
               >
                 <Monitor className="w-4 h-4" />
                 プロジェクター表示
@@ -617,7 +768,7 @@ export function TeacherEventConsole({
               <button
                 type="button"
                 onClick={() => setShowQrSpotlight(true)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#E2F0EB] text-xs font-bold text-[#144335] hover:bg-[#D4E8E0] transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#D9F5EE] text-xs font-bold text-[#0D524C] hover:bg-[#C2ECE2] transition-colors whitespace-nowrap"
               >
                 <QrCode className="w-4 h-4" />
                 QRを大きく表示
@@ -630,9 +781,9 @@ export function TeacherEventConsole({
               <button
                 type="button"
                 onClick={() => onOpenStudentPreview(event.joinCode)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white surface-card text-xs font-semibold text-[#1D2622] hover:bg-[#EBEEE9] transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white surface-card text-xs font-semibold text-[#0F172A] hover:bg-[#E9EEF5] transition-colors whitespace-nowrap"
               >
-                <Smartphone className="w-4 h-4 text-[#4C5953]" />
+                <Smartphone className="w-4 h-4 text-[#475569]" />
                 生徒画面を開く
               </button>
             )}
@@ -640,9 +791,9 @@ export function TeacherEventConsole({
             <button
               type="button"
               onClick={handleExportCsv}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white surface-card text-xs font-semibold text-[#1D2622] hover:bg-[#EBEEE9] transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white surface-card text-xs font-semibold text-[#0F172A] hover:bg-[#E9EEF5] transition-colors whitespace-nowrap"
             >
-              <Download className="w-4 h-4 text-[#1F5E4B]" />
+              <Download className="w-4 h-4 text-[#0F766E]" />
               CSV出力
             </button>
           )}
@@ -650,7 +801,7 @@ export function TeacherEventConsole({
             <button
               type="button"
               onClick={() => setConfirmCancel(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#EBEEE9] text-xs font-semibold text-[#4C5953] hover:bg-[#F9ECE7] hover:text-[#7A3B26] transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#E9EEF5] text-xs font-semibold text-[#475569] hover:bg-[#FFE4E6] hover:text-[#9F1239] transition-colors whitespace-nowrap"
             >
               <XCircle className="w-4 h-4" />
               中止
@@ -661,22 +812,37 @@ export function TeacherEventConsole({
 
       {/* BAND 2: Integrated Phase Progress + Focal Live Metric + Single Primary Next Action */}
       <div className="surface-card rounded-3xl px-4 sm:px-5 py-4 space-y-3.5">
-        <PhaseProgressBar status={event.status} variant="compact" />
+        <PhaseProgressBar status={event.status} maxRounds={event.maxRounds} variant="compact" />
 
-        <div className="rounded-2xl bg-[#F4F5F2] px-4 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="rounded-2xl bg-[#F4F6FA] px-4 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           {/* Left: Active Phase & Crisp Guidance */}
           <div className="min-w-0 flex-1 space-y-1">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <h2 className="font-display text-sm sm:text-base font-bold text-[#1D2622]">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+              <h2 className="font-display text-sm sm:text-base font-bold text-[#0F172A]">
                 {EVENT_STATUS_LABELS[event.status]}
               </h2>
-              {(event.status === EventStatus.PREFERENCE_1 ||
-                event.status === EventStatus.PREFERENCE_2) && (
-                <CountdownTimer deadlineMs={event.phaseDeadlineMs} label="目安" compact />
+              {isPreferencePhase && (
+                <>
+                  <CountdownTimer deadlineMs={event.phaseDeadlineMs} label="目安" compact />
+                  <button
+                    type="button"
+                    disabled={busyAction !== null}
+                    onClick={() =>
+                      void runAction('extend-30s', async () => {
+                        await repo.extendPhaseDeadline(event.id, 30);
+                        setNotice('受付目安タイマーを +30秒 延長しました。');
+                      })
+                    }
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white text-[11px] font-bold text-[#2563EB] hover:bg-[#DBEAFE] transition-colors"
+                  >
+                    <Plus className="w-3 h-3" />
+                    30秒延長
+                  </button>
+                </>
               )}
             </div>
-            <p className="text-xs sm:text-sm text-[#4C5953] leading-snug">{phaseGuidanceText}</p>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-[#6F7D77] font-mono tabular-nums pt-0.5">
+            <p className="text-xs sm:text-sm text-[#475569] leading-snug">{phaseGuidanceText}</p>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-[#64748B] font-mono tabular-nums pt-0.5">
               <span>
                 参加 {joinedCount}/{livePresentCount}
               </span>
@@ -700,10 +866,10 @@ export function TeacherEventConsole({
           {/* Right: Focal Metric + Primary Next-Step CTA */}
           <div className="flex flex-wrap sm:flex-nowrap items-center gap-4 shrink-0">
             <div className="min-w-[168px] space-y-1.5">
-              <div className="text-[11px] font-semibold text-[#6F7D77]">{focalMetric.label}</div>
-              <div className="font-mono tabular-nums text-base font-extrabold text-[#1D2622] leading-none">
+              <div className="text-[11px] font-semibold text-[#64748B]">{focalMetric.label}</div>
+              <div className="font-mono tabular-nums text-base font-extrabold text-[#0F172A] leading-none">
                 {focalMetric.value}
-                <span className="text-xs font-medium text-[#6F7D77] ml-1">{focalMetric.sub}</span>
+                <span className="text-xs font-medium text-[#64748B] ml-1">{focalMetric.sub}</span>
               </div>
               <div className="h-2 w-full bg-white rounded-full overflow-hidden">
                 <div
@@ -719,7 +885,7 @@ export function TeacherEventConsole({
                   type="button"
                   disabled={busyAction !== null}
                   onClick={demoPhaseAction.onClick}
-                  className="px-3.5 py-2.5 rounded-xl bg-white text-xs font-semibold text-[#1D2622] hover:bg-[#EBEEE9] disabled:opacity-40 transition-colors whitespace-nowrap"
+                  className="px-3.5 py-2.5 rounded-xl bg-white text-xs font-semibold text-[#0F172A] hover:bg-[#E9EEF5] disabled:opacity-40 transition-colors whitespace-nowrap"
                 >
                   テスト：{demoPhaseAction.label}
                 </button>
@@ -730,7 +896,7 @@ export function TeacherEventConsole({
                   type="button"
                   disabled={secondaryPhaseControl.disabled}
                   onClick={secondaryPhaseControl.onClick}
-                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#2866A8] text-white text-xs sm:text-sm font-bold hover:bg-[#1F548E] disabled:opacity-40 transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#2563EB] text-white text-xs sm:text-sm font-bold hover:bg-[#1D4ED8] disabled:opacity-40 transition-colors whitespace-nowrap"
                 >
                   <Shuffle className="w-4 h-4" />
                   {secondaryPhaseControl.label}
@@ -744,8 +910,8 @@ export function TeacherEventConsole({
                   onClick={primaryPhaseControl.onClick}
                   className={`inline-flex items-center gap-1.5 px-5 py-2.5 rounded-xl text-white text-xs sm:text-sm font-bold disabled:opacity-40 transition-colors whitespace-nowrap ${
                     primaryPhaseControl.tone === 'blue'
-                      ? 'bg-[#2866A8] hover:bg-[#1F548E]'
-                      : 'bg-[#1F5E4B] hover:bg-[#184C3C]'
+                      ? 'bg-[#2563EB] hover:bg-[#1D4ED8]'
+                      : 'bg-[#0F766E] hover:bg-[#115E59]'
                   }`}
                 >
                   {event.status === EventStatus.FINAL_REVIEW && <Lock className="w-4 h-4" />}
@@ -771,6 +937,100 @@ export function TeacherEventConsole({
             {livePresentCount === 0
               ? 'まだ参加登録した生徒がいません。生徒が1名以上登録すると第1希望受付を開始できます。'
               : `登録人数（${livePresentCount}名）が有効座席数（${event.availableSeatCount}席）を超えています。「出席・参加名簿」タブから重複・誤入力を削除してください。`}
+          </div>
+        )}
+
+        {/* Live Per-Round Mini-Game & Max Rounds Config Strip (editable anytime before final review!) */}
+        {!readOnly && event.status !== EventStatus.FINAL_REVIEW && (
+          <div className="rounded-2xl bg-[#F8FAFD] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1 font-bold text-[#0F172A]">
+                <Clock className="w-3.5 h-3.5 text-[#0F766E]" />
+                進行中の設定：
+              </span>
+              {([1, 2, 3] as RoundNumber[]).map((r) => {
+                const key = (`round${r}` as keyof RoundMiniGames);
+                const alreadyStartedBattle =
+                  (r === 1 &&
+                    event.status !== EventStatus.SETUP &&
+                    event.status !== EventStatus.CHECK_IN &&
+                    event.status !== EventStatus.PREFERENCE_1) ||
+                  (r === 2 &&
+                    (event.status === EventStatus.BATTLE_2 ||
+                      event.status === EventStatus.PREFERENCE_3 ||
+                      event.status === EventStatus.BATTLE_3)) ||
+                  (r === 3 && event.status === EventStatus.BATTLE_3);
+                const active = r <= event.maxRounds;
+                return (
+                  <label
+                    key={r}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white ${
+                      !active ? 'opacity-45' : ''
+                    }`}
+                  >
+                    <span className="font-bold text-[#0F766E] whitespace-nowrap">R{r}</span>
+                    <select
+                      aria-label={`第${r}希望のミニゲーム`}
+                      disabled={busyAction !== null || alreadyStartedBattle || !active}
+                      value={event.roundMiniGames[key]}
+                      onChange={(e) => {
+                        const nextMode = e.target.value as MiniGameMode;
+                        const nextMap: RoundMiniGames = {
+                          ...event.roundMiniGames,
+                          [key]: nextMode,
+                        };
+                        void runAction(`live-game-r${r}`, async () => {
+                          await repo.updateLiveEventConfig(event.id, {
+                            roundMiniGames: nextMap,
+                            ...(r === 1 ? { miniGameMode: nextMode } : {}),
+                          });
+                          setNotice(
+                            `第${r}希望のミニゲームを「${MINI_GAME_MODE_LABELS[nextMode]}」に変更しました。`,
+                          );
+                        });
+                      }}
+                      className="bg-transparent text-xs font-semibold text-[#0F172A] focus:outline-none max-w-[155px]"
+                    >
+                      {ACTIVE_MINI_GAME_MODES.map((m) => (
+                        <option key={m} value={m}>
+                          {MINI_GAME_MODE_LABELS[m]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span className="text-[11px] font-semibold text-[#64748B]">最大ラウンド：</span>
+              {([1, 2, 3] as RoundNumber[]).map((r) => {
+                const disabled =
+                  busyAction !== null ||
+                  r < currentRound ||
+                  (r === 1 && event.status === EventStatus.PREFERENCE_2);
+                return (
+                  <button
+                    key={r}
+                    type="button"
+                    disabled={disabled}
+                    onClick={() =>
+                      void runAction(`live-max-rounds-${r}`, async () => {
+                        await repo.updateLiveEventConfig(event.id, { maxRounds: r });
+                        setNotice(`最大ラウンド数を「${r}回」に変更しました。`);
+                      })
+                    }
+                    className={`px-2 py-0.5 rounded-lg text-[11px] font-bold transition-colors disabled:opacity-40 ${
+                      event.maxRounds === r
+                        ? 'bg-[#0F766E] text-white'
+                        : 'bg-white text-[#475569] hover:bg-[#E9EEF5]'
+                    }`}
+                  >
+                    {r}回
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
       </div>
@@ -813,7 +1073,7 @@ export function TeacherEventConsole({
                 key={p.studentId}
                 className="flex flex-wrap items-center justify-between gap-3 bg-white/85 rounded-xl px-3.5 py-2.5"
               >
-                <span className="text-xs sm:text-sm font-medium text-[#1D2622]">
+                <span className="text-xs sm:text-sm font-medium text-[#0F172A]">
                   {p.studentNumber}番 {p.displayName} — 新しい端末への切り替えを要求中
                 </span>
                 <button
@@ -822,7 +1082,7 @@ export function TeacherEventConsole({
                   onClick={() =>
                     runAction('approve-reconnect', () => repo.approveReconnect(event.id, p.studentId))
                   }
-                  className="px-3.5 py-1.5 rounded-xl bg-[#1F5E4B] text-white text-xs font-bold hover:bg-[#184C3C] transition-colors"
+                  className="px-3.5 py-1.5 rounded-xl bg-[#0F766E] text-white text-xs font-bold hover:bg-[#115E59] transition-colors"
                 >
                   再接続を承認する
                 </button>
@@ -834,7 +1094,7 @@ export function TeacherEventConsole({
 
       {/* View Switcher Tabs + SeatMap Quick Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1 p-1 bg-[#EBEEE9] rounded-2xl w-fit" role="tablist">
+        <div className="flex items-center gap-1 p-1 bg-[#E9EEF5] rounded-2xl w-fit" role="tablist">
           <button
             type="button"
             role="tab"
@@ -842,8 +1102,8 @@ export function TeacherEventConsole({
             onClick={() => setActiveTab('overview')}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors whitespace-nowrap ${
               activeTab === 'overview'
-                ? 'bg-white text-[#1D2622] shadow-xs'
-                : 'text-[#4C5953] hover:text-[#1D2622]'
+                ? 'bg-white text-[#0F172A] shadow-xs'
+                : 'text-[#475569] hover:text-[#0F172A]'
             }`}
           >
             座席表（大表示）
@@ -855,8 +1115,8 @@ export function TeacherEventConsole({
             onClick={() => setActiveTab('participants')}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors whitespace-nowrap ${
               activeTab === 'participants'
-                ? 'bg-white text-[#1D2622] shadow-xs'
-                : 'text-[#4C5953] hover:text-[#1D2622]'
+                ? 'bg-white text-[#0F172A] shadow-xs'
+                : 'text-[#475569] hover:text-[#0F172A]'
             }`}
           >
             出席・参加名簿（{participants.length}名）
@@ -868,10 +1128,10 @@ export function TeacherEventConsole({
             onClick={() => setActiveTab('battles')}
             className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-colors whitespace-nowrap ${
               activeTab === 'battles'
-                ? 'bg-white text-[#1D2622] shadow-xs'
+                ? 'bg-white text-[#0F172A] shadow-xs'
                 : incompleteBattles.length > 0
-                  ? 'text-[#9A5D0A] hover:text-[#7A4707]'
-                  : 'text-[#4C5953] hover:text-[#1D2622]'
+                  ? 'text-[#C2410C] hover:text-[#9A3412]'
+                  : 'text-[#475569] hover:text-[#0F172A]'
             }`}
           >
             ミニゲーム争奪戦（{battles.length}件{incompleteBattles.length > 0 ? ` · 残${incompleteBattles.length}` : ''}）
@@ -892,9 +1152,9 @@ export function TeacherEventConsole({
             <button
               type="button"
               onClick={() => setFlipSeatMap((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white surface-card text-xs font-semibold text-[#1D2622] hover:bg-[#EBEEE9] transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white surface-card text-xs font-semibold text-[#0F172A] hover:bg-[#E9EEF5] transition-colors whitespace-nowrap"
             >
-              <ArrowUpDown className="w-3.5 h-3.5 text-[#4C5953]" />
+              <ArrowUpDown className="w-3.5 h-3.5 text-[#475569]" />
               {flipSeatMap ? '黒板を上へ' : '黒板を下へ反転'}
             </button>
           </div>
@@ -907,42 +1167,12 @@ export function TeacherEventConsole({
           {/* Giant Full-Width Classroom Seat Map */}
           <div className="surface-card rounded-3xl p-4 sm:p-5 lg:p-6">
             {(event.status === EventStatus.SETUP || adjustingStudentId) && (
-              <div className="mb-3.5 rounded-2xl bg-[#F4F5F2] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs font-medium text-[#4C5953]">
+              <div className="mb-3.5 rounded-2xl bg-[#F4F6FA] px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs font-medium text-[#475569]">
                 <span>
                   {event.status === EventStatus.SETUP
-                    ? '座席をクリックすると「使用不可（空席固定）」を切り替えられます。'
+                    ? '座席をクリックすると「使用不可（空席固定）」を切り替えられます。上のバーから各ラウンドのミニゲームも変更できます。'
                     : '空いている有効座席をクリックして、選択中の生徒を手動割り当てします。'}
                 </span>
-                {event.status === EventStatus.SETUP && (
-                  <div className="flex items-center gap-2 shrink-0">
-                    <label htmlFor="setup-minigame-select" className="font-bold text-[#1D2622]">
-                      ミニゲーム：
-                    </label>
-                    <select
-                      id="setup-minigame-select"
-                      value={event.miniGameMode}
-                      disabled={busyAction !== null}
-                      onChange={(e) => {
-                        const nextMode = e.target.value as MiniGameMode;
-                        void runAction('update-minigame', () =>
-                          repo.updateSetupConfig(event.id, {
-                            absentSeatPolicy: event.absentSeatPolicy,
-                            miniGameMode: nextMode,
-                            preferenceTimeLimitSec: event.preferenceTimeLimitSec,
-                            rpsTimeLimitSec: event.rpsTimeLimitSec,
-                          }),
-                        );
-                      }}
-                      className="h-8 px-3 rounded-xl bg-white text-xs font-semibold text-[#1D2622] focus:outline-none focus:ring-2 focus:ring-[#1F5E4B]/25"
-                    >
-                      {(Object.values(MiniGameMode) as MiniGameMode[]).map((mode) => (
-                        <option key={mode} value={mode}>
-                          {MINI_GAME_MODE_LABELS[mode]}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
               </div>
             )}
 
@@ -961,12 +1191,9 @@ export function TeacherEventConsole({
                     : 'teacher-live'
               }
               contestedSeatIds={contestedSeatIds}
-              preferenceCountBySeat={
-                event.status === EventStatus.PREFERENCE_1 ||
-                event.status === EventStatus.PREFERENCE_2
-                  ? prefCountBySeat
-                  : undefined
-              }
+              battleInfoBySeat={isBattlePhase ? battleInfoBySeat : undefined}
+              onFocusSeat={isBattlePhase ? () => setActiveTab('battles') : undefined}
+              preferenceCountBySeat={isPreferencePhase ? prefCountBySeat : undefined}
               onSelectSeat={handleSeatClick}
             />
           </div>
@@ -982,14 +1209,14 @@ export function TeacherEventConsole({
                     data-testid="integrity-audit-panel"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h3 className="font-display text-base font-bold text-[#1D2622]">
+                      <h3 className="font-display text-base font-bold text-[#0F172A]">
                         データ整合性チェック
                       </h3>
                       <span
                         className={`px-2.5 py-1 rounded-lg text-xs font-bold ${
                           integrity.valid
-                            ? 'bg-[#E2F0EB] text-[#144335]'
-                            : 'bg-[#F9ECE7] text-[#7A3B26]'
+                            ? 'bg-[#D9F5EE] text-[#0D524C]'
+                            : 'bg-[#FFE4E6] text-[#9F1239]'
                         }`}
                       >
                         {integrity.valid ? '全5項目クリア' : '未完了項目あり'}
@@ -1001,17 +1228,17 @@ export function TeacherEventConsole({
                         <div
                           key={c.key}
                           className={`rounded-2xl p-3 flex items-start gap-2.5 ${
-                            c.passed ? 'bg-[#F4F5F2]' : 'surface-clay'
+                            c.passed ? 'bg-[#F4F6FA]' : 'surface-clay'
                           }`}
                         >
                           {c.passed ? (
-                            <CheckCircle2 className="w-4 h-4 text-[#1F5E4B] shrink-0 mt-0.5" />
+                            <CheckCircle2 className="w-4 h-4 text-[#0F766E] shrink-0 mt-0.5" />
                           ) : (
-                            <AlertTriangle className="w-4 h-4 text-[#7A3B26] shrink-0 mt-0.5" />
+                            <AlertTriangle className="w-4 h-4 text-[#9F1239] shrink-0 mt-0.5" />
                           )}
                           <div className="min-w-0">
-                            <div className="text-xs font-bold text-[#1D2622]">{c.label}</div>
-                            <div className="text-xs text-[#6F7D77] mt-0.5 tabular-nums">
+                            <div className="text-xs font-bold text-[#0F172A]">{c.label}</div>
+                            <div className="text-xs text-[#64748B] mt-0.5 tabular-nums">
                               {c.detail}
                             </div>
                           </div>
@@ -1019,15 +1246,15 @@ export function TeacherEventConsole({
                       ))}
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-xs text-[#4C5953] tabular-nums px-1">
+                    <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-xs text-[#475569] tabular-nums px-1">
                       <span>空席となる有効座席: {integrity.emptyEnabledSeatCount}席</span>
                       <span>使用不可の座席: {integrity.disabledSeatCount}席</span>
                     </div>
 
                     {/* Manual Teacher Adjust in FINAL_REVIEW */}
                     {event.status === EventStatus.FINAL_REVIEW && (
-                      <div className="rounded-2xl bg-[#F4F5F2] p-3.5 flex flex-col sm:flex-row sm:items-center gap-3">
-                        <div className="text-xs font-bold text-[#1D2622] shrink-0">
+                      <div className="rounded-2xl bg-[#F4F6FA] p-3.5 flex flex-col sm:flex-row sm:items-center gap-3">
+                        <div className="text-xs font-bold text-[#0F172A] shrink-0">
                           先生による個別調整（確定前のみ）：
                         </div>
                         <label htmlFor="manual-adjust-student" className="sr-only">
@@ -1037,7 +1264,7 @@ export function TeacherEventConsole({
                           id="manual-adjust-student"
                           value={adjustingStudentId ?? ''}
                           onChange={(e) => setAdjustingStudentId(e.target.value || null)}
-                          className="h-10 px-3 rounded-xl bg-white text-xs text-[#1D2622] flex-1 max-w-sm focus:outline-none focus:ring-2 focus:ring-[#1F5E4B]/25"
+                          className="h-10 px-3 rounded-xl bg-white text-xs text-[#0F172A] flex-1 max-w-sm focus:outline-none focus:ring-2 focus:ring-[#0F766E]/25"
                         >
                           <option value="">調整する出席生徒を選択...</option>
                           {presentParticipants.map((p) => (
@@ -1048,7 +1275,7 @@ export function TeacherEventConsole({
                           ))}
                         </select>
                         {adjustingStudentId && (
-                          <span className="text-xs font-bold text-[#2866A8]">
+                          <span className="text-xs font-bold text-[#2563EB]">
                             上の座席表から移動先の空席をクリック
                           </span>
                         )}
@@ -1064,18 +1291,18 @@ export function TeacherEventConsole({
                       type="button"
                       onClick={() => setShowQrSpotlight(true)}
                       aria-label="QRコードを大きく拡大表示する"
-                      className="p-3 bg-[#F4F5F2] rounded-2xl hover:bg-[#E2F0EB] transition-colors shrink-0"
+                      className="p-3 bg-[#F4F6FA] rounded-2xl hover:bg-[#D9F5EE] transition-colors shrink-0"
                     >
                       <QRCodeSVG value={joinUrl} size={96} level="M" />
                     </button>
                     <div className="space-y-1">
-                      <h3 className="font-display text-sm font-bold text-[#1D2622]">
+                      <h3 className="font-display text-sm font-bold text-[#0F172A]">
                         生徒参加用 QR・参加コード
                       </h3>
-                      <div className="text-2xl font-extrabold font-mono tracking-[0.2em] text-[#1D2622] tabular-nums">
+                      <div className="text-2xl font-extrabold font-mono tracking-[0.2em] text-[#0F172A] tabular-nums">
                         {event.joinCode}
                       </div>
-                      <p className="text-xs text-[#6F7D77]">
+                      <p className="text-xs text-[#64748B]">
                         教室投影時は右の「QRを大きく表示」を使うと最後列からも読み取れます。
                       </p>
                     </div>
@@ -1085,7 +1312,7 @@ export function TeacherEventConsole({
                     <button
                       type="button"
                       onClick={() => setShowQrSpotlight(true)}
-                      className="flex-1 sm:flex-none min-h-[40px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#1F5E4B] text-white text-xs font-bold hover:bg-[#184C3C] transition-colors whitespace-nowrap"
+                      className="flex-1 sm:flex-none min-h-[40px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#0F766E] text-white text-xs font-bold hover:bg-[#115E59] transition-colors whitespace-nowrap"
                     >
                       <Maximize2 className="w-3.5 h-3.5" />
                       QRを大きく表示
@@ -1093,11 +1320,11 @@ export function TeacherEventConsole({
                     <button
                       type="button"
                       onClick={handleCopyCode}
-                      className="flex-1 sm:flex-none min-h-[40px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#EBEEE9] text-xs font-semibold text-[#1D2622] hover:bg-[#E1E6DE] transition-colors whitespace-nowrap"
+                      className="flex-1 sm:flex-none min-h-[40px] inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#E9EEF5] text-xs font-semibold text-[#0F172A] hover:bg-[#DCE4F0] transition-colors whitespace-nowrap"
                     >
                       {copiedCode ? (
                         <>
-                          <Check className="w-3.5 h-3.5 text-[#1F5E4B]" />
+                          <Check className="w-3.5 h-3.5 text-[#0F766E]" />
                           コピー済み
                         </>
                       ) : (
@@ -1116,8 +1343,8 @@ export function TeacherEventConsole({
             {unassignedPresent.length > 0 && event.status !== EventStatus.SETUP && (
               <div className="lg:col-span-5 surface-card rounded-3xl p-4 sm:p-5">
                 <div className="flex items-center justify-between mb-3">
-                  <h3 className="font-display text-sm font-bold text-[#1D2622]">未割り当ての出席生徒</h3>
-                  <span className="text-xs font-mono tabular-nums font-bold text-[#1F5E4B]">
+                  <h3 className="font-display text-sm font-bold text-[#0F172A]">未割り当ての出席生徒</h3>
+                  <span className="text-xs font-mono tabular-nums font-bold text-[#0F766E]">
                     {unassignedPresent.length}名
                   </span>
                 </div>
@@ -1125,13 +1352,13 @@ export function TeacherEventConsole({
                   {unassignedPresent.map((p) => (
                     <div
                       key={p.studentId}
-                      className="px-2.5 py-1.5 rounded-xl bg-[#F4F5F2] flex items-center justify-between gap-2"
+                      className="px-2.5 py-1.5 rounded-xl bg-[#F4F6FA] flex items-center justify-between gap-2"
                     >
-                      <span className="text-[#1D2622] font-medium truncate">
-                        <span className="font-mono text-[#6F7D77] mr-1.5">{p.studentNumber}</span>
+                      <span className="text-[#0F172A] font-medium truncate">
+                        <span className="font-mono text-[#64748B] mr-1.5">{p.studentNumber}</span>
                         {p.displayName}
                       </span>
-                      <span className="text-[11px] text-[#6F7D77] shrink-0">
+                      <span className="text-[11px] text-[#64748B] shrink-0">
                         {p.participantStatus === ParticipantStatus.JOINED ? '参加済' : '未参加'}
                       </span>
                     </div>
@@ -1148,10 +1375,10 @@ export function TeacherEventConsole({
         <div className="surface-card rounded-3xl overflow-hidden">
           <div className="px-5 py-4 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 className="font-display text-base font-bold text-[#1D2622]">
+              <h3 className="font-display text-base font-bold text-[#0F172A]">
                 {isSelfEntry ? 'セルフ登録済み生徒一覧' : '出席・参加ステータス一覧'}
               </h3>
-              <p className="text-xs text-[#6F7D77] mt-0.5">
+              <p className="text-xs text-[#64748B] mt-0.5">
                 {isSelfEntry
                   ? event.status === EventStatus.CHECK_IN
                     ? '参加受付中です。スマホ未所持の生徒を手動追加したり、入力ミスの登録を取り消せます。'
@@ -1163,7 +1390,7 @@ export function TeacherEventConsole({
                     : '参加受付開始済みのため、出席・欠席は固定されています。'}
               </p>
             </div>
-            <div className="text-xs font-semibold text-[#4C5953] tabular-nums">
+            <div className="text-xs font-semibold text-[#475569] tabular-nums">
               {isSelfEntry
                 ? `登録 ${presentParticipants.length}名 / 有効座席 ${event.availableSeatCount}席`
                 : `出席 ${presentParticipants.length}名 · 欠席 ${absentParticipants.length}名`}
@@ -1191,9 +1418,9 @@ export function TeacherEventConsole({
                   setNotice(`${parsedNum}番 ${manualName.trim()} さんを手動追加しました。`);
                 });
               }}
-              className="mx-5 mb-4 px-4 py-3 bg-[#E2F0EB]/65 rounded-2xl flex flex-wrap items-center gap-2.5"
+              className="mx-5 mb-4 px-4 py-3 bg-[#D9F5EE]/65 rounded-2xl flex flex-wrap items-center gap-2.5"
             >
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#144335] shrink-0">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0D524C] shrink-0">
                 <UserPlus className="w-4 h-4" />
                 スマホ未所持の生徒を手動追加:
               </span>
@@ -1204,7 +1431,7 @@ export function TeacherEventConsole({
                 onChange={(e) => setManualNumber(e.target.value)}
                 placeholder="番号(例:15)"
                 aria-label="手動追加する生徒の出席番号"
-                className="w-24 h-9 px-2.5 rounded-xl bg-white text-xs font-mono text-[#1D2622] focus:outline-none focus:ring-2 focus:ring-[#1F5E4B]/30"
+                className="w-24 h-9 px-2.5 rounded-xl bg-white text-xs font-mono text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30"
               />
               <input
                 type="text"
@@ -1213,12 +1440,12 @@ export function TeacherEventConsole({
                 onChange={(e) => setManualName(e.target.value)}
                 placeholder="氏名（例: 佐藤 花子）"
                 aria-label="手動追加する生徒の氏名"
-                className="flex-1 min-w-[160px] max-w-xs h-9 px-3 rounded-xl bg-white text-xs text-[#1D2622] focus:outline-none focus:ring-2 focus:ring-[#1F5E4B]/30"
+                className="flex-1 min-w-[160px] max-w-xs h-9 px-3 rounded-xl bg-white text-xs text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/30"
               />
               <button
                 type="submit"
                 disabled={busyAction !== null}
-                className="h-9 px-4 rounded-xl bg-[#1F5E4B] text-white text-xs font-bold hover:bg-[#184C3C] disabled:opacity-40 transition-colors whitespace-nowrap"
+                className="h-9 px-4 rounded-xl bg-[#0F766E] text-white text-xs font-bold hover:bg-[#115E59] disabled:opacity-40 transition-colors whitespace-nowrap"
               >
                 生徒を追加
               </button>
@@ -1227,14 +1454,14 @@ export function TeacherEventConsole({
 
           <div className="overflow-x-auto px-3 pb-4">
             {participants.length === 0 ? (
-              <div className="p-8 text-center text-sm text-[#6F7D77]">
+              <div className="p-8 text-center text-sm text-[#64748B]">
                 {isSelfEntry
                   ? 'まだ登録された生徒がいません。参加受付を開始すると、生徒の入力内容がリアルタイムでここに並びます。'
                   : '参加対象の生徒が登録されていません。'}
               </div>
             ) : (
               <table className="w-full text-sm text-left border-separate border-spacing-y-1">
-                <thead className="text-xs text-[#6F7D77]">
+                <thead className="text-xs text-[#64748B]">
                   <tr>
                     <th className="py-2 px-4 font-semibold w-16">番号</th>
                     <th className="py-2 px-4 font-semibold">氏名</th>
@@ -1254,17 +1481,17 @@ export function TeacherEventConsole({
                         key={p.studentId}
                         className={
                           isAbsent
-                            ? 'bg-[#F4F5F2]/60 text-[#8C9892]'
+                            ? 'bg-[#F4F6FA]/60 text-[#64748B]'
                             : idx % 2 === 0
-                              ? 'bg-[#F8F9F7]'
+                              ? 'bg-[#F8FAFD]'
                               : 'bg-white'
                         }
                       >
                         <td className="py-2.5 px-4 font-mono tabular-nums text-xs rounded-l-xl">
                           {p.studentNumber}
                         </td>
-                        <td className="py-2.5 px-4 font-medium text-[#1D2622]">
-                          <span className={isAbsent ? 'line-through text-[#8C9892]' : ''}>
+                        <td className="py-2.5 px-4 font-medium text-[#0F172A]">
+                          <span className={isAbsent ? 'line-through text-[#64748B]' : ''}>
                             {p.displayName}
                           </span>
                         </td>
@@ -1285,19 +1512,19 @@ export function TeacherEventConsole({
                               aria-label={`${p.displayName}の出欠を切り替え`}
                               className={`px-2.5 py-1 rounded-lg font-bold transition-colors ${
                                 isAbsent
-                                  ? 'bg-[#F9ECE7] text-[#7A3B26] hover:bg-[#F3DDD4]'
-                                  : 'bg-[#E2F0EB] text-[#144335] hover:bg-[#D4E8E0]'
+                                  ? 'bg-[#FFE4E6] text-[#9F1239] hover:bg-[#FECDD3]'
+                                  : 'bg-[#D9F5EE] text-[#0D524C] hover:bg-[#C2ECE2]'
                               }`}
                             >
                               {isAbsent ? '欠席' : '出席'}
                             </button>
                           ) : (
-                            <span className={isAbsent ? 'text-[#7A3B26] font-semibold' : 'text-[#4C5953]'}>
+                            <span className={isAbsent ? 'text-[#9F1239] font-semibold' : 'text-[#475569]'}>
                               {isAbsent ? '欠席（除外）' : '出席'}
                             </span>
                           )}
                         </td>
-                        <td className="py-2.5 px-4 text-xs text-[#4C5953]">
+                        <td className="py-2.5 px-4 text-xs text-[#475569]">
                           {isAbsent
                             ? '—'
                             : p.participantStatus === ParticipantStatus.JOINED
@@ -1306,20 +1533,26 @@ export function TeacherEventConsole({
                                 ? '再接続承認待ち'
                                 : '未参加（手動追加）'}
                         </td>
-                        <td className="py-2.5 px-4 text-xs tabular-nums text-[#4C5953]">
+                        <td className="py-2.5 px-4 text-xs tabular-nums text-[#475569]">
                           {isAbsent
                             ? '—'
-                            : `${p.hasSubmittedRound1 ? '第1済' : '第1未'} / ${
-                                p.hasSubmittedRound2 ? '第2済' : '第2未'
-                              }`}
+                            : [
+                                p.hasSubmittedRound1 ? '第1済' : '第1未',
+                                ...(event.maxRounds >= 2
+                                  ? [p.hasSubmittedRound2 ? '第2済' : '第2未']
+                                  : []),
+                                ...(event.maxRounds >= 3
+                                  ? [p.hasSubmittedRound3 ? '第3済' : '第3未']
+                                  : []),
+                              ].join(' / ')}
                         </td>
                         <td className="py-2.5 px-4 text-xs font-mono tabular-nums">
                           {assignment ? (
-                            <span className="font-bold text-[#1F5E4B]">
+                            <span className="font-bold text-[#0F766E]">
                               {assignment.seatLabel}（{ASSIGNMENT_TYPE_LABELS[assignment.assignmentType]}）
                             </span>
                           ) : (
-                            <span className="text-[#8C9892]">未確定</span>
+                            <span className="text-[#64748B]">未確定</span>
                           )}
                         </td>
                         <td className="py-2.5 px-4 text-right text-xs rounded-r-xl">
@@ -1332,7 +1565,7 @@ export function TeacherEventConsole({
                                     repo.resetStudentBinding(event.id, p.studentId),
                                   )
                                 }
-                                className="inline-flex items-center gap-1 text-[#4C5953] hover:text-[#1D2622] underline"
+                                className="inline-flex items-center gap-1 text-[#475569] hover:text-[#0F172A] underline"
                               >
                                 <RefreshCw className="w-3 h-3" />
                                 端末紐付解除
@@ -1347,7 +1580,7 @@ export function TeacherEventConsole({
                                     repo.removeSelfEntryParticipant(event.id, p.studentId),
                                   )
                                 }
-                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[#7A3B26] hover:bg-[#F9ECE7] transition-colors font-semibold"
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[#9F1239] hover:bg-[#FFE4E6] transition-colors font-semibold"
                               >
                                 <Trash2 className="w-3 h-3" />
                                 登録取消
@@ -1368,8 +1601,31 @@ export function TeacherEventConsole({
       {/* TAB 3: Live Mini-Game Battles Monitor */}
       {activeTab === 'battles' && (
         <div className="space-y-4">
+          {incompleteBattles.length > 0 && (
+            <div className="surface-warm rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+              <div className="text-xs sm:text-sm font-bold text-[#9A3412]">
+                進行中の争奪戦：{incompleteBattles.length}件（全員提出で自動決着・時間切れ自動失格なし）
+              </div>
+              <button
+                type="button"
+                disabled={busyAction !== null}
+                onClick={() =>
+                  void runAction('close-all-battles', async () => {
+                    for (const b of incompleteBattles) {
+                      await repo.resolveBattleMatch(event.id, b.battleId, true);
+                    }
+                    setNotice(`未完了だった ${incompleteBattles.length} 件の争奪戦を一括締切・判定しました。`);
+                  })
+                }
+                className="px-4 py-2 rounded-xl bg-[#EA580C] text-white text-xs font-bold hover:bg-[#C2410C] disabled:opacity-45 transition-colors whitespace-nowrap"
+              >
+                未完了を一括締切・判定（{incompleteBattles.length}件）
+              </button>
+            </div>
+          )}
+
           {battles.length === 0 ? (
-            <div className="surface-card rounded-3xl p-8 text-center text-sm text-[#6F7D77]">
+            <div className="surface-card rounded-3xl p-8 text-center text-sm text-[#64748B]">
               争奪戦はまだ発生していません。複数の生徒が同じ席を希望した場合、ここに独立した対戦が表示されます。
             </div>
           ) : (
@@ -1386,9 +1642,13 @@ export function TeacherEventConsole({
                     )
                   : [];
                 const submittedIdSet = new Set(matchChoices.map((c) => c.studentId));
-                const expectedCount = isGroup
-                  ? (activeMatch?.groupParticipantIds ?? battle.participantIds).length
-                  : 2;
+                const expectedIds = isGroup
+                  ? (activeMatch?.groupParticipantIds ?? battle.participantIds)
+                  : [activeMatch?.playerAId, activeMatch?.playerBId].filter((x): x is string => Boolean(x));
+                const expectedCount = expectedIds.length;
+                const unsubmittedNames = expectedIds
+                  .filter((pid) => !submittedIdSet.has(pid))
+                  .map((pid) => participants.find((p) => p.studentId === pid)?.displayName ?? pid);
                 const winnerName = battle.winnerStudentId
                   ? participants.find((p) => p.studentId === battle.winnerStudentId)?.displayName
                   : null;
@@ -1405,16 +1665,16 @@ export function TeacherEventConsole({
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
-                          <Swords className="w-4 h-4 text-[#1F5E4B]" />
-                          <h3 className="font-display text-base font-bold text-[#1D2622]">
+                          <Swords className="w-4 h-4 text-[#0F766E]" />
+                          <h3 className="font-display text-base font-bold text-[#0F172A]">
                             座席 {battle.targetSeatLabel} 争奪戦（第{battle.round}希望）
                           </h3>
-                          <span className="text-xs font-bold text-[#7A4707] bg-[#FDF0DA] rounded-lg px-2.5 py-0.5">
+                          <span className="text-xs font-bold text-[#9A3412] bg-[#FFEDD5] rounded-lg px-2.5 py-0.5">
                             {MINI_GAME_LABELS[battle.gameType]}
                           </span>
                         </div>
-                        <p className="text-xs text-[#6F7D77] mt-1 tabular-nums">
-                          対象者 {battle.participantIds.length}名（{isGroup ? '全員一斉決着' : '1対1トーナメント'}） ·{' '}
+                        <p className="text-xs text-[#64748B] mt-1 tabular-nums">
+                          対象者 {battle.participantIds.length}名（{isGroup ? '全員一斉決着' : '1対1'}） ·{' '}
                           {battle.status === BattleStatus.COMPLETED
                             ? winnerName
                               ? `勝者: ${winnerName}`
@@ -1425,36 +1685,35 @@ export function TeacherEventConsole({
                       {activeMatch?.deadlineMs && battle.status !== BattleStatus.COMPLETED && (
                         <CountdownTimer
                           deadlineMs={activeMatch.deadlineMs}
-                          label="制限"
+                          label="目安"
                           compact
-                          onExpire={() => {
-                            void repo.resolveBattleMatch(event.id, battle.battleId, true);
-                          }}
                         />
                       )}
                     </div>
 
                     {/* Active Match Progress */}
                     {activeMatch && battle.status !== BattleStatus.COMPLETED && (
-                      <div className="bg-[#F4F5F2] rounded-2xl p-4 space-y-2.5">
-                        <div className="flex items-center justify-between text-xs text-[#4C5953]">
+                      <div className="bg-[#F4F6FA] rounded-2xl p-4 space-y-2.5">
+                        <div className="flex items-center justify-between text-xs text-[#475569]">
                           <span>
                             {isGroup
-                              ? '全員同時チャレンジ中'
+                              ? `全員同時チャレンジ中${
+                                  activeMatch.subRound > 1 ? `（第${activeMatch.subRound}戦・再戦）` : ''
+                                }`
                               : `${activeMatch.bracketRound}回戦 · ${activeMatch.subRound}本目${
                                   activeMatch.consecutiveDraws > 0
                                     ? `（引き分け ${activeMatch.consecutiveDraws}回）`
                                     : ''
                                 }`}
                           </span>
-                          <span className="font-mono tabular-nums font-bold text-[#1D2622]">
+                          <span className="font-mono tabular-nums font-bold text-[#0F172A]">
                             提出 {submittedIdSet.size} / {expectedCount}名
                           </span>
                         </div>
 
                         {isGroup ? (
                           <div className="flex flex-wrap gap-1.5">
-                            {(activeMatch.groupParticipantIds ?? battle.participantIds).map((pid) => {
+                            {expectedIds.map((pid) => {
                               const pName =
                                 participants.find((p) => p.studentId === pid)?.displayName ?? pid;
                               const done = submittedIdSet.has(pid);
@@ -1463,24 +1722,29 @@ export function TeacherEventConsole({
                                   key={pid}
                                   className={`px-2.5 py-1 rounded-xl text-xs font-bold ${
                                     done
-                                      ? 'bg-[#E2F0EB] text-[#144335]'
-                                      : 'bg-white text-[#4C5953]'
+                                      ? 'bg-[#D9F5EE] text-[#0D524C]'
+                                      : 'bg-white text-[#475569]'
                                   }`}
                                 >
-                                  {pName}：{done ? '提出済' : '挑戦中'}
+                                  {pName}：{done ? '提出済' : '入力中'}
                                 </span>
                               );
                             })}
                           </div>
                         ) : (
-                          <div className="flex items-center justify-between text-sm font-bold text-[#1D2622]">
+                          <div className="flex items-center justify-between text-sm font-bold text-[#0F172A]">
                             <span>{activeMatch.playerAName}</span>
-                            <span className="text-xs font-bold text-[#C77A14]">VS</span>
+                            <span className="text-xs font-bold text-[#EA580C]">VS</span>
                             <span>{activeMatch.playerBName}</span>
                           </div>
                         )}
 
-                        <div className="flex items-center justify-end gap-2 pt-1">
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                          <span className="text-[11px] text-[#64748B]">
+                            {unsubmittedNames.length > 0
+                              ? `未提出: ${unsubmittedNames.join('、')}`
+                              : '全員提出済み（自動判定中）'}
+                          </span>
                           <button
                             type="button"
                             disabled={busyAction !== null}
@@ -1489,9 +1753,9 @@ export function TeacherEventConsole({
                                 repo.resolveBattleMatch(event.id, battle.battleId, true),
                               )
                             }
-                            className="px-3.5 py-1.5 rounded-xl bg-white text-xs font-semibold text-[#1D2622] hover:bg-[#EBEEE9] transition-colors"
+                            className="px-3.5 py-1.5 rounded-xl bg-white text-xs font-bold text-[#9F1239] hover:bg-[#FFE4E6] transition-colors shrink-0"
                           >
-                            時間切れ判定を実行
+                            未提出を締切・判定
                           </button>
                         </div>
                       </div>
@@ -1505,23 +1769,15 @@ export function TeacherEventConsole({
                             key={r.studentId}
                             className={`flex items-center justify-between text-xs px-3 py-2 rounded-xl ${
                               r.studentId === battle.winnerStudentId
-                                ? 'bg-[#E2F0EB] font-extrabold text-[#144335]'
-                                : 'bg-[#F8F9F7] text-[#4C5953]'
+                                ? 'bg-[#D9F5EE] font-extrabold text-[#0D524C]'
+                                : 'bg-[#F8FAFD] text-[#475569]'
                             }`}
                           >
                             <span>
                               {r.submitted ? `${r.rank}位` : '未'}: {r.displayName}
                             </span>
                             <span className="font-mono tabular-nums">
-                              {!r.submitted
-                                ? '未提出'
-                                : battle.gameType === MiniGameType.TIMER_STOP && r.elapsedMs != null
-                                  ? `${(r.elapsedMs / 1000).toFixed(2)}秒（誤差 ${
-                                      r.elapsedMs >= SCHEMA_LIMITS.TIMER_TARGET_MS ? '+' : '-'
-                                    }${(Math.abs(r.elapsedMs - SCHEMA_LIMITS.TIMER_TARGET_MS) / 1000).toFixed(2)}秒）`
-                                  : `${r.memoryScore ?? 0} / 5 問正解${
-                                      r.elapsedMs != null ? ` (${(r.elapsedMs / 1000).toFixed(1)}秒)` : ''
-                                    }`}
+                              {formatGroupResultScore(battle.gameType, r)}
                             </span>
                           </div>
                         ))}
@@ -1531,13 +1787,13 @@ export function TeacherEventConsole({
                         {battle.matches.map((m) => (
                           <div
                             key={m.matchId}
-                            className="flex items-center justify-between text-xs px-3 py-2 rounded-xl bg-[#F8F9F7]"
+                            className="flex items-center justify-between text-xs px-3 py-2 rounded-xl bg-[#F8FAFD]"
                           >
-                            <span className="text-[#1D2622] font-medium">
+                            <span className="text-[#0F172A] font-medium">
                               R{m.bracketRound}: {m.playerAName ?? '—'}
                               {m.playerBName ? ` vs ${m.playerBName}` : '（不戦勝）'}
                             </span>
-                            <span className="text-[#4C5953] tabular-nums">
+                            <span className="text-[#475569] tabular-nums">
                               {m.resolution === MatchResolution.BYE
                                 ? '不戦勝'
                                 : m.winnerId
@@ -1621,20 +1877,20 @@ export function TeacherEventConsole({
       {/* Cancel Event Confirmation Modal */}
       {confirmCancel && (
         <div
-          className="fixed inset-0 z-50 bg-[#1D2622]/45 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#0F172A]/45 backdrop-blur-xs flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
         >
           <div className="surface-elevated rounded-3xl max-w-md w-full p-6 space-y-4">
-            <h3 className="font-display text-lg font-bold text-[#1D2622]">イベントを中止しますか？</h3>
-            <p className="text-sm text-[#4C5953] leading-relaxed">
+            <h3 className="font-display text-lg font-bold text-[#0F172A]">イベントを中止しますか？</h3>
+            <p className="text-sm text-[#475569] leading-relaxed">
               イベントを中止すると参加コードは無効になり、生徒は操作できなくなります。やり直す場合は新しいイベントを作成してください。
             </p>
             <div className="flex items-center justify-end gap-3 pt-2">
               <button
                 type="button"
                 onClick={() => setConfirmCancel(false)}
-                className="px-4 py-2.5 rounded-xl bg-[#EBEEE9] text-sm font-semibold text-[#4C5953] hover:bg-[#E1E6DE] transition-colors"
+                className="px-4 py-2.5 rounded-xl bg-[#E9EEF5] text-sm font-semibold text-[#475569] hover:bg-[#DCE4F0] transition-colors"
               >
                 キャンセル
               </button>
@@ -1644,7 +1900,7 @@ export function TeacherEventConsole({
                   setConfirmCancel(false);
                   void runAction('cancel', () => repo.cancelEvent(event.id));
                 }}
-                className="px-5 py-2.5 rounded-xl bg-[#9E4F36] text-white text-sm font-bold hover:bg-[#843F29] transition-colors"
+                className="px-5 py-2.5 rounded-xl bg-[#BE123C] text-white text-sm font-bold hover:bg-[#BE123C] transition-colors"
               >
                 イベントを中止する
               </button>

@@ -51,13 +51,13 @@ export function EducationalSiteInfo() {
       {/* Classroom Workflow Section */}
       <section id="about" className="space-y-8">
         <div className="max-w-2xl space-y-2">
-          <div className="text-xs font-bold text-[#1F5E4B] tracking-wide">
+          <div className="text-xs font-bold text-[#0F766E] tracking-wide">
             プロジェクター投影 × 生徒端末参加の進行フロー
           </div>
-          <h2 className="text-2xl font-bold text-[#1D2622] tracking-tight [text-wrap:balance]">
+          <h2 className="text-2xl font-bold text-[#0F172A] tracking-tight [text-wrap:balance]">
             教卓の画面をそのまま投影して、クラス全員で迷わず進められます。
           </h2>
-          <p className="text-sm text-[#4C5953] leading-relaxed">
+          <p className="text-sm text-[#475569] leading-relaxed">
             SEAT LIVEは、ホームルームや特別活動の限られた時間内で安全かつ公平に席替えを完了させるための学校・学級運営向けWebアプリケーションです。
           </p>
         </div>
@@ -68,11 +68,11 @@ export function EducationalSiteInfo() {
               key={step.num}
               className="surface-card rounded-3xl p-6 space-y-3"
             >
-              <div className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-[#E2F0EB] font-mono text-xs font-bold text-[#1F5E4B] tabular-nums">
+              <div className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-[#D9F5EE] font-mono text-xs font-bold text-[#0F766E] tabular-nums">
                 {step.num}
               </div>
-              <h3 className="text-sm font-bold text-[#1D2622] leading-snug">{step.title}</h3>
-              <p className="text-xs text-[#4C5953] leading-relaxed">{step.desc}</p>
+              <h3 className="text-sm font-bold text-[#0F172A] leading-snug">{step.title}</h3>
+              <p className="text-xs text-[#475569] leading-relaxed">{step.desc}</p>
             </div>
           ))}
         </div>
@@ -86,75 +86,75 @@ export function EducationalSiteInfo() {
       >
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div className="space-y-1.5 max-w-2xl">
-            <div className="text-xs font-bold text-[#1F5E4B]">
+            <div className="text-xs font-bold text-[#0F766E]">
               学校・教育機関・情報管理ご担当者様へ
             </div>
             <h2
               id="safety-heading"
-              className="text-xl sm:text-2xl font-bold text-[#1D2622] tracking-tight"
+              className="text-xl sm:text-2xl font-bold text-[#0F172A] tracking-tight"
             >
               教育現場で安心して利用できる設計と安全性について
             </h2>
           </div>
-          <div className="text-xs text-[#6F7D77] whitespace-nowrap">
+          <div className="text-xs text-[#64748B] whitespace-nowrap">
             用途区分：教育・学級運営支援ツール · 広告・課金なし
           </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
           <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 text-sm font-bold text-[#1D2622]">
-              <GraduationCap className="w-4 h-4 text-[#1F5E4B] shrink-0" />
+            <div className="inline-flex items-center gap-2 text-sm font-bold text-[#0F172A]">
+              <GraduationCap className="w-4 h-4 text-[#0F766E] shrink-0" />
               教育・学級運営専用
             </div>
-            <p className="text-xs text-[#4C5953] leading-relaxed">
+            <p className="text-xs text-[#475569] leading-relaxed">
               中学校・高等学校・大学・研修などの座席編成を目的とした実用ツールです。一般向けのオンラインゲームや娯楽サイトとは異なり、教員の進行管理下でのみ動作します。
             </p>
           </div>
 
           <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 text-sm font-bold text-[#1D2622]">
-              <Lock className="w-4 h-4 text-[#1F5E4B] shrink-0" />
+            <div className="inline-flex items-center gap-2 text-sm font-bold text-[#0F172A]">
+              <Lock className="w-4 h-4 text-[#0F766E] shrink-0" />
               生徒アカウント・SNSなし
             </div>
-            <p className="text-xs text-[#4C5953] leading-relaxed">
+            <p className="text-xs text-[#475569] leading-relaxed">
               生徒のメールアドレス登録やパスワード設定は不要です。広告配信・アプリ内課金・チャット機能・外部SNSへの投稿機能は一切含まれていません。
             </p>
           </div>
 
           <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 text-sm font-bold text-[#1D2622]">
-              <ShieldCheck className="w-4 h-4 text-[#1F5E4B] shrink-0" />
+            <div className="inline-flex items-center gap-2 text-sm font-bold text-[#0F172A]">
+              <ShieldCheck className="w-4 h-4 text-[#0F766E] shrink-0" />
               プライバシーと欠席者保護
             </div>
-            <p className="text-xs text-[#4C5953] leading-relaxed">
+            <p className="text-xs text-[#475569] leading-relaxed">
               欠席者の氏名・欠席状況は生徒端末から読み取れないようデータベースのアクセス制御ルールで保護されており、プロジェクター表示にも露出しません。
             </p>
           </div>
 
           <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 text-sm font-bold text-[#1D2622]">
-              <Monitor className="w-4 h-4 text-[#1F5E4B] shrink-0" />
+            <div className="inline-flex items-center gap-2 text-sm font-bold text-[#0F172A]">
+              <Monitor className="w-4 h-4 text-[#0F766E] shrink-0" />
               標準ブラウザ・HTTPS通信
             </div>
-            <p className="text-xs text-[#4C5953] leading-relaxed">
+            <p className="text-xs text-[#475569] leading-relaxed">
               iOS・Android・Chromebook・Windows・macOSの標準ブラウザで動作します。通信はすべてHTTPSで暗号化され、端末へのアプリ導入は不要です。
             </p>
           </div>
         </div>
 
         {/* Concise Operational Spec Summary for IT/Filter Reviewers */}
-        <div className="rounded-2xl bg-[#F4F5F2] p-5 grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs text-[#4C5953]">
+        <div className="rounded-2xl bg-[#F4F6FA] p-5 grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs text-[#475569]">
           <div>
-            <span className="font-bold text-[#1D2622]">想定対象：</span>
+            <span className="font-bold text-[#0F172A]">想定対象：</span>
             中学校・高校・高専・大学・研修クラス（1クラス30〜40名規模）
           </div>
           <div>
-            <span className="font-bold text-[#1D2622]">教員ログイン：</span>
+            <span className="font-bold text-[#0F172A]">教員ログイン：</span>
             Googleアカウント認証（クラス管理・進行操作用）
           </div>
           <div>
-            <span className="font-bold text-[#1D2622]">データ管理：</span>
+            <span className="font-bold text-[#0F172A]">データ管理：</span>
             教員のクラス単位で分離管理・終了後は読み取り専用ロック
           </div>
         </div>
@@ -163,8 +163,8 @@ export function EducationalSiteInfo() {
       {/* FAQ Section */}
       <section id="faq" className="space-y-6">
         <div className="space-y-1">
-          <div className="text-xs font-bold text-[#1F5E4B]">よくある質問</div>
-          <h2 className="text-xl font-bold text-[#1D2622] tracking-tight">
+          <div className="text-xs font-bold text-[#0F766E]">よくある質問</div>
+          <h2 className="text-xl font-bold text-[#0F172A] tracking-tight">
             導入・教室投影・ネットワーク環境について
           </h2>
         </div>
@@ -178,17 +178,17 @@ export function EducationalSiteInfo() {
                   type="button"
                   aria-expanded={isOpen}
                   onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
-                  className="w-full text-left px-6 py-4.5 flex items-center justify-between gap-4 hover:bg-[#F4F5F2]/60 transition-colors"
+                  className="w-full text-left px-6 py-4.5 flex items-center justify-between gap-4 hover:bg-[#F4F6FA]/60 transition-colors"
                 >
-                  <span className="text-sm font-bold text-[#1D2622]">{item.q}</span>
+                  <span className="text-sm font-bold text-[#0F172A]">{item.q}</span>
                   <ChevronDown
-                    className={`w-4 h-4 text-[#6F7D77] shrink-0 transition-transform duration-200 ${
+                    className={`w-4 h-4 text-[#64748B] shrink-0 transition-transform duration-200 ${
                       isOpen ? 'rotate-180' : ''
                     }`}
                   />
                 </button>
                 {isOpen && (
-                  <div className="px-6 pb-5 text-sm text-[#4C5953] leading-relaxed">
+                  <div className="px-6 pb-5 text-sm text-[#475569] leading-relaxed">
                     {item.a}
                   </div>
                 )}

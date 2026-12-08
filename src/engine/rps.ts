@@ -1,6 +1,6 @@
 import { RandomIntFn, secureRandomInt, secureShuffle } from './random';
 import {
-  ALL_MINI_GAME_TYPES,
+  ACTIVE_MINI_GAME_TYPES,
   BattleChoice,
   BattleMatch,
   BattleStatus,
@@ -10,8 +10,12 @@ import {
   MatchStatus,
   MEMORY_ICON_IDS,
   MemoryGridPuzzle,
+  MemoryIconId,
   MiniGameMode,
   MiniGameType,
+  OddOneOutPuzzle,
+  OddOneOutQuestion,
+  RoundNumber,
   RpsHand,
   SCHEMA_LIMITS,
   SeatBattle,
@@ -20,20 +24,20 @@ import {
 export type HandOutcome = 'A' | 'B' | 'DRAW';
 
 /**
- * Resolves the concrete MiniGameType for a single contested seat based on the event's MiniGameMode.
+ * Resolves the concrete MiniGameType for a single contested seat based on the configured MiniGameMode.
  */
 export function pickMiniGameForSeat(
-  mode: MiniGameMode = MiniGameMode.RPS,
+  mode: MiniGameMode = MiniGameMode.UNIQUE_CARD,
   rng: RandomIntFn = secureRandomInt,
 ): MiniGameType {
   if (mode === MiniGameMode.RANDOM) {
-    return ALL_MINI_GAME_TYPES[rng(ALL_MINI_GAME_TYPES.length)];
+    return ACTIVE_MINI_GAME_TYPES[rng(ACTIVE_MINI_GAME_TYPES.length)];
   }
   return mode as unknown as MiniGameType;
 }
 
 /**
- * Pure RPS comparison (Spec 5).
+ * Pure RPS comparison (legacy compatibility).
  */
 export function compareHands(handA: RpsHand, handB: RpsHand): HandOutcome {
   if (handA === handB) return 'DRAW';
@@ -48,26 +52,67 @@ export function compareHands(handA: RpsHand, handB: RpsHand): HandOutcome {
 }
 
 /**
- * Pure Number Card (1..5) comparison:
- * Higher card wins, EXCEPT 1 beats 5 (giant-killing rule)!
- * Same number is a DRAW.
+ * Pure Number Card (1..maxCard) comparison:
+ * Higher card wins, EXCEPT 1 beats maxCard (giant-killing rule)!
  */
-export function compareNumberCards(cardA: number, cardB: number): HandOutcome {
+export function compareNumberCards(cardA: number, cardB: number, maxCard = 5): HandOutcome {
   if (cardA === cardB) return 'DRAW';
-  if (cardA === 1 && cardB === 5) return 'A';
-  if (cardA === 5 && cardB === 1) return 'B';
+  if (cardA === 1 && cardB === maxCard) return 'A';
+  if (cardA === maxCard && cardB === 1) return 'B';
   return cardA > cardB ? 'A' : 'B';
 }
 
 /**
- * Returns true if the showdown was a giant-killing upset (1 beating 5).
+ * Returns true if the showdown was a giant-killing upset (1 beating maxCard).
  */
-export function isGiantKilling(cardA: number | null | undefined, cardB: number | null | undefined): boolean {
-  return (cardA === 1 && cardB === 5) || (cardA === 5 && cardB === 1);
+export function isGiantKilling(
+  cardA: number | null | undefined,
+  cardB: number | null | undefined,
+  maxCard = 5,
+): boolean {
+  return (cardA === 1 && cardB === maxCard) || (cardA === maxCard && cardB === 1);
 }
 
 /**
- * Generates a fair, shared 12-tile (3x4) location memory puzzle with 5 distinct questions.
+ * Curated silhouette-distinct icon pairs for Odd One Out (まぎれこみ探し！).
+ * Each pair has clear shape contrast while feeling snappy and playful in a 4x4 grid.
+ */
+const ODD_ONE_OUT_PAIRS: ReadonlyArray<[MemoryIconId, MemoryIconId]> = [
+  ['SUN', 'STAR'],
+  ['HEART', 'CLOVER'],
+  ['APPLE', 'FLAME'],
+  ['MUSIC', 'BELL'],
+  ['BOOK', 'CROWN'],
+  ['UMBRELLA', 'ROCKET'],
+  ['STAR', 'CROWN'],
+  ['CLOVER', 'SUN'],
+  ['BELL', 'HEART'],
+  ['FLAME', 'ROCKET'],
+];
+
+/**
+ * Generates 3 fair, shared 4x4 Odd One Out puzzles for all contenders on a contested seat.
+ */
+export function generateOddOneOutPuzzle(
+  rng: RandomIntFn = secureRandomInt,
+): OddOneOutPuzzle {
+  const shuffledPairs = secureShuffle([...ODD_ONE_OUT_PAIRS], rng).slice(
+    0,
+    SCHEMA_LIMITS.ODD_ONE_OUT_QUESTION_COUNT,
+  );
+  const questions: OddOneOutQuestion[] = shuffledPairs.map(([a, b]) => {
+    const flip = rng(2) === 1;
+    return {
+      baseIcon: flip ? b : a,
+      oddIcon: flip ? a : b,
+      oddIndex: rng(SCHEMA_LIMITS.ODD_ONE_OUT_GRID_SIZE),
+    };
+  });
+  return { questions };
+}
+
+/**
+ * Generates a shared 12-tile location memory puzzle (legacy compatibility).
  */
 export function generateMemoryGridPuzzle(
   rng: RandomIntFn = secureRandomInt,
@@ -85,22 +130,20 @@ export function generateMemoryGridPuzzle(
 }
 
 /**
- * Effective per-match deadline in seconds.
- * Memory Grid requires 8s memorize + 5 questions, so we ensure a safe floor of 50s.
+ * Visual guide pacing timer in seconds (informational only — NEVER triggers auto-forfeit).
  */
 export function getEffectiveTimeLimitSec(gameType: MiniGameType, configuredSec: number): number {
   if (gameType === MiniGameType.MEMORY_GRID) {
     return Math.max(configuredSec, SCHEMA_LIMITS.MEMORY_MIN_TIME_LIMIT_SEC);
   }
-  if (gameType === MiniGameType.TIMER_STOP) {
-    return Math.max(configuredSec, 20);
+  if (gameType === MiniGameType.ODD_ONE_OUT) {
+    return Math.max(configuredSec, 25);
   }
-  return configuredSec;
+  return Math.max(configuredSec, 20);
 }
 
 /**
- * Creates Round 1 bracket matches for 1v1 tournament games (RPS, NUMBER_CARD).
- * Handles odd participant counts via automatic BYE.
+ * Legacy 1v1 bracket round builder (kept for historical RPS/NUMBER_CARD compatibility).
  */
 function buildBracketRoundMatches(params: {
   battleId: string;
@@ -121,7 +164,6 @@ function buildBracketRoundMatches(params: {
     const matchId = `${battleId}_R${bracketRound}_M${matchIndex++}`;
 
     if (pB === null) {
-      // Automatic BYE for odd count
       matches.push({
         matchId,
         bracketRound,
@@ -171,12 +213,11 @@ function buildBracketRoundMatches(params: {
 
 /**
  * Initializes a brand-new SeatBattle for 2+ contenders on a contested seat.
- * - Head-to-head games (RPS, NUMBER_CARD): Single-elimination bracket tournament.
- * - All-at-once games (TIMER_STOP, MEMORY_GRID): Single simultaneous group match for all contenders.
+ * All 5 active Wii Party-inspired games run as a single simultaneous group showdown!
  */
 export function createTournamentBattle(params: {
   battleId: string;
-  round: 1 | 2;
+  round: RoundNumber;
   targetSeatId: string;
   targetSeatLabel: string;
   participantIds: string[];
@@ -195,7 +236,7 @@ export function createTournamentBattle(params: {
     participantNames,
     rpsTimeLimitSec,
     nowMs,
-    gameType = MiniGameType.RPS,
+    gameType = MiniGameType.UNIQUE_CARD,
     rng = secureRandomInt,
   } = params;
 
@@ -206,11 +247,12 @@ export function createTournamentBattle(params: {
   const shuffled = secureShuffle(participantIds, rng);
   const effectiveSec = getEffectiveTimeLimitSec(gameType, rpsTimeLimitSec);
 
-  // All-at-once simultaneous group match (TIMER_STOP or MEMORY_GRID)
   if (isGroupMiniGame(gameType)) {
     const matchId = `${battleId}_G1`;
     const memoryPuzzle =
       gameType === MiniGameType.MEMORY_GRID ? generateMemoryGridPuzzle(rng) : null;
+    const oddOneOutPuzzle =
+      gameType === MiniGameType.ODD_ONE_OUT ? generateOddOneOutPuzzle(rng) : null;
 
     const groupMatch: BattleMatch = {
       matchId,
@@ -231,6 +273,7 @@ export function createTournamentBattle(params: {
       isGroupMatch: true,
       groupParticipantIds: shuffled,
       memoryPuzzle,
+      oddOneOutPuzzle,
       revealedGroupResults: [],
       deadlineMs: nowMs + effectiveSec * 1000,
     };
@@ -250,7 +293,7 @@ export function createTournamentBattle(params: {
     };
   }
 
-  // Head-to-head 1v1 bracket tournament (RPS or NUMBER_CARD)
+  // Legacy 1v1 bracket tournament
   const { matches, firstActiveMatchId } = buildBracketRoundMatches({
     battleId,
     bracketRound: 1,
@@ -281,23 +324,170 @@ export interface ResolveSubRoundResult {
 }
 
 /**
- * Resolves a single RPS sub-round given submitted hands (null if unsubmitted) and timeout status.
+ * 1. CHICKEN_STOP (ギリギリチキン止め)
+ * - Gauge stops at chickenTenths (0..1300 => 0.0%..130.0%).
+ * - Target cliff is 1000 (100.0%). Any value > 1000 is BURST!
+ * - Safe stops (<= 1000) ALWAYS beat burst stops (> 1000); highest safe value wins.
+ * - If ALL submitted players burst, smallest overshoot (> 1000) wins so it resolves in 1 shot.
  */
-export function resolveMatchSubRound(params: {
+export function resolveChickenStopGroupMatch(params: {
   match: BattleMatch;
-  handA: RpsHand | null;
-  handB: RpsHand | null;
+  participantIds: string[];
+  participantNames: Record<string, string>;
+  choicesByStudentId: Map<string, BattleChoice>;
+  timedOut: boolean;
+  rng?: RandomIntFn;
+}): ResolveSubRoundResult {
+  const {
+    match,
+    participantIds,
+    participantNames,
+    choicesByStudentId,
+    timedOut,
+    rng = secureRandomInt,
+  } = params;
+
+  if (match.status === MatchStatus.COMPLETED) {
+    return { outcome: 'COMPLETED', updatedMatch: match };
+  }
+
+  const allSubmitted = participantIds.every((id) => {
+    const c = choicesByStudentId.get(id);
+    return c !== undefined && typeof c.chickenTenths === 'number';
+  });
+
+  if (!allSubmitted && !timedOut) {
+    return { outcome: 'WAITING', updatedMatch: match };
+  }
+
+  const submittedEntries: Array<{
+    studentId: string;
+    displayName: string;
+    chickenTenths: number;
+    isBurst: boolean;
+  }> = [];
+  const missingEntries: GroupMatchResultEntry[] = [];
+
+  for (const pid of participantIds) {
+    const choice = choicesByStudentId.get(pid);
+    const displayName = participantNames[pid] ?? pid;
+    if (choice && typeof choice.chickenTenths === 'number') {
+      const clamped = Math.max(
+        0,
+        Math.min(SCHEMA_LIMITS.CHICKEN_MAX_TENTHS, Math.round(choice.chickenTenths)),
+      );
+      submittedEntries.push({
+        studentId: pid,
+        displayName,
+        chickenTenths: clamped,
+        isBurst: clamped > SCHEMA_LIMITS.CHICKEN_TARGET_TENTHS,
+      });
+    } else {
+      missingEntries.push({
+        studentId: pid,
+        displayName,
+        rank: 0,
+        elapsedMs: null,
+        diffMs: null,
+        memoryScore: null,
+        chickenTenths: null,
+        isBurst: false,
+        submitted: false,
+      });
+    }
+  }
+
+  if (submittedEntries.length === 0) {
+    return {
+      outcome: 'COMPLETED',
+      updatedMatch: {
+        ...match,
+        status: MatchStatus.COMPLETED,
+        winnerId: null,
+        resolution: MatchResolution.DOUBLE_FORFEIT,
+        revealedGroupResults: missingEntries.map((m) => ({ ...m, rank: 1 })),
+        deadlineMs: null,
+      },
+    };
+  }
+
+  const ordered = secureShuffle(submittedEntries, rng);
+  ordered.sort((a, b) => {
+    if (a.isBurst !== b.isBurst) return a.isBurst ? 1 : -1;
+    if (!a.isBurst) {
+      // Safe: higher (closer to 1000) is better
+      return b.chickenTenths - a.chickenTenths;
+    }
+    // Both burst: smaller overshoot (closer to 1000) is better
+    return a.chickenTenths - b.chickenTenths;
+  });
+
+  const top = ordered[0];
+  const tiedTopCount = ordered.filter(
+    (e) => e.isBurst === top.isBurst && e.chickenTenths === top.chickenTenths,
+  ).length;
+
+  const rankedSubmitted: GroupMatchResultEntry[] = ordered.map((entry, idx) => ({
+    studentId: entry.studentId,
+    displayName: entry.displayName,
+    rank: idx + 1,
+    elapsedMs: null,
+    diffMs: null,
+    memoryScore: null,
+    chickenTenths: entry.chickenTenths,
+    isBurst: entry.isBurst,
+    submitted: true,
+    wonByTiebreak: idx === 0 && tiedTopCount > 1,
+  }));
+
+  const rankedMissing: GroupMatchResultEntry[] = missingEntries.map((entry) => ({
+    ...entry,
+    rank: rankedSubmitted.length + 1,
+  }));
+
+  return {
+    outcome: 'COMPLETED',
+    updatedMatch: {
+      ...match,
+      status: MatchStatus.COMPLETED,
+      winnerId: top.studentId,
+      resolution:
+        tiedTopCount > 1
+          ? MatchResolution.DRAW_RANDOM_TIEBREAK
+          : submittedEntries.length === 1 && participantIds.length > 1
+            ? MatchResolution.FORFEIT_WIN
+            : MatchResolution.CHICKEN_STOP_WIN,
+      revealedGroupResults: [...rankedSubmitted, ...rankedMissing],
+      deadlineMs: null,
+    },
+  };
+}
+
+/**
+ * 2. UNIQUE_CARD (かぶるな！お宝カード心理戦)
+ * - Cards 1..6 chosen simultaneously by all contenders.
+ * - 3+ contenders: Highest UNIQUE (uncontested) card wins! If everyone collides -> quick rematch (up to maxConsecutiveDraws, then fair RNG tiebreak).
+ * - 2 contenders: Higher card wins, EXCEPT 1 beats 6 (giant-killing)! Same card -> quick rematch (up to maxConsecutiveDraws, then fair RNG tiebreak).
+ */
+export function resolveUniqueCardGroupMatch(params: {
+  match: BattleMatch;
+  participantIds: string[];
+  participantNames: Record<string, string>;
+  choicesByStudentId: Map<string, BattleChoice>;
   timedOut: boolean;
   rpsTimeLimitSec: number;
+  maxConsecutiveDraws: number;
   nowMs: number;
   rng?: RandomIntFn;
 }): ResolveSubRoundResult {
   const {
     match,
-    handA,
-    handB,
+    participantIds,
+    participantNames,
+    choicesByStudentId,
     timedOut,
     rpsTimeLimitSec,
+    maxConsecutiveDraws,
     nowMs,
     rng = secureRandomInt,
   } = params;
@@ -306,46 +496,51 @@ export function resolveMatchSubRound(params: {
     return { outcome: 'COMPLETED', updatedMatch: match };
   }
 
-  if (!match.playerAId || !match.playerBId) {
-    return { outcome: 'COMPLETED', updatedMatch: match };
-  }
+  const allSubmitted = participantIds.every((id) => {
+    const c = choicesByStudentId.get(id);
+    return c !== undefined && typeof c.cardNumber === 'number';
+  });
 
-  // Timeout forfeit logic (Spec 5-6)
-  if ((!handA || !handB) && !timedOut) {
+  if (!allSubmitted && !timedOut) {
     return { outcome: 'WAITING', updatedMatch: match };
   }
 
-  if (handA && !handB && timedOut) {
-    return {
-      outcome: 'COMPLETED',
-      updatedMatch: {
-        ...match,
-        status: MatchStatus.COMPLETED,
-        winnerId: match.playerAId,
-        resolution: MatchResolution.FORFEIT_WIN,
-        revealedHandA: handA,
-        revealedHandB: null,
-        deadlineMs: null,
-      },
-    };
+  const submittedEntries: Array<{
+    studentId: string;
+    displayName: string;
+    cardNumber: number;
+  }> = [];
+  const missingEntries: GroupMatchResultEntry[] = [];
+
+  for (const pid of participantIds) {
+    const choice = choicesByStudentId.get(pid);
+    const displayName = participantNames[pid] ?? pid;
+    if (choice && typeof choice.cardNumber === 'number') {
+      const clamped = Math.max(
+        SCHEMA_LIMITS.UNIQUE_CARD_MIN,
+        Math.min(SCHEMA_LIMITS.UNIQUE_CARD_MAX, Math.round(choice.cardNumber)),
+      );
+      submittedEntries.push({
+        studentId: pid,
+        displayName,
+        cardNumber: clamped,
+      });
+    } else {
+      missingEntries.push({
+        studentId: pid,
+        displayName,
+        rank: 0,
+        elapsedMs: null,
+        diffMs: null,
+        memoryScore: null,
+        cardNumber: null,
+        isUniqueCard: false,
+        submitted: false,
+      });
+    }
   }
 
-  if (!handA && handB && timedOut) {
-    return {
-      outcome: 'COMPLETED',
-      updatedMatch: {
-        ...match,
-        status: MatchStatus.COMPLETED,
-        winnerId: match.playerBId,
-        resolution: MatchResolution.FORFEIT_WIN,
-        revealedHandA: null,
-        revealedHandB: handB,
-        deadlineMs: null,
-      },
-    };
-  }
-
-  if (!handA && !handB && timedOut) {
+  if (submittedEntries.length === 0) {
     return {
       outcome: 'COMPLETED',
       updatedMatch: {
@@ -353,44 +548,243 @@ export function resolveMatchSubRound(params: {
         status: MatchStatus.COMPLETED,
         winnerId: null,
         resolution: MatchResolution.DOUBLE_FORFEIT,
-        revealedHandA: null,
-        revealedHandB: null,
+        revealedGroupResults: missingEntries.map((m) => ({ ...m, rank: 1 })),
         deadlineMs: null,
       },
     };
   }
 
-  // Both hands present
-  const cmp = compareHands(handA!, handB!);
-  if (cmp === 'A' || cmp === 'B') {
+  // Only 1 student submitted before teacher explicitly closed
+  if (submittedEntries.length === 1) {
+    const solo = submittedEntries[0];
+    const ranked: GroupMatchResultEntry[] = [
+      {
+        studentId: solo.studentId,
+        displayName: solo.displayName,
+        rank: 1,
+        elapsedMs: null,
+        diffMs: null,
+        memoryScore: null,
+        cardNumber: solo.cardNumber,
+        isUniqueCard: true,
+        submitted: true,
+      },
+      ...missingEntries.map((m) => ({ ...m, rank: 2 })),
+    ];
     return {
       outcome: 'COMPLETED',
       updatedMatch: {
         ...match,
         status: MatchStatus.COMPLETED,
-        winnerId: cmp === 'A' ? match.playerAId : match.playerBId,
-        resolution: MatchResolution.RPS_WIN,
-        revealedHandA: handA,
-        revealedHandB: handB,
+        winnerId: solo.studentId,
+        resolution: MatchResolution.FORFEIT_WIN,
+        revealedGroupResults: ranked,
         deadlineMs: null,
       },
     };
   }
 
-  // Draw handling (Spec 5-5: max 3 consecutive draws -> random tiebreak)
+  // 2-player head-to-head rule: Higher wins, EXCEPT 1 beats 6!
+  if (participantIds.length === 2 && submittedEntries.length === 2) {
+    const [a, b] = submittedEntries;
+    const cmp = compareNumberCards(a.cardNumber, b.cardNumber, SCHEMA_LIMITS.UNIQUE_CARD_MAX);
+    const upset = isGiantKilling(a.cardNumber, b.cardNumber, SCHEMA_LIMITS.UNIQUE_CARD_MAX);
+
+    if (cmp === 'A' || cmp === 'B') {
+      const winner = cmp === 'A' ? a : b;
+      const loser = cmp === 'A' ? b : a;
+      return {
+        outcome: 'COMPLETED',
+        updatedMatch: {
+          ...match,
+          status: MatchStatus.COMPLETED,
+          winnerId: winner.studentId,
+          resolution: MatchResolution.UNIQUE_CARD_WIN,
+          revealedCardA: a.cardNumber,
+          revealedCardB: b.cardNumber,
+          revealedGroupResults: [
+            {
+              studentId: winner.studentId,
+              displayName: winner.displayName,
+              rank: 1,
+              elapsedMs: null,
+              diffMs: null,
+              memoryScore: null,
+              cardNumber: winner.cardNumber,
+              isUniqueCard: true,
+              isGiantKilling: upset,
+              submitted: true,
+            },
+            {
+              studentId: loser.studentId,
+              displayName: loser.displayName,
+              rank: 2,
+              elapsedMs: null,
+              diffMs: null,
+              memoryScore: null,
+              cardNumber: loser.cardNumber,
+              isUniqueCard: true,
+              isGiantKilling: false,
+              submitted: true,
+            },
+          ],
+          deadlineMs: null,
+        },
+      };
+    }
+
+    // Both picked same number!
+    const nextDraws = match.consecutiveDraws + 1;
+    const collidedResults: GroupMatchResultEntry[] = submittedEntries.map((entry) => ({
+      studentId: entry.studentId,
+      displayName: entry.displayName,
+      rank: 1,
+      elapsedMs: null,
+      diffMs: null,
+      memoryScore: null,
+      cardNumber: entry.cardNumber,
+      isUniqueCard: false,
+      submitted: true,
+    }));
+
+    if (nextDraws >= maxConsecutiveDraws || timedOut) {
+      const shuffled = secureShuffle(submittedEntries, rng);
+      const ranked: GroupMatchResultEntry[] = shuffled.map((entry, idx) => ({
+        studentId: entry.studentId,
+        displayName: entry.displayName,
+        rank: idx + 1,
+        elapsedMs: null,
+        diffMs: null,
+        memoryScore: null,
+        cardNumber: entry.cardNumber,
+        isUniqueCard: false,
+        submitted: true,
+        wonByTiebreak: idx === 0,
+      }));
+      return {
+        outcome: 'COMPLETED',
+        updatedMatch: {
+          ...match,
+          consecutiveDraws: nextDraws,
+          status: MatchStatus.COMPLETED,
+          winnerId: shuffled[0].studentId,
+          resolution: MatchResolution.DRAW_RANDOM_TIEBREAK,
+          revealedCardA: a.cardNumber,
+          revealedCardB: b.cardNumber,
+          revealedGroupResults: ranked,
+          deadlineMs: null,
+        },
+      };
+    }
+
+    return {
+      outcome: 'REMATCH',
+      updatedMatch: {
+        ...match,
+        subRound: match.subRound + 1,
+        consecutiveDraws: nextDraws,
+        revealedCardA: a.cardNumber,
+        revealedCardB: b.cardNumber,
+        revealedGroupResults: collidedResults,
+        deadlineMs: nowMs + rpsTimeLimitSec * 1000,
+      },
+    };
+  }
+
+  // 3+ contenders rule: Highest UNIQUE (uncontested) card wins!
+  const counts = new Map<number, number>();
+  for (const entry of submittedEntries) {
+    counts.set(entry.cardNumber, (counts.get(entry.cardNumber) ?? 0) + 1);
+  }
+
+  const annotated = submittedEntries.map((entry) => ({
+    ...entry,
+    isUniqueCard: counts.get(entry.cardNumber) === 1,
+  }));
+
+  const uniqueEntries = annotated
+    .filter((e) => e.isUniqueCard)
+    .sort((a, b) => b.cardNumber - a.cardNumber);
+
+  if (uniqueEntries.length > 0) {
+    const collidedEntries = annotated
+      .filter((e) => !e.isUniqueCard)
+      .sort((a, b) => b.cardNumber - a.cardNumber);
+
+    const ordered = [...uniqueEntries, ...collidedEntries];
+    const rankedSubmitted: GroupMatchResultEntry[] = ordered.map((entry, idx) => ({
+      studentId: entry.studentId,
+      displayName: entry.displayName,
+      rank: idx + 1,
+      elapsedMs: null,
+      diffMs: null,
+      memoryScore: null,
+      cardNumber: entry.cardNumber,
+      isUniqueCard: entry.isUniqueCard,
+      submitted: true,
+    }));
+
+    const rankedMissing: GroupMatchResultEntry[] = missingEntries.map((entry) => ({
+      ...entry,
+      rank: rankedSubmitted.length + 1,
+    }));
+
+    return {
+      outcome: 'COMPLETED',
+      updatedMatch: {
+        ...match,
+        status: MatchStatus.COMPLETED,
+        winnerId: uniqueEntries[0].studentId,
+        resolution: MatchResolution.UNIQUE_CARD_WIN,
+        revealedGroupResults: [...rankedSubmitted, ...rankedMissing],
+        deadlineMs: null,
+      },
+    };
+  }
+
+  // Zero unique cards — everyone collided!
   const nextDraws = match.consecutiveDraws + 1;
-  if (nextDraws >= SCHEMA_LIMITS.MAX_CONSECUTIVE_DRAWS) {
-    const winnerId = rng(2) === 0 ? match.playerAId : match.playerBId;
+  const collidedSummary: GroupMatchResultEntry[] = [...annotated]
+    .sort((a, b) => b.cardNumber - a.cardNumber)
+    .map((entry) => ({
+      studentId: entry.studentId,
+      displayName: entry.displayName,
+      rank: 1,
+      elapsedMs: null,
+      diffMs: null,
+      memoryScore: null,
+      cardNumber: entry.cardNumber,
+      isUniqueCard: false,
+      submitted: true,
+    }));
+
+  if (nextDraws >= maxConsecutiveDraws || timedOut) {
+    const shuffled = secureShuffle(annotated, rng);
+    const rankedSubmitted: GroupMatchResultEntry[] = shuffled.map((entry, idx) => ({
+      studentId: entry.studentId,
+      displayName: entry.displayName,
+      rank: idx + 1,
+      elapsedMs: null,
+      diffMs: null,
+      memoryScore: null,
+      cardNumber: entry.cardNumber,
+      isUniqueCard: false,
+      submitted: true,
+      wonByTiebreak: idx === 0,
+    }));
+    const rankedMissing: GroupMatchResultEntry[] = missingEntries.map((entry) => ({
+      ...entry,
+      rank: rankedSubmitted.length + 1,
+    }));
     return {
       outcome: 'COMPLETED',
       updatedMatch: {
         ...match,
         consecutiveDraws: nextDraws,
         status: MatchStatus.COMPLETED,
-        winnerId,
+        winnerId: shuffled[0].studentId,
         resolution: MatchResolution.DRAW_RANDOM_TIEBREAK,
-        revealedHandA: handA,
-        revealedHandB: handB,
+        revealedGroupResults: [...rankedSubmitted, ...rankedMissing],
         deadlineMs: null,
       },
     };
@@ -402,140 +796,14 @@ export function resolveMatchSubRound(params: {
       ...match,
       subRound: match.subRound + 1,
       consecutiveDraws: nextDraws,
-      revealedHandA: handA,
-      revealedHandB: handB,
+      revealedGroupResults: collidedSummary,
       deadlineMs: nowMs + rpsTimeLimitSec * 1000,
     },
   };
 }
 
 /**
- * Resolves a single Number Card (1..5, 1 beats 5) 1v1 sub-round.
- */
-export function resolveNumberCardSubRound(params: {
-  match: BattleMatch;
-  cardA: number | null;
-  cardB: number | null;
-  timedOut: boolean;
-  rpsTimeLimitSec: number;
-  nowMs: number;
-  rng?: RandomIntFn;
-}): ResolveSubRoundResult {
-  const {
-    match,
-    cardA,
-    cardB,
-    timedOut,
-    rpsTimeLimitSec,
-    nowMs,
-    rng = secureRandomInt,
-  } = params;
-
-  if (match.status === MatchStatus.COMPLETED) {
-    return { outcome: 'COMPLETED', updatedMatch: match };
-  }
-  if (!match.playerAId || !match.playerBId) {
-    return { outcome: 'COMPLETED', updatedMatch: match };
-  }
-
-  if ((cardA === null || cardB === null) && !timedOut) {
-    return { outcome: 'WAITING', updatedMatch: match };
-  }
-
-  if (cardA !== null && cardB === null && timedOut) {
-    return {
-      outcome: 'COMPLETED',
-      updatedMatch: {
-        ...match,
-        status: MatchStatus.COMPLETED,
-        winnerId: match.playerAId,
-        resolution: MatchResolution.FORFEIT_WIN,
-        revealedCardA: cardA,
-        revealedCardB: null,
-        deadlineMs: null,
-      },
-    };
-  }
-
-  if (cardA === null && cardB !== null && timedOut) {
-    return {
-      outcome: 'COMPLETED',
-      updatedMatch: {
-        ...match,
-        status: MatchStatus.COMPLETED,
-        winnerId: match.playerBId,
-        resolution: MatchResolution.FORFEIT_WIN,
-        revealedCardA: null,
-        revealedCardB: cardB,
-        deadlineMs: null,
-      },
-    };
-  }
-
-  if (cardA === null && cardB === null && timedOut) {
-    return {
-      outcome: 'COMPLETED',
-      updatedMatch: {
-        ...match,
-        status: MatchStatus.COMPLETED,
-        winnerId: null,
-        resolution: MatchResolution.DOUBLE_FORFEIT,
-        revealedCardA: null,
-        revealedCardB: null,
-        deadlineMs: null,
-      },
-    };
-  }
-
-  const cmp = compareNumberCards(cardA!, cardB!);
-  if (cmp === 'A' || cmp === 'B') {
-    return {
-      outcome: 'COMPLETED',
-      updatedMatch: {
-        ...match,
-        status: MatchStatus.COMPLETED,
-        winnerId: cmp === 'A' ? match.playerAId : match.playerBId,
-        resolution: MatchResolution.NUMBER_CARD_WIN,
-        revealedCardA: cardA,
-        revealedCardB: cardB,
-        deadlineMs: null,
-      },
-    };
-  }
-
-  const nextDraws = match.consecutiveDraws + 1;
-  if (nextDraws >= SCHEMA_LIMITS.MAX_CONSECUTIVE_DRAWS) {
-    const winnerId = rng(2) === 0 ? match.playerAId : match.playerBId;
-    return {
-      outcome: 'COMPLETED',
-      updatedMatch: {
-        ...match,
-        consecutiveDraws: nextDraws,
-        status: MatchStatus.COMPLETED,
-        winnerId,
-        resolution: MatchResolution.DRAW_RANDOM_TIEBREAK,
-        revealedCardA: cardA,
-        revealedCardB: cardB,
-        deadlineMs: null,
-      },
-    };
-  }
-
-  return {
-    outcome: 'REMATCH',
-    updatedMatch: {
-      ...match,
-      subRound: match.subRound + 1,
-      consecutiveDraws: nextDraws,
-      revealedCardA: cardA,
-      revealedCardB: cardB,
-      deadlineMs: nowMs + rpsTimeLimitSec * 1000,
-    },
-  };
-}
-
-/**
- * Resolves a 5-Second Exact Stop (TIMER_STOP) simultaneous group match.
+ * 3. TIMER_STOP (5秒ピッタリ止め)
  * Closest |elapsedMs - 5000| wins; exact ms ties broken via Web Crypto rng.
  */
 export function resolveTimerStopGroupMatch(params: {
@@ -600,7 +868,6 @@ export function resolveTimerStopGroupMatch(params: {
     }
   }
 
-  // Nobody submitted before timeout
   if (submittedEntries.length === 0) {
     return {
       outcome: 'COMPLETED',
@@ -615,7 +882,6 @@ export function resolveTimerStopGroupMatch(params: {
     };
   }
 
-  // Sort by smallest diffMs; tie-break exact diffMs randomly so tied top players are fairly ordered
   const shuffledForTie = secureShuffle(submittedEntries, rng);
   shuffledForTie.sort((a, b) => a.diffMs - b.diffMs);
 
@@ -658,11 +924,10 @@ export function resolveTimerStopGroupMatch(params: {
 }
 
 /**
- * Resolves a Memory Grid (12-tile position recall, 5 questions) simultaneous group match.
- * Highest memoryScore (0..5) wins; ties on score broken by faster completion elapsedMs,
- * and exact (score + elapsedMs) ties broken via Web Crypto rng.
+ * 4. QUICK_DRAW (はやうち！合図で即タップ)
+ * Smallest effective reaction elapsedMs wins; exact ms ties broken via Web Crypto rng.
  */
-export function resolveMemoryGridGroupMatch(params: {
+export function resolveQuickDrawGroupMatch(params: {
   match: BattleMatch;
   participantIds: string[];
   participantNames: Record<string, string>;
@@ -676,6 +941,130 @@ export function resolveMemoryGridGroupMatch(params: {
     participantNames,
     choicesByStudentId,
     timedOut,
+    rng = secureRandomInt,
+  } = params;
+
+  if (match.status === MatchStatus.COMPLETED) {
+    return { outcome: 'COMPLETED', updatedMatch: match };
+  }
+
+  const allSubmitted = participantIds.every((id) => {
+    const c = choicesByStudentId.get(id);
+    return c !== undefined && typeof c.elapsedMs === 'number';
+  });
+
+  if (!allSubmitted && !timedOut) {
+    return { outcome: 'WAITING', updatedMatch: match };
+  }
+
+  const submittedEntries: Array<{
+    studentId: string;
+    displayName: string;
+    elapsedMs: number;
+  }> = [];
+  const missingEntries: GroupMatchResultEntry[] = [];
+
+  for (const pid of participantIds) {
+    const choice = choicesByStudentId.get(pid);
+    const displayName = participantNames[pid] ?? pid;
+    if (choice && typeof choice.elapsedMs === 'number') {
+      submittedEntries.push({
+        studentId: pid,
+        displayName,
+        elapsedMs: Math.max(
+          SCHEMA_LIMITS.TIMER_MIN_MS,
+          Math.min(SCHEMA_LIMITS.TIMER_MAX_MS, Math.round(choice.elapsedMs)),
+        ),
+      });
+    } else {
+      missingEntries.push({
+        studentId: pid,
+        displayName,
+        rank: 0,
+        elapsedMs: null,
+        diffMs: null,
+        memoryScore: null,
+        submitted: false,
+      });
+    }
+  }
+
+  if (submittedEntries.length === 0) {
+    return {
+      outcome: 'COMPLETED',
+      updatedMatch: {
+        ...match,
+        status: MatchStatus.COMPLETED,
+        winnerId: null,
+        resolution: MatchResolution.DOUBLE_FORFEIT,
+        revealedGroupResults: missingEntries.map((m) => ({ ...m, rank: 1 })),
+        deadlineMs: null,
+      },
+    };
+  }
+
+  const ordered = secureShuffle(submittedEntries, rng);
+  ordered.sort((a, b) => a.elapsedMs - b.elapsedMs);
+
+  const fastestMs = ordered[0].elapsedMs;
+  const tiedTopCount = ordered.filter((e) => e.elapsedMs === fastestMs).length;
+
+  const rankedSubmitted: GroupMatchResultEntry[] = ordered.map((entry, idx) => ({
+    studentId: entry.studentId,
+    displayName: entry.displayName,
+    rank: idx + 1,
+    elapsedMs: entry.elapsedMs,
+    diffMs: null,
+    memoryScore: null,
+    submitted: true,
+    wonByTiebreak: idx === 0 && tiedTopCount > 1,
+  }));
+
+  const rankedMissing: GroupMatchResultEntry[] = missingEntries.map((entry) => ({
+    ...entry,
+    rank: rankedSubmitted.length + 1,
+  }));
+
+  return {
+    outcome: 'COMPLETED',
+    updatedMatch: {
+      ...match,
+      status: MatchStatus.COMPLETED,
+      winnerId: ordered[0].studentId,
+      resolution:
+        tiedTopCount > 1
+          ? MatchResolution.DRAW_RANDOM_TIEBREAK
+          : submittedEntries.length === 1 && participantIds.length > 1
+            ? MatchResolution.FORFEIT_WIN
+            : MatchResolution.QUICK_DRAW_WIN,
+      revealedGroupResults: [...rankedSubmitted, ...rankedMissing],
+      deadlineMs: null,
+    },
+  };
+}
+
+/**
+ * 5. ODD_ONE_OUT (まぎれこみ探し！スピード3問) & Legacy MEMORY_GRID
+ * Highest score (memoryScore) wins; ties broken by smallest total elapsedMs.
+ */
+export function resolveScoreSpeedGroupMatch(params: {
+  match: BattleMatch;
+  participantIds: string[];
+  participantNames: Record<string, string>;
+  choicesByStudentId: Map<string, BattleChoice>;
+  timedOut: boolean;
+  maxScore: number;
+  winResolution: MatchResolution;
+  rng?: RandomIntFn;
+}): ResolveSubRoundResult {
+  const {
+    match,
+    participantIds,
+    participantNames,
+    choicesByStudentId,
+    timedOut,
+    maxScore,
+    winResolution,
     rng = secureRandomInt,
   } = params;
 
@@ -707,8 +1096,11 @@ export function resolveMemoryGridGroupMatch(params: {
       submittedEntries.push({
         studentId: pid,
         displayName,
-        memoryScore: Math.max(0, Math.min(SCHEMA_LIMITS.MEMORY_QUESTION_COUNT, Math.round(choice.memoryScore))),
-        elapsedMs: typeof choice.elapsedMs === 'number' ? Math.round(choice.elapsedMs) : SCHEMA_LIMITS.TIMER_MAX_MS,
+        memoryScore: Math.max(0, Math.min(maxScore, Math.round(choice.memoryScore))),
+        elapsedMs:
+          typeof choice.elapsedMs === 'number'
+            ? Math.round(choice.elapsedMs)
+            : SCHEMA_LIMITS.TIMER_MAX_MS,
       });
     } else {
       missingEntries.push({
@@ -737,7 +1129,6 @@ export function resolveMemoryGridGroupMatch(params: {
     };
   }
 
-  // Shuffle first so exact (score + elapsedMs) ties are fairly broken by rng
   const ordered = secureShuffle(submittedEntries, rng);
   ordered.sort((a, b) => {
     if (b.memoryScore !== a.memoryScore) return b.memoryScore - a.memoryScore;
@@ -776,9 +1167,261 @@ export function resolveMemoryGridGroupMatch(params: {
           ? MatchResolution.DRAW_RANDOM_TIEBREAK
           : submittedEntries.length === 1 && participantIds.length > 1
             ? MatchResolution.FORFEIT_WIN
-            : MatchResolution.MEMORY_GRID_WIN,
+            : winResolution,
       revealedGroupResults: [...rankedSubmitted, ...rankedMissing],
       deadlineMs: null,
+    },
+  };
+}
+
+/** Legacy alias kept for existing tests */
+export function resolveMemoryGridGroupMatch(params: {
+  match: BattleMatch;
+  participantIds: string[];
+  participantNames: Record<string, string>;
+  choicesByStudentId: Map<string, BattleChoice>;
+  timedOut: boolean;
+  rng?: RandomIntFn;
+}): ResolveSubRoundResult {
+  return resolveScoreSpeedGroupMatch({
+    ...params,
+    maxScore: SCHEMA_LIMITS.MEMORY_QUESTION_COUNT,
+    winResolution: MatchResolution.MEMORY_GRID_WIN,
+  });
+}
+
+/**
+ * Legacy RPS 1v1 sub-round resolver (preserved for historical compatibility).
+ */
+export function resolveMatchSubRound(params: {
+  match: BattleMatch;
+  handA: RpsHand | null;
+  handB: RpsHand | null;
+  timedOut: boolean;
+  rpsTimeLimitSec: number;
+  nowMs: number;
+  rng?: RandomIntFn;
+}): ResolveSubRoundResult {
+  const {
+    match,
+    handA,
+    handB,
+    timedOut,
+    rpsTimeLimitSec,
+    nowMs,
+    rng = secureRandomInt,
+  } = params;
+
+  if (match.status === MatchStatus.COMPLETED || !match.playerAId || !match.playerBId) {
+    return { outcome: 'COMPLETED', updatedMatch: match };
+  }
+  if ((!handA || !handB) && !timedOut) {
+    return { outcome: 'WAITING', updatedMatch: match };
+  }
+  if (handA && !handB && timedOut) {
+    return {
+      outcome: 'COMPLETED',
+      updatedMatch: {
+        ...match,
+        status: MatchStatus.COMPLETED,
+        winnerId: match.playerAId,
+        resolution: MatchResolution.FORFEIT_WIN,
+        revealedHandA: handA,
+        revealedHandB: null,
+        deadlineMs: null,
+      },
+    };
+  }
+  if (!handA && handB && timedOut) {
+    return {
+      outcome: 'COMPLETED',
+      updatedMatch: {
+        ...match,
+        status: MatchStatus.COMPLETED,
+        winnerId: match.playerBId,
+        resolution: MatchResolution.FORFEIT_WIN,
+        revealedHandA: null,
+        revealedHandB: handB,
+        deadlineMs: null,
+      },
+    };
+  }
+  if (!handA && !handB && timedOut) {
+    return {
+      outcome: 'COMPLETED',
+      updatedMatch: {
+        ...match,
+        status: MatchStatus.COMPLETED,
+        winnerId: null,
+        resolution: MatchResolution.DOUBLE_FORFEIT,
+        revealedHandA: null,
+        revealedHandB: null,
+        deadlineMs: null,
+      },
+    };
+  }
+
+  const cmp = compareHands(handA!, handB!);
+  if (cmp === 'A' || cmp === 'B') {
+    return {
+      outcome: 'COMPLETED',
+      updatedMatch: {
+        ...match,
+        status: MatchStatus.COMPLETED,
+        winnerId: cmp === 'A' ? match.playerAId : match.playerBId,
+        resolution: MatchResolution.RPS_WIN,
+        revealedHandA: handA,
+        revealedHandB: handB,
+        deadlineMs: null,
+      },
+    };
+  }
+
+  const nextDraws = match.consecutiveDraws + 1;
+  if (nextDraws >= 3) {
+    const winnerId = rng(2) === 0 ? match.playerAId : match.playerBId;
+    return {
+      outcome: 'COMPLETED',
+      updatedMatch: {
+        ...match,
+        consecutiveDraws: nextDraws,
+        status: MatchStatus.COMPLETED,
+        winnerId,
+        resolution: MatchResolution.DRAW_RANDOM_TIEBREAK,
+        revealedHandA: handA,
+        revealedHandB: handB,
+        deadlineMs: null,
+      },
+    };
+  }
+
+  return {
+    outcome: 'REMATCH',
+    updatedMatch: {
+      ...match,
+      subRound: match.subRound + 1,
+      consecutiveDraws: nextDraws,
+      revealedHandA: handA,
+      revealedHandB: handB,
+      deadlineMs: nowMs + rpsTimeLimitSec * 1000,
+    },
+  };
+}
+
+/**
+ * Legacy Number Card (1..5) 1v1 sub-round resolver (preserved for historical compatibility).
+ */
+export function resolveNumberCardSubRound(params: {
+  match: BattleMatch;
+  cardA: number | null;
+  cardB: number | null;
+  timedOut: boolean;
+  rpsTimeLimitSec: number;
+  nowMs: number;
+  rng?: RandomIntFn;
+}): ResolveSubRoundResult {
+  const {
+    match,
+    cardA,
+    cardB,
+    timedOut,
+    rpsTimeLimitSec,
+    nowMs,
+    rng = secureRandomInt,
+  } = params;
+
+  if (match.status === MatchStatus.COMPLETED || !match.playerAId || !match.playerBId) {
+    return { outcome: 'COMPLETED', updatedMatch: match };
+  }
+  if ((cardA === null || cardB === null) && !timedOut) {
+    return { outcome: 'WAITING', updatedMatch: match };
+  }
+  if (cardA !== null && cardB === null && timedOut) {
+    return {
+      outcome: 'COMPLETED',
+      updatedMatch: {
+        ...match,
+        status: MatchStatus.COMPLETED,
+        winnerId: match.playerAId,
+        resolution: MatchResolution.FORFEIT_WIN,
+        revealedCardA: cardA,
+        revealedCardB: null,
+        deadlineMs: null,
+      },
+    };
+  }
+  if (cardA === null && cardB !== null && timedOut) {
+    return {
+      outcome: 'COMPLETED',
+      updatedMatch: {
+        ...match,
+        status: MatchStatus.COMPLETED,
+        winnerId: match.playerBId,
+        resolution: MatchResolution.FORFEIT_WIN,
+        revealedCardA: null,
+        revealedCardB: cardB,
+        deadlineMs: null,
+      },
+    };
+  }
+  if (cardA === null && cardB === null && timedOut) {
+    return {
+      outcome: 'COMPLETED',
+      updatedMatch: {
+        ...match,
+        status: MatchStatus.COMPLETED,
+        winnerId: null,
+        resolution: MatchResolution.DOUBLE_FORFEIT,
+        revealedCardA: null,
+        revealedCardB: null,
+        deadlineMs: null,
+      },
+    };
+  }
+
+  const cmp = compareNumberCards(cardA!, cardB!, 5);
+  if (cmp === 'A' || cmp === 'B') {
+    return {
+      outcome: 'COMPLETED',
+      updatedMatch: {
+        ...match,
+        status: MatchStatus.COMPLETED,
+        winnerId: cmp === 'A' ? match.playerAId : match.playerBId,
+        resolution: MatchResolution.NUMBER_CARD_WIN,
+        revealedCardA: cardA,
+        revealedCardB: cardB,
+        deadlineMs: null,
+      },
+    };
+  }
+
+  const nextDraws = match.consecutiveDraws + 1;
+  if (nextDraws >= 3) {
+    const winnerId = rng(2) === 0 ? match.playerAId : match.playerBId;
+    return {
+      outcome: 'COMPLETED',
+      updatedMatch: {
+        ...match,
+        consecutiveDraws: nextDraws,
+        status: MatchStatus.COMPLETED,
+        winnerId,
+        resolution: MatchResolution.DRAW_RANDOM_TIEBREAK,
+        revealedCardA: cardA,
+        revealedCardB: cardB,
+        deadlineMs: null,
+      },
+    };
+  }
+
+  return {
+    outcome: 'REMATCH',
+    updatedMatch: {
+      ...match,
+      subRound: match.subRound + 1,
+      consecutiveDraws: nextDraws,
+      revealedCardA: cardA,
+      revealedCardB: cardB,
+      deadlineMs: nowMs + rpsTimeLimitSec * 1000,
     },
   };
 }
@@ -793,6 +1436,7 @@ export function resolveActiveBattleMatch(params: {
   participantNames: Record<string, string>;
   timedOut: boolean;
   rpsTimeLimitSec: number;
+  maxConsecutiveDraws?: number;
   nowMs: number;
   rng?: RandomIntFn;
 }): ResolveSubRoundResult {
@@ -803,6 +1447,7 @@ export function resolveActiveBattleMatch(params: {
     participantNames,
     timedOut,
     rpsTimeLimitSec,
+    maxConsecutiveDraws = SCHEMA_LIMITS.MAX_CONSECUTIVE_DRAWS,
     nowMs,
     rng = secureRandomInt,
   } = params;
@@ -818,13 +1463,14 @@ export function resolveActiveBattleMatch(params: {
     }
   }
 
-  const gameType = battle.gameType ?? MiniGameType.RPS;
+  const gameType = battle.gameType ?? MiniGameType.UNIQUE_CARD;
   const effectiveSec = getEffectiveTimeLimitSec(gameType, rpsTimeLimitSec);
+  const groupIds = match.groupParticipantIds ?? battle.participantIds;
 
-  if (gameType === MiniGameType.TIMER_STOP) {
-    return resolveTimerStopGroupMatch({
+  if (gameType === MiniGameType.CHICKEN_STOP) {
+    return resolveChickenStopGroupMatch({
       match,
-      participantIds: match.groupParticipantIds ?? battle.participantIds,
+      participantIds: groupIds,
       participantNames,
       choicesByStudentId,
       timedOut,
@@ -832,13 +1478,64 @@ export function resolveActiveBattleMatch(params: {
     });
   }
 
-  if (gameType === MiniGameType.MEMORY_GRID) {
-    return resolveMemoryGridGroupMatch({
+  if (gameType === MiniGameType.UNIQUE_CARD) {
+    return resolveUniqueCardGroupMatch({
       match,
-      participantIds: match.groupParticipantIds ?? battle.participantIds,
+      participantIds: groupIds,
       participantNames,
       choicesByStudentId,
       timedOut,
+      rpsTimeLimitSec: effectiveSec,
+      maxConsecutiveDraws,
+      nowMs,
+      rng,
+    });
+  }
+
+  if (gameType === MiniGameType.TIMER_STOP) {
+    return resolveTimerStopGroupMatch({
+      match,
+      participantIds: groupIds,
+      participantNames,
+      choicesByStudentId,
+      timedOut,
+      rng,
+    });
+  }
+
+  if (gameType === MiniGameType.QUICK_DRAW) {
+    return resolveQuickDrawGroupMatch({
+      match,
+      participantIds: groupIds,
+      participantNames,
+      choicesByStudentId,
+      timedOut,
+      rng,
+    });
+  }
+
+  if (gameType === MiniGameType.ODD_ONE_OUT) {
+    return resolveScoreSpeedGroupMatch({
+      match,
+      participantIds: groupIds,
+      participantNames,
+      choicesByStudentId,
+      timedOut,
+      maxScore: SCHEMA_LIMITS.ODD_ONE_OUT_QUESTION_COUNT,
+      winResolution: MatchResolution.ODD_ONE_OUT_WIN,
+      rng,
+    });
+  }
+
+  if (gameType === MiniGameType.MEMORY_GRID) {
+    return resolveScoreSpeedGroupMatch({
+      match,
+      participantIds: groupIds,
+      participantNames,
+      choicesByStudentId,
+      timedOut,
+      maxScore: SCHEMA_LIMITS.MEMORY_QUESTION_COUNT,
+      winResolution: MatchResolution.MEMORY_GRID_WIN,
       rng,
     });
   }
@@ -857,7 +1554,6 @@ export function resolveActiveBattleMatch(params: {
     });
   }
 
-  // Default: RPS
   const handA = match.playerAId ? (choicesByStudentId.get(match.playerAId)?.hand ?? null) : null;
   const handB = match.playerBId ? (choicesByStudentId.get(match.playerBId)?.hand ?? null) : null;
   return resolveMatchSubRound({
@@ -873,7 +1569,6 @@ export function resolveActiveBattleMatch(params: {
 
 /**
  * Advances the SeatBattle after an active match updates (completed or rematch).
- * Handles both 1v1 bracket tournaments and single-match group showdowns.
  */
 export function advanceBattleTournament(params: {
   battle: SeatBattle;
@@ -892,7 +1587,7 @@ export function advanceBattleTournament(params: {
     m.matchId === updatedMatch.matchId ? updatedMatch : m,
   );
 
-  // If current match is still in progress (e.g. draw rematch), just persist updated match
+  // Still in progress (e.g. UNIQUE_CARD everyone-collided rematch)
   if (updatedMatch.status !== MatchStatus.COMPLETED) {
     return {
       ...battle,
@@ -901,8 +1596,8 @@ export function advanceBattleTournament(params: {
     };
   }
 
-  // All-at-once group match completes the entire battle in 1 round!
-  if (updatedMatch.isGroupMatch || isGroupMiniGame(battle.gameType ?? MiniGameType.RPS)) {
+  // All 5 Wii Party group mini-games complete the entire battle at once!
+  if (updatedMatch.isGroupMatch || isGroupMiniGame(battle.gameType ?? MiniGameType.UNIQUE_CARD)) {
     return {
       ...battle,
       status: BattleStatus.COMPLETED,
@@ -913,9 +1608,8 @@ export function advanceBattleTournament(params: {
     };
   }
 
+  // Legacy bracket fallback
   const effectiveSec = getEffectiveTimeLimitSec(battle.gameType ?? MiniGameType.RPS, rpsTimeLimitSec);
-
-  // Check if there is another PENDING match in the same bracketRound
   const currentRound = updatedMatch.bracketRound;
   const nextPendingIdx = matches.findIndex(
     (m) => m.bracketRound === currentRound && m.status === MatchStatus.PENDING,
@@ -936,7 +1630,6 @@ export function advanceBattleTournament(params: {
     };
   }
 
-  // All matches in currentRound are COMPLETED — collect surviving winners
   const roundMatches = matches.filter((m) => m.bracketRound === currentRound);
   const winners = roundMatches
     .map((m) => m.winnerId)
@@ -964,7 +1657,6 @@ export function advanceBattleTournament(params: {
     };
   }
 
-  // Generate next bracket round with surviving winners
   const nextRound = currentRound + 1;
   const built = buildBracketRoundMatches({
     battleId: battle.battleId,
@@ -999,7 +1691,7 @@ export function areAllActiveMatchChoicesSubmitted(
   );
   const submittedIds = new Set(matchChoices.map((c) => c.studentId));
 
-  if (match.isGroupMatch || isGroupMiniGame(battle.gameType ?? MiniGameType.RPS)) {
+  if (match.isGroupMatch || isGroupMiniGame(battle.gameType ?? MiniGameType.UNIQUE_CARD)) {
     const expectedIds = match.groupParticipantIds ?? battle.participantIds;
     return expectedIds.length > 0 && expectedIds.every((id) => submittedIds.has(id));
   }

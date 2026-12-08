@@ -6,10 +6,14 @@ import {
   SeatBattle,
 } from '../../engine/types';
 import { formatUserErrorMessage } from '../../utils/errorFormat';
+import { StudentChickenStopBattle } from './StudentChickenStopBattle';
 import { StudentMemoryGridBattle } from './StudentMemoryGridBattle';
 import { StudentNumberCardBattle } from './StudentNumberCardBattle';
+import { StudentOddOneOutBattle } from './StudentOddOneOutBattle';
+import { StudentQuickDrawBattle } from './StudentQuickDrawBattle';
 import { StudentRpsBattle } from './StudentRpsBattle';
 import { StudentTimerStopBattle } from './StudentTimerStopBattle';
+import { StudentUniqueCardBattle } from './StudentUniqueCardBattle';
 
 interface Props {
   battle: SeatBattle;
@@ -23,7 +27,7 @@ interface Props {
 }
 
 export function StudentBattleArena({ battle, myStudentId, myChoices, onSubmitChoice }: Props) {
-  const gameType = battle.gameType ?? MiniGameType.RPS;
+  const gameType = battle.gameType ?? MiniGameType.UNIQUE_CARD;
   const submittedKeysRef = useRef<Set<string>>(new Set());
 
   const safeSubmit = async (matchId: string, subRound: number, payload: BattleChoicePayload) => {
@@ -40,9 +44,22 @@ export function StudentBattleArena({ battle, myStudentId, myChoices, onSubmitCho
     }
   };
 
-  if (gameType === MiniGameType.NUMBER_CARD) {
+  if (gameType === MiniGameType.CHICKEN_STOP) {
     return (
-      <StudentNumberCardBattle
+      <StudentChickenStopBattle
+        battle={battle}
+        myStudentId={myStudentId}
+        myChoices={myChoices}
+        onSubmitChicken={(matchId, subRound, chickenTenths) =>
+          safeSubmit(matchId, subRound, { chickenTenths })
+        }
+      />
+    );
+  }
+
+  if (gameType === MiniGameType.UNIQUE_CARD) {
+    return (
+      <StudentUniqueCardBattle
         battle={battle}
         myStudentId={myStudentId}
         myChoices={myChoices}
@@ -61,6 +78,46 @@ export function StudentBattleArena({ battle, myStudentId, myChoices, onSubmitCho
         myChoices={myChoices}
         onSubmitTime={(matchId, subRound, elapsedMs) =>
           safeSubmit(matchId, subRound, { elapsedMs })
+        }
+      />
+    );
+  }
+
+  if (gameType === MiniGameType.QUICK_DRAW) {
+    return (
+      <StudentQuickDrawBattle
+        battle={battle}
+        myStudentId={myStudentId}
+        myChoices={myChoices}
+        onSubmitReaction={(matchId, subRound, elapsedMs) =>
+          safeSubmit(matchId, subRound, { elapsedMs })
+        }
+      />
+    );
+  }
+
+  if (gameType === MiniGameType.ODD_ONE_OUT) {
+    return (
+      <StudentOddOneOutBattle
+        battle={battle}
+        myStudentId={myStudentId}
+        myChoices={myChoices}
+        onSubmitOddOneOut={(matchId, subRound, memoryScore, elapsedMs) =>
+          safeSubmit(matchId, subRound, { memoryScore, elapsedMs })
+        }
+      />
+    );
+  }
+
+  // Legacy mini-game fallbacks for viewing historical events
+  if (gameType === MiniGameType.NUMBER_CARD) {
+    return (
+      <StudentNumberCardBattle
+        battle={battle}
+        myStudentId={myStudentId}
+        myChoices={myChoices}
+        onSubmitCard={(matchId, subRound, cardNumber) =>
+          safeSubmit(matchId, subRound, { cardNumber })
         }
       />
     );

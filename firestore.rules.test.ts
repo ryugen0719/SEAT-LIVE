@@ -63,13 +63,20 @@ test('Dirty Dozen #9/#10/#11: preferences and battle choices are private and cho
   assert.match(rulesSource, /match \/choices\/\{choiceId\}[\s\S]*allow delete: if false;/);
 });
 
-test('Multi-game validation enforces strict enums and numeric bounds for cardNumber, elapsedMs, and memoryScore', () => {
+test('Multi-game validation enforces strict enums and numeric bounds for cardNumber, elapsedMs, memoryScore, chickenTenths, and Round 3', () => {
   assert.match(rulesSource, /function isValidMiniGameMode\(m\)/);
   assert.match(rulesSource, /function isValidMiniGameType\(t\)/);
-  assert.match(rulesSource, /'MEMORY_GRID'/);
-  assert.match(rulesSource, /data\.cardNumber >= 1 && data\.cardNumber <= 5/);
-  assert.match(rulesSource, /data\.elapsedMs >= 100 && data\.elapsedMs <= 60000/);
+  assert.match(rulesSource, /function isValidRoundMiniGames\(rmg\)/);
+  assert.match(rulesSource, /'CHICKEN_STOP'/);
+  assert.match(rulesSource, /'UNIQUE_CARD'/);
+  assert.match(rulesSource, /'QUICK_DRAW'/);
+  assert.match(rulesSource, /'ODD_ONE_OUT'/);
+  assert.match(rulesSource, /'PREFERENCE_3'/);
+  assert.match(rulesSource, /'BATTLE_3'/);
+  assert.match(rulesSource, /data\.cardNumber >= 1 && data\.cardNumber <= 6/);
+  assert.match(rulesSource, /data\.elapsedMs >= 50 && data\.elapsedMs <= 60000/);
   assert.match(rulesSource, /data\.memoryScore >= 0 && data\.memoryScore <= 5/);
+  assert.match(rulesSource, /data\.chickenTenths >= 0 && data\.chickenTenths <= 1300/);
 });
 
 test('SELF_ENTRY rules restrict student self-registration strictly to CHECK_IN + SELF_ENTRY + own UID and allow reconnected device preference updates', () => {

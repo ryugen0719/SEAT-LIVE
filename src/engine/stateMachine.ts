@@ -15,29 +15,41 @@ export interface TransitionCheckResult {
 }
 
 /**
- * Strict Event State Machine (Spec 9).
- * Prevents invalid jumps, skipping battles, or modifying completed/cancelled events.
+ * Strict Event State Machine (up to 3 preference/battle rounds).
+ * Teachers can finish early into FINAL_REVIEW once battles in the current round are complete,
+ * or proceed up to Round 3 depending on remaining class time.
  */
 export const ALLOWED_TRANSITIONS: Record<EventStatus, EventStatus[]> = {
   [EventStatus.SETUP]: [EventStatus.CHECK_IN, EventStatus.CANCELLED],
   [EventStatus.CHECK_IN]: [EventStatus.PREFERENCE_1, EventStatus.CANCELLED],
   [EventStatus.PREFERENCE_1]: [
     EventStatus.BATTLE_1,
-    EventStatus.PREFERENCE_2, // Allowed ONLY when 0 battles were generated in Round 1
-    EventStatus.FINAL_REVIEW, // Allowed ONLY when 0 battles AND 0 unassigned remain
+    EventStatus.PREFERENCE_2,
+    EventStatus.FINAL_REVIEW,
     EventStatus.CANCELLED,
   ],
   [EventStatus.BATTLE_1]: [
     EventStatus.PREFERENCE_2,
-    EventStatus.FINAL_REVIEW, // Allowed ONLY when all battles finished AND 0 unassigned remain
+    EventStatus.FINAL_REVIEW,
     EventStatus.CANCELLED,
   ],
   [EventStatus.PREFERENCE_2]: [
     EventStatus.BATTLE_2,
-    EventStatus.FINAL_REVIEW, // Allowed ONLY when 0 battles were generated in Round 2
+    EventStatus.PREFERENCE_3,
+    EventStatus.FINAL_REVIEW,
     EventStatus.CANCELLED,
   ],
-  [EventStatus.BATTLE_2]: [EventStatus.FINAL_REVIEW, EventStatus.CANCELLED],
+  [EventStatus.BATTLE_2]: [
+    EventStatus.PREFERENCE_3,
+    EventStatus.FINAL_REVIEW,
+    EventStatus.CANCELLED,
+  ],
+  [EventStatus.PREFERENCE_3]: [
+    EventStatus.BATTLE_3,
+    EventStatus.FINAL_REVIEW,
+    EventStatus.CANCELLED,
+  ],
+  [EventStatus.BATTLE_3]: [EventStatus.FINAL_REVIEW, EventStatus.CANCELLED],
   [EventStatus.FINAL_REVIEW]: [EventStatus.COMPLETED, EventStatus.CANCELLED],
   [EventStatus.COMPLETED]: [],
   [EventStatus.CANCELLED]: [],
@@ -87,7 +99,7 @@ export function canTransition(
     return { allowed: true };
   }
 
-  // SETUP -> CHECK_IN capacity validation (Spec 3-3)
+  // SETUP -> CHECK_IN capacity validation
   if (from === EventStatus.SETUP && to === EventStatus.CHECK_IN) {
     if (ctx.registrationMode === RegistrationMode.SELF_ENTRY) {
       if (ctx.availableSeatCount <= 0) {
@@ -125,9 +137,11 @@ export function canTransition(
     }
   }
 
-  // Guard: Cannot leave BATTLE_1 or BATTLE_2 while any battle is incomplete
+  // Guard: Cannot leave BATTLE_1, BATTLE_2, or BATTLE_3 while any battle is incomplete
   if (
-    (from === EventStatus.BATTLE_1 || from === EventStatus.BATTLE_2) &&
+    (from === EventStatus.BATTLE_1 ||
+      from === EventStatus.BATTLE_2 ||
+      from === EventStatus.BATTLE_3) &&
     ctx.incompleteBattleCount > 0
   ) {
     return {
@@ -136,10 +150,13 @@ export function canTransition(
     };
   }
 
-  // Guard: Cannot skip BATTLE_1 or BATTLE_2 if battles exist
+  // Guard: Cannot skip BATTLE_1/2/3 if battles exist
   if (
-    (from === EventStatus.PREFERENCE_1 && (to === EventStatus.PREFERENCE_2 || to === EventStatus.FINAL_REVIEW)) ||
-    (from === EventStatus.PREFERENCE_2 && to === EventStatus.FINAL_REVIEW)
+    (from === EventStatus.PREFERENCE_1 &&
+      (to === EventStatus.PREFERENCE_2 || to === EventStatus.FINAL_REVIEW)) ||
+    (from === EventStatus.PREFERENCE_2 &&
+      (to === EventStatus.PREFERENCE_3 || to === EventStatus.FINAL_REVIEW)) ||
+    (from === EventStatus.PREFERENCE_3 && to === EventStatus.FINAL_REVIEW)
   ) {
     if (ctx.incompleteBattleCount > 0) {
       return {
@@ -149,19 +166,18 @@ export function canTransition(
     }
   }
 
-  // Guard: From PREFERENCE_1 or BATTLE_1 directly to FINAL_REVIEW only if everyone already has a seat
+  // Guard: Cannot start PREFERENCE_2 or PREFERENCE_3 if everyone already has a seat
   if (
-    (from === EventStatus.PREFERENCE_1 || from === EventStatus.BATTLE_1) &&
-    to === EventStatus.FINAL_REVIEW &&
-    ctx.unassignedPresentCount > 0
+    (to === EventStatus.PREFERENCE_2 || to === EventStatus.PREFERENCE_3) &&
+    ctx.unassignedPresentCount <= 0
   ) {
     return {
       allowed: false,
-      reason: `未割り当ての生徒が ${ctx.unassignedPresentCount} 名いるため、第2希望受付へ進んでください。`,
+      reason: 'すでに全員の座席が決まっているため、最終確認へ進んでください。',
     };
   }
 
-  // Guard: FINAL_REVIEW -> COMPLETED strictly requires ALL 5 data integrity invariants (Spec 13-4)
+  // Guard: FINAL_REVIEW -> COMPLETED strictly requires ALL 5 data integrity invariants
   if (from === EventStatus.FINAL_REVIEW && to === EventStatus.COMPLETED) {
     if (!ctx.integrityValid) {
       return {

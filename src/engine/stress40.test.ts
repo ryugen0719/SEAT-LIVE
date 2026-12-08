@@ -171,6 +171,63 @@ function playBattleToCompletion(params: {
             submittedAtMs: nowMs,
           },
         );
+      } else if (current.gameType === MiniGameType.CHICKEN_STOP) {
+        const ids = match.groupParticipantIds ?? current.participantIds;
+        for (const pid of ids) {
+          choices.push({
+            id: `${current.battleId}_${match.matchId}_s${match.subRound}_${pid}`,
+            battleId: current.battleId,
+            matchId: match.matchId,
+            subRound: match.subRound,
+            studentId: pid,
+            uid: `u_${pid}`,
+            chickenTenths: 750 + params.rng(450), // 75.0%..119.9%
+            submittedAtMs: nowMs,
+          });
+        }
+      } else if (current.gameType === MiniGameType.UNIQUE_CARD) {
+        const ids = match.groupParticipantIds ?? current.participantIds;
+        for (const pid of ids) {
+          choices.push({
+            id: `${current.battleId}_${match.matchId}_s${match.subRound}_${pid}`,
+            battleId: current.battleId,
+            matchId: match.matchId,
+            subRound: match.subRound,
+            studentId: pid,
+            uid: `u_${pid}`,
+            cardNumber: params.forceThreeDraws ? 4 : 1 + params.rng(6),
+            submittedAtMs: nowMs,
+          });
+        }
+      } else if (current.gameType === MiniGameType.QUICK_DRAW) {
+        const ids = match.groupParticipantIds ?? current.participantIds;
+        for (const pid of ids) {
+          choices.push({
+            id: `${current.battleId}_${match.matchId}_s${match.subRound}_${pid}`,
+            battleId: current.battleId,
+            matchId: match.matchId,
+            subRound: match.subRound,
+            studentId: pid,
+            uid: `u_${pid}`,
+            elapsedMs: 140 + params.rng(500),
+            submittedAtMs: nowMs,
+          });
+        }
+      } else if (current.gameType === MiniGameType.ODD_ONE_OUT) {
+        const ids = match.groupParticipantIds ?? current.participantIds;
+        for (const pid of ids) {
+          choices.push({
+            id: `${current.battleId}_${match.matchId}_s${match.subRound}_${pid}`,
+            battleId: current.battleId,
+            matchId: match.matchId,
+            subRound: match.subRound,
+            studentId: pid,
+            uid: `u_${pid}`,
+            memoryScore: params.rng(4),
+            elapsedMs: 2500 + params.rng(8000),
+            submittedAtMs: nowMs,
+          });
+        }
       } else if (current.gameType === MiniGameType.TIMER_STOP) {
         const ids = match.groupParticipantIds ?? current.participantIds;
         for (const pid of ids) {
@@ -493,12 +550,13 @@ test('State machine guards SETUP -> CHECK_IN and CHECK_IN -> PREFERENCE_1 accura
   );
 });
 
-test('40-student full lifecycle passes 5/5 integrity across ALL 5 MiniGameModes in PRE_REGISTERED (with absences & disabled seats)', () => {
+test('40-student full lifecycle passes 5/5 integrity across ALL active Wii Party MiniGameModes + RANDOM (38 present, 2 absent)', () => {
   const modes: MiniGameMode[] = [
-    MiniGameMode.RPS,
-    MiniGameMode.NUMBER_CARD,
+    MiniGameMode.CHICKEN_STOP,
+    MiniGameMode.UNIQUE_CARD,
     MiniGameMode.TIMER_STOP,
-    MiniGameMode.MEMORY_GRID,
+    MiniGameMode.QUICK_DRAW,
+    MiniGameMode.ODD_ONE_OUT,
     MiniGameMode.RANDOM,
   ];
 
@@ -508,15 +566,16 @@ test('40-student full lifecycle passes 5/5 integrity across ALL 5 MiniGameModes 
       rows: 7,
       cols: 6, // 42 seats
       disabledSeatIds: ['R7C5', 'R7C6'], // 40 enabled seats
-      absentIndices: [7, 19, 33], // 37 present, 3 absent
+      absentIndices: [11, 29], // 38 present, 2 absent (exact real classroom!)
       registrationMode: RegistrationMode.PRE_REGISTERED,
       miniGameMode: mode,
       seed: 1000 + idx * 77,
       preferenceStrategy: 'NORMAL',
     });
-    assert.equal(report.presentCount, 37);
-    assert.equal(report.absentCount, 3);
+    assert.equal(report.presentCount, 38);
+    assert.equal(report.absentCount, 2);
     assert.equal(report.disabledSeatCount, 2);
+    assert.equal(report.emptyEnabledSeatCount, 2);
   });
 });
 
@@ -535,33 +594,105 @@ test('40-student exact capacity (40/40) full lifecycle passes 5/5 integrity in S
   assert.equal(report.emptyEnabledSeatCount, 0);
 });
 
-test('Adversarial worst-case: ALL 40 students pick the EXACT SAME seat in 1v1 tournament (RPS & NUMBER_CARD)', () => {
-  for (const mode of [MiniGameMode.RPS, MiniGameMode.NUMBER_CARD]) {
-    const { r1Battles, report } = runFullLifecycle({
-      studentCount: 40,
-      rows: 5,
-      cols: 8,
-      registrationMode: RegistrationMode.SELF_ENTRY,
-      miniGameMode: mode,
-      seed: mode === MiniGameMode.RPS ? 3001 : 3002,
-      preferenceStrategy: 'ALL_ONE_SEAT',
+test('40-student (38 present, 2 absent) full 3-round lifecycle switching mini-games per round (UNIQUE_CARD -> CHICKEN_STOP -> QUICK_DRAW)', () => {
+  const rng = makeSeededRng(202603);
+  const participants = createParticipants(40, RegistrationMode.PRE_REGISTERED, [4, 37]);
+  const participantNames = Object.fromEntries(participants.map((p) => [p.studentId, p.displayName]));
+  let seats = createClassroomSeats(7, 6, ['R7C5', 'R7C6']);
+  let assignments: SeatAssignment[] = [];
+  const present = participants.filter((p) => p.attendance === AttendanceStatus.PRESENT);
+
+  const roundConfigs: { round: 1 | 2 | 3; mode: MiniGameMode }[] = [
+    { round: 1, mode: MiniGameMode.UNIQUE_CARD },
+    { round: 2, mode: MiniGameMode.CHICKEN_STOP },
+    { round: 3, mode: MiniGameMode.QUICK_DRAW },
+  ];
+
+  for (const cfg of roundConfigs) {
+    const assignedSet = new Set(assignments.map((a) => a.studentId));
+    const unassigned = present.filter((p) => !assignedSet.has(p.studentId));
+    const openSeats = seats.filter((s) => s.enabled && s.assignedStudentId === null);
+    if (unassigned.length === 0 || openSeats.length === 0) break;
+
+    const prefs: SeatPreference[] = unassigned.map((p) => ({
+      id: `R${cfg.round}_${p.studentId}`,
+      studentId: p.studentId,
+      uid: p.uid!,
+      round: cfg.round,
+      seatId: openSeats[rng(Math.min(openSeats.length, 8))].seatId, // Force heavy multi-way overlap every round
+      submittedAtMs: cfg.round * 10_000 + p.studentNumber,
+    }));
+
+    const res = resolvePreferencesRound({
+      round: cfg.round,
+      participants,
+      seats,
+      preferences: prefs,
+      existingAssignments: assignments,
+      rpsTimeLimitSec: 30,
+      miniGameMode: cfg.mode,
+      nowMs: cfg.round * 15_000,
+      rng,
     });
-    assert.equal(r1Battles.length, 1);
-    assert.equal(r1Battles[0].participantIds.length, 40);
-    assert.equal(report.valid, true);
-    assert.equal(report.assignedCount, 40);
+    assignments = [...assignments, ...res.newAssignments];
+    seats = applyAssignmentsToSeats(seats, assignments);
+
+    for (const battle of res.newBattles) {
+      assert.equal(battle.gameType as string, cfg.mode as string);
+      const done = playBattleToCompletion({ battle, participantNames, rng });
+      if (done.winnerStudentId) {
+        const seat = seats.find((s) => s.seatId === done.targetSeatId)!;
+        assignments = [
+          ...assignments,
+          {
+            studentId: done.winnerStudentId,
+            displayName: participantNames[done.winnerStudentId],
+            seatId: seat.seatId,
+            seatLabel: seat.label,
+            row: seat.row,
+            column: seat.column,
+            assignmentType: AssignmentType.MINI_GAME,
+            confirmedAtMs: cfg.round * 20_000,
+          },
+        ];
+        seats = applyAssignmentsToSeats(seats, assignments);
+      }
+    }
   }
+
+  const finalRandom = runFinalRandomAssignment({
+    participants,
+    seats,
+    existingAssignments: assignments,
+    nowMs: 90_000,
+    rng,
+  });
+  assignments = [...assignments, ...finalRandom];
+  seats = applyAssignmentsToSeats(seats, assignments);
+
+  const report = verifyDataIntegrity({ participants, seats, assignments });
+  assert.equal(report.valid, true);
+  assert.equal(report.presentCount, 38);
+  assert.equal(report.assignedCount, 38);
+  assert.equal(report.absentCount, 2);
 });
 
-test('Adversarial worst-case: ALL 40 students pick the EXACT SAME seat in group showdown (TIMER_STOP & MEMORY_GRID)', () => {
-  for (const mode of [MiniGameMode.TIMER_STOP, MiniGameMode.MEMORY_GRID]) {
+test('Adversarial worst-case: ALL 40 students pick the EXACT SAME seat across all 5 simultaneous Wii Party games', () => {
+  const simultaneousModes = [
+    MiniGameMode.CHICKEN_STOP,
+    MiniGameMode.UNIQUE_CARD,
+    MiniGameMode.TIMER_STOP,
+    MiniGameMode.QUICK_DRAW,
+    MiniGameMode.ODD_ONE_OUT,
+  ];
+  simultaneousModes.forEach((mode, idx) => {
     const { r1Battles, report } = runFullLifecycle({
       studentCount: 40,
       rows: 5,
       cols: 8,
       registrationMode: RegistrationMode.SELF_ENTRY,
       miniGameMode: mode,
-      seed: mode === MiniGameMode.TIMER_STOP ? 4001 : 4002,
+      seed: 4000 + idx,
       preferenceStrategy: 'ALL_ONE_SEAT',
     });
     assert.equal(r1Battles.length, 1);
@@ -569,7 +700,7 @@ test('Adversarial worst-case: ALL 40 students pick the EXACT SAME seat in group 
     assert.equal(r1Battles[0].matches[0].isGroupMatch, true);
     assert.equal(report.valid, true);
     assert.equal(report.assignedCount, 40);
-  }
+  });
 });
 
 test('Adversarial edge-cases: 0 preferences submitted, 100% double-forfeit battles, 1-student class, and 3-draw tiebreak', () => {

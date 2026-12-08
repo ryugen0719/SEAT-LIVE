@@ -9,6 +9,8 @@ import {
   EventSeat,
   MiniGameMode,
   RegistrationMode,
+  RoundMiniGames,
+  RoundNumber,
   SeatAssignment,
   SeatBattle,
   SeatEvent,
@@ -45,8 +47,20 @@ export interface CreateEventInput {
   absentSeatPolicy: AbsentSeatPolicy;
   registrationMode: RegistrationMode;
   miniGameMode: MiniGameMode;
+  roundMiniGames?: RoundMiniGames;
+  maxRounds?: RoundNumber;
+  maxConsecutiveDraws?: number;
   preferenceTimeLimitSec: number;
   rpsTimeLimitSec: number;
+}
+
+export interface LiveEventConfigUpdate {
+  miniGameMode?: MiniGameMode;
+  roundMiniGames?: RoundMiniGames;
+  maxRounds?: RoundNumber;
+  maxConsecutiveDraws?: number;
+  preferenceTimeLimitSec?: number;
+  rpsTimeLimitSec?: number;
 }
 
 export interface JoinResult {
@@ -99,6 +113,7 @@ export interface SeatLiveRepository {
     viewerUid: string,
     onData: (bundle: EventBundle) => void,
     onError: (err: Error) => void,
+    viewerStudentId?: string,
   ): () => void;
 
   // Teacher Event Setup & Controls
@@ -114,10 +129,15 @@ export interface SeatLiveRepository {
       absentSeatPolicy: AbsentSeatPolicy;
       registrationMode?: RegistrationMode;
       miniGameMode?: MiniGameMode;
+      roundMiniGames?: RoundMiniGames;
+      maxRounds?: RoundNumber;
+      maxConsecutiveDraws?: number;
       preferenceTimeLimitSec: number;
       rpsTimeLimitSec: number;
     },
   ): Promise<void>;
+  updateLiveEventConfig(eventId: string, config: LiveEventConfigUpdate): Promise<void>;
+  extendPhaseDeadline(eventId: string, extraSec: number): Promise<void>;
   addManualParticipant(
     eventId: string,
     studentNumber: number,
@@ -125,10 +145,10 @@ export interface SeatLiveRepository {
   ): Promise<string>;
   removeSelfEntryParticipant(eventId: string, studentId: string): Promise<void>;
   startCheckIn(eventId: string): Promise<void>;
-  startPreferenceRound(eventId: string, round: 1 | 2): Promise<void>;
+  startPreferenceRound(eventId: string, round: RoundNumber): Promise<void>;
   closePreferenceRound(
     eventId: string,
-    round: 1 | 2,
+    round: RoundNumber,
   ): Promise<{ autoAssignedCount: number; battleCount: number }>;
   resolveBattleMatch(eventId: string, battleId: string, forceTimeout?: boolean): Promise<void>;
   enterFinalReview(eventId: string): Promise<void>;
@@ -152,7 +172,7 @@ export interface SeatLiveRepository {
     eventId: string,
     studentId: string,
     studentUid: string,
-    round: 1 | 2,
+    round: RoundNumber,
     seatId: string,
   ): Promise<void>;
   submitBattleChoice(
@@ -176,7 +196,7 @@ export interface SeatLiveRepository {
     ): Promise<void>;
     simulateOtherStudentsPreferences(
       eventId: string,
-      round: 1 | 2,
+      round: RoundNumber,
       excludeStudentId?: string,
     ): Promise<void>;
     simulateOtherStudentsRpsChoices(eventId: string, excludeStudentId?: string): Promise<void>;

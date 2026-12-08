@@ -275,9 +275,9 @@ function MainApp() {
     (firebaseUser !== null && !firebaseUser.isAnonymous && firebaseUser.emailVerified);
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F4F5F2] text-[#1D2622]">
+    <div className="min-h-screen flex flex-col bg-[#F4F6FA] text-[#0F172A]">
       {/* Top Bar: Strict 3-Zone Borderless Contract */}
-      <header className="sticky top-0 z-30 h-15 bg-[#F4F5F2]/90 backdrop-blur-md">
+      <header className="sticky top-0 z-30 h-15 bg-[#F4F6FA]/90 backdrop-blur-md">
         <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-8">
           {/* Zone 1: Single-line Brand Wordmark */}
           <button
@@ -289,18 +289,18 @@ function MainApp() {
                 setRoute({ kind: 'landing' });
               }
             }}
-            className="font-display text-xl font-bold tracking-tight text-[#1F5E4B] whitespace-nowrap shrink-0"
+            className="font-display text-xl font-bold tracking-tight text-[#0F766E] whitespace-nowrap shrink-0"
           >
             SEAT LIVE
           </button>
 
           {/* Zone 2: Concise single-line text nav links */}
-          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-[#4C5953]">
+          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-[#475569]">
             <button
               type="button"
               onClick={() => setRoute({ kind: 'landing' })}
-              className={`hover:text-[#1D2622] transition-colors whitespace-nowrap shrink-0 ${
-                route.kind === 'landing' ? 'text-[#1F5E4B] font-bold' : ''
+              className={`hover:text-[#0F172A] transition-colors whitespace-nowrap shrink-0 ${
+                route.kind === 'landing' ? 'text-[#0F766E] font-bold' : ''
               }`}
             >
               ホーム
@@ -313,7 +313,7 @@ function MainApp() {
                   document.getElementById('safety')?.scrollIntoView({ behavior: 'smooth' });
                 }, 40);
               }}
-              className="hover:text-[#1D2622] transition-colors whitespace-nowrap shrink-0"
+              className="hover:text-[#0F172A] transition-colors whitespace-nowrap shrink-0"
             >
               安全性・導入ガイド
             </button>
@@ -326,9 +326,9 @@ function MainApp() {
                   void handleTeacherLogin();
                 }
               }}
-              className={`hover:text-[#1D2622] transition-colors whitespace-nowrap shrink-0 ${
+              className={`hover:text-[#0F172A] transition-colors whitespace-nowrap shrink-0 ${
                 route.kind === 'teacher-home' || route.kind === 'teacher-event'
-                  ? 'text-[#1F5E4B] font-bold'
+                  ? 'text-[#0F766E] font-bold'
                   : ''
               }`}
             >
@@ -337,9 +337,9 @@ function MainApp() {
             <button
               type="button"
               onClick={() => void handleEnterStudentJoin(undefined, mode === 'demo')}
-              className={`hover:text-[#1D2622] transition-colors whitespace-nowrap shrink-0 ${
+              className={`hover:text-[#0F172A] transition-colors whitespace-nowrap shrink-0 ${
                 route.kind === 'student-join' || route.kind === 'student-event'
-                  ? 'text-[#1F5E4B] font-bold'
+                  ? 'text-[#0F766E] font-bold'
                   : ''
               }`}
             >
@@ -355,7 +355,7 @@ function MainApp() {
                 <button
                   type="button"
                   onClick={() => setRoute({ kind: 'teacher-event', eventId: lastTeacherEventId })}
-                  className="px-4 py-2 rounded-xl bg-[#1F5E4B] text-white text-xs font-bold hover:bg-[#184C3C] transition-colors whitespace-nowrap shrink-0"
+                  className="px-4 py-2 rounded-xl bg-[#0F766E] text-white text-xs font-bold hover:bg-[#115E59] transition-colors whitespace-nowrap shrink-0"
                 >
                   先生画面へ戻る
                 </button>
@@ -365,7 +365,7 @@ function MainApp() {
               <button
                 type="button"
                 onClick={() => void handleEnterStudentJoin(undefined, false)}
-                className="px-4 py-2.5 rounded-xl bg-[#1F5E4B] text-white text-xs font-bold hover:bg-[#184C3C] transition-colors whitespace-nowrap shrink-0"
+                className="px-4 py-2.5 rounded-xl bg-[#0F766E] text-white text-xs font-bold hover:bg-[#115E59] transition-colors whitespace-nowrap shrink-0"
               >
                 コードで参加
               </button>
@@ -373,7 +373,7 @@ function MainApp() {
               <button
                 type="button"
                 onClick={() => void handleSignOut()}
-                className="px-4 py-2 rounded-xl bg-[#EBEEE9] text-xs font-bold text-[#4C5953] hover:bg-[#E1E6DE] hover:text-[#1D2622] transition-colors whitespace-nowrap shrink-0"
+                className="px-4 py-2 rounded-xl bg-[#E9EEF5] text-xs font-bold text-[#475569] hover:bg-[#DCE4F0] hover:text-[#0F172A] transition-colors whitespace-nowrap shrink-0"
               >
                 {mode === 'demo' ? '体験モード終了' : 'ログアウト'}
               </button>
@@ -381,7 +381,7 @@ function MainApp() {
               <button
                 type="button"
                 onClick={handleLeaveStudent}
-                className="px-4 py-2 rounded-xl bg-[#EBEEE9] text-xs font-bold text-[#4C5953] hover:bg-[#E1E6DE] hover:text-[#1D2622] transition-colors whitespace-nowrap shrink-0"
+                className="px-4 py-2 rounded-xl bg-[#E9EEF5] text-xs font-bold text-[#475569] hover:bg-[#DCE4F0] hover:text-[#0F172A] transition-colors whitespace-nowrap shrink-0"
               >
                 退出
               </button>
@@ -392,8 +392,8 @@ function MainApp() {
 
       {/* Subtle Mode & Sound Utility Strip (single-line, zero wrap on mobile) */}
       {route.kind !== 'landing' && (
-        <div className="bg-[#EBEEE9]/75">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-1.5 flex items-center justify-between gap-3 text-xs text-[#4C5953]">
+        <div className="bg-[#E9EEF5]/75">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-1.5 flex items-center justify-between gap-3 text-xs text-[#475569]">
             <span className="truncate">
               {mode === 'demo' ? '体験モード（事前テスト）' : 'リアルタイム席替え'}
             </span>
@@ -401,7 +401,7 @@ function MainApp() {
               type="button"
               onClick={toggleSound}
               aria-label={muted ? '効果音をオンにする' : '効果音をミュートにする'}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg hover:bg-white/70 text-[#4C5953] hover:text-[#1D2622] transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg hover:bg-white/70 text-[#475569] hover:text-[#0F172A] transition-colors whitespace-nowrap shrink-0"
             >
               {muted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
               <span>{muted ? '消音' : '効果音オン'}</span>
@@ -424,15 +424,15 @@ function MainApp() {
             <section className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-stretch">
               <div className="lg:col-span-6 flex flex-col justify-center space-y-7">
                 <div className="space-y-4">
-                  <div className="text-xs font-bold text-[#1F5E4B] tracking-wide">
+                  <div className="text-xs font-bold text-[#0F766E] tracking-wide">
                     学校・学級運営向け リアルタイム席替え支援ツール · プロジェクター投影対応
                   </div>
-                  <h1 className="text-[28px] sm:text-4xl lg:text-[32px] font-bold text-[#1D2622] leading-[1.35] tracking-tight">
+                  <h1 className="text-[28px] sm:text-4xl lg:text-[32px] font-bold text-[#0F172A] leading-[1.35] tracking-tight">
                     <span className="lg:whitespace-nowrap">プロジェクターと端末で進める、</span>
                     <br className="hidden lg:inline" />
                     <span className="lg:whitespace-nowrap">みんなが笑顔になるクラス席替え。</span>
                   </h1>
-                  <p className="text-[15px] text-[#4C5953] leading-[1.75] max-w-xl">
+                  <p className="text-[15px] text-[#475569] leading-[1.75] max-w-xl">
                     教室前方に大型QRコードと進行画面を投影しながら、生徒全員が自分の端末から希望席を提出。希望が重なった席だけをミニゲームで公平に決定し、欠席者保護や整合性チェックまで一貫して支えます。
                   </p>
                 </div>
@@ -442,7 +442,7 @@ function MainApp() {
                   <button
                     type="button"
                     onClick={() => void handleEnterStudentJoin(undefined, false)}
-                    className="w-full min-h-[56px] px-6 rounded-2xl bg-[#1F5E4B] text-white text-base font-bold hover:bg-[#184C3C] active:scale-[0.99] transition-all shadow-[0_6px_20px_rgba(31,94,75,0.22)] flex items-center justify-between"
+                    className="w-full min-h-[56px] px-6 rounded-2xl bg-[#0F766E] text-white text-base font-bold hover:bg-[#115E59] active:scale-[0.99] transition-all shadow-[0_6px_20px_rgba(15,118,110,0.22)] flex items-center justify-between"
                   >
                     <span className="inline-flex items-center gap-2.5">
                       <Smartphone className="w-5 h-5" />
@@ -455,20 +455,20 @@ function MainApp() {
                     type="button"
                     disabled={signingIn}
                     onClick={() => void handleTeacherLogin()}
-                    className="w-full min-h-[54px] px-6 rounded-2xl surface-card text-[#1D2622] text-sm font-bold hover:bg-[#EBEEE9]/80 active:scale-[0.99] transition-all flex items-center justify-between"
+                    className="w-full min-h-[54px] px-6 rounded-2xl surface-card text-[#0F172A] text-sm font-bold hover:bg-[#E9EEF5]/80 active:scale-[0.99] transition-all flex items-center justify-between"
                   >
                     <span>
                       {signingIn ? 'ログイン中...' : '先生として管理画面を開く（Googleログイン）'}
                     </span>
-                    <ArrowRight className="w-4 h-4 text-[#6F7D77]" />
+                    <ArrowRight className="w-4 h-4 text-[#64748B]" />
                   </button>
 
-                  <div className="pt-2 flex items-center justify-between text-xs text-[#6F7D77]">
+                  <div className="pt-2 flex items-center justify-between text-xs text-[#64748B]">
                     <span>ログイン前に40名クラスで全手順を試せます</span>
                     <button
                       type="button"
                       onClick={() => void handleEnterDemoMode()}
-                      className="font-bold text-[#1F5E4B] hover:underline whitespace-nowrap"
+                      className="font-bold text-[#0F766E] hover:underline whitespace-nowrap"
                     >
                       体験モードで試す →
                     </button>
@@ -478,15 +478,15 @@ function MainApp() {
 
               {/* Right Column: Borderless Friendly Classroom Preview */}
               <div className="lg:col-span-6 surface-card rounded-3xl p-6 sm:p-8 flex flex-col justify-between">
-                <div className="flex items-center justify-between text-xs text-[#6F7D77] pb-4">
-                  <span className="font-display text-sm font-bold text-[#1D2622]">
+                <div className="flex items-center justify-between text-xs text-[#64748B] pb-4">
+                  <span className="font-display text-sm font-bold text-[#0F172A]">
                     2年3組 座席プレビュー
                   </span>
                   <span className="font-mono tabular-nums">出席 36名 · 有効 40席 · 空席 4席</span>
                 </div>
 
-                <div className="my-3 rounded-2xl bg-[#F4F5F2] p-4 space-y-3.5">
-                  <div className="w-3/4 mx-auto bg-[#1F5E4B] text-white text-xs font-bold tracking-[0.28em] text-center py-2 rounded-xl">
+                <div className="my-3 rounded-2xl bg-[#F4F6FA] p-4 space-y-3.5">
+                  <div className="w-3/4 mx-auto bg-[#0F766E] text-white text-xs font-bold tracking-[0.28em] text-center py-2 rounded-xl">
                     黒 板
                   </div>
                   <div className="grid grid-cols-6 gap-2">
@@ -512,14 +512,14 @@ function MainApp() {
                     ].map((cell) => {
                       const cls =
                         cell.state === 'mine'
-                          ? 'bg-[#1F5E4B] text-white shadow-sm'
+                          ? 'bg-[#0F766E] text-white shadow-sm'
                           : cell.state === 'ok'
-                            ? 'bg-[#E2F0EB] text-[#144335]'
+                            ? 'bg-[#D9F5EE] text-[#0D524C]'
                             : cell.state === 'rps'
-                              ? 'bg-[#FDF0DA] text-[#7A4707]'
+                              ? 'bg-[#FFEDD5] text-[#9A3412]'
                               : cell.state === 'disabled'
-                                ? 'bg-[#E6E9E4] text-[#8B9791]'
-                                : 'bg-white text-[#4C5953] shadow-[0_1px_3px_rgba(29,38,34,0.05)]';
+                                ? 'bg-[#E2E7EF] text-[#64748B]'
+                                : 'bg-white text-[#475569] shadow-[0_1px_3px_rgba(15,23,42,0.05)]';
                       return (
                         <div key={cell.label} className={`rounded-xl px-1 py-2.5 text-center ${cls}`}>
                           <div className="font-mono text-[10px] opacity-70">{cell.label}</div>
@@ -530,9 +530,9 @@ function MainApp() {
                   </div>
                 </div>
 
-                <div className="pt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-[#6F7D77]">
+                <div className="pt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B]">
                   <span>第1希望 → 争奪戦 → 第2希望 → ランダム割当 → 確定</span>
-                  <span className="font-mono text-[#1F5E4B] font-bold">重複割り当て 0件保証</span>
+                  <span className="font-mono text-[#0F766E] font-bold">重複割り当て 0件保証</span>
                 </div>
               </div>
             </section>
@@ -540,35 +540,35 @@ function MainApp() {
             {/* Core Guarantees Strip (Borderless Open Rhythm) */}
             <section className="grid grid-cols-1 md:grid-cols-3 gap-8 pt-4">
               <div className="space-y-2.5">
-                <div className="w-10 h-10 rounded-2xl bg-[#E2F0EB] text-[#1F5E4B] flex items-center justify-center">
+                <div className="w-10 h-10 rounded-2xl bg-[#D9F5EE] text-[#0F766E] flex items-center justify-center">
                   <ShieldCheck className="w-5 h-5" />
                 </div>
-                <h2 className="text-base font-bold text-[#1D2622]">
+                <h2 className="text-base font-bold text-[#0F172A]">
                   5項目の自動データ整合性チェック
                 </h2>
-                <p className="text-sm text-[#4C5953] leading-relaxed">
+                <p className="text-sm text-[#475569] leading-relaxed">
                   出席者全員への1席割り当て、座席重複なし、欠席者除外、使用不可席の保護を自動検証。すべて満たすまで確定できません。
                 </p>
               </div>
               <div className="space-y-2.5">
-                <div className="w-10 h-10 rounded-2xl bg-[#E6F0FA] text-[#2866A8] flex items-center justify-center">
+                <div className="w-10 h-10 rounded-2xl bg-[#DBEAFE] text-[#2563EB] flex items-center justify-center">
                   <Users className="w-5 h-5" />
                 </div>
-                <h2 className="text-base font-bold text-[#1D2622]">
+                <h2 className="text-base font-bold text-[#0F172A]">
                   選べる2通りの名簿方式と欠席者保護
                 </h2>
-                <p className="text-sm text-[#4C5953] leading-relaxed">
+                <p className="text-sm text-[#475569] leading-relaxed">
                   先生が事前に名簿登録する方式と、生徒が参加時に名前・番号を入力するセルフ方式に対応。欠席者の氏名は生徒画面に出ません。
                 </p>
               </div>
               <div className="space-y-2.5">
-                <div className="w-10 h-10 rounded-2xl bg-[#FDF0DA] text-[#C77A14] flex items-center justify-center">
+                <div className="w-10 h-10 rounded-2xl bg-[#FFEDD5] text-[#EA580C] flex items-center justify-center">
                   <Swords className="w-5 h-5" />
                 </div>
-                <h2 className="text-base font-bold text-[#1D2622]">
+                <h2 className="text-base font-bold text-[#0F172A]">
                   4種類のミニゲームで盛り上がる争奪戦
                 </h2>
-                <p className="text-sm text-[#4C5953] leading-relaxed">
+                <p className="text-sm text-[#475569] leading-relaxed">
                   じゃんけん・数字カード心理戦・5秒ピッタリ止め・記憶力対決（位置記憶）から選択可能。おまかせランダム出題にも対応します。
                 </p>
               </div>
@@ -578,9 +578,9 @@ function MainApp() {
             <EducationalSiteInfo />
 
             {/* Clean Borderless Educational Site Footer */}
-            <footer className="pt-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs text-[#6F7D77]">
+            <footer className="pt-10 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-xs text-[#64748B]">
               <div className="space-y-1">
-                <div className="font-display font-bold text-[#1D2622]">
+                <div className="font-display font-bold text-[#0F172A]">
                   SEAT LIVE — 学校・学級運営向け リアルタイム席替え支援ツール
                 </div>
                 <p>
@@ -588,13 +588,13 @@ function MainApp() {
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-5 shrink-0">
-                <a href="#about" className="hover:text-[#1D2622] transition-colors whitespace-nowrap">
+                <a href="#about" className="hover:text-[#0F172A] transition-colors whitespace-nowrap">
                   進行フロー
                 </a>
-                <a href="#safety" className="hover:text-[#1D2622] transition-colors whitespace-nowrap">
+                <a href="#safety" className="hover:text-[#0F172A] transition-colors whitespace-nowrap">
                   安全性・フィルタリング対応
                 </a>
-                <a href="#faq" className="hover:text-[#1D2622] transition-colors whitespace-nowrap">
+                <a href="#faq" className="hover:text-[#0F172A] transition-colors whitespace-nowrap">
                   よくある質問
                 </a>
               </div>
@@ -643,7 +643,7 @@ function MainApp() {
         {(route.kind === 'teacher-home' || route.kind === 'teacher-event') && !teacherUid && (
           <div className="max-w-md mx-auto px-4 py-12">
             <div className="surface-card rounded-3xl p-7 text-center space-y-4">
-              <p className="text-sm text-[#4C5953]">
+              <p className="text-sm text-[#475569]">
                 {!authReady
                   ? '先生アカウントの接続を復元しています...'
                   : 'ログイン状態が確認できませんでした。トップページからログインしてください。'}
@@ -652,7 +652,7 @@ function MainApp() {
                 <button
                   type="button"
                   onClick={() => setRoute({ kind: 'landing' })}
-                  className="px-5 py-3 rounded-xl bg-[#1F5E4B] text-white text-sm font-bold hover:bg-[#184C3C] transition-colors"
+                  className="px-5 py-3 rounded-xl bg-[#0F766E] text-white text-sm font-bold hover:bg-[#115E59] transition-colors"
                 >
                   トップページへ戻る
                 </button>
@@ -666,7 +666,7 @@ function MainApp() {
             <div className="surface-card rounded-3xl p-7 text-center space-y-4">
               {anonymousDisabled && mode === 'firebase' ? (
                 <>
-                  <p className="text-sm font-bold text-[#1D2622]">
+                  <p className="text-sm font-bold text-[#0F172A]">
                     再接続のためにログインが必要です
                   </p>
                   <button
@@ -675,20 +675,20 @@ function MainApp() {
                       await signInTeacherWithGoogle();
                       setAnonymousDisabled(false);
                     }}
-                    className="w-full min-h-[48px] rounded-xl bg-[#1F5E4B] text-white text-sm font-bold hover:bg-[#184C3C]"
+                    className="w-full min-h-[48px] rounded-xl bg-[#0F766E] text-white text-sm font-bold hover:bg-[#115E59]"
                   >
                     Googleアカウントで再接続する
                   </button>
                   <button
                     type="button"
                     onClick={handleLeaveStudent}
-                    className="w-full min-h-[44px] rounded-xl bg-[#EBEEE9] text-xs font-bold text-[#4C5953] hover:bg-[#E1E6DE]"
+                    className="w-full min-h-[44px] rounded-xl bg-[#E9EEF5] text-xs font-bold text-[#475569] hover:bg-[#DCE4F0]"
                   >
                     トップへ戻る
                   </button>
                 </>
               ) : (
-                <p className="text-sm text-[#4C5953]">接続セッションを復元しています...</p>
+                <p className="text-sm text-[#475569]">接続セッションを復元しています...</p>
               )}
             </div>
           </div>

@@ -2,28 +2,35 @@ import { useMemo, useState } from 'react';
 import {
   X,
   AlertTriangle,
-  Swords,
-  Layers,
+  Crown,
+  Flame,
   Timer,
-  Brain,
+  Zap,
+  Eye,
   Shuffle,
   UserPlus,
   Smartphone,
+  Clock,
 } from 'lucide-react';
 import {
   AbsentSeatPolicy,
+  ACTIVE_MINI_GAME_MODES,
   Classroom,
   ClassStudent,
+  DEFAULT_ROUND_MINI_GAMES,
   EventSeat,
   makeSeatId,
   makeSeatLabel,
   MINI_GAME_MODE_DESCRIPTIONS,
   MINI_GAME_MODE_LABELS,
   MiniGameMode,
+  PACING_PRESETS,
   parseRegistrationMode,
   REGISTRATION_MODE_DESCRIPTIONS,
   REGISTRATION_MODE_LABELS,
   RegistrationMode,
+  RoundMiniGames,
+  RoundNumber,
   SCHEMA_LIMITS,
 } from '../../engine/types';
 import { formatUserErrorMessage } from '../../utils/errorFormat';
@@ -40,21 +47,22 @@ interface Props {
     absentSeatPolicy: AbsentSeatPolicy;
     registrationMode: RegistrationMode;
     miniGameMode: MiniGameMode;
+    roundMiniGames: RoundMiniGames;
+    maxRounds: RoundNumber;
+    maxConsecutiveDraws: number;
     preferenceTimeLimitSec: number;
     rpsTimeLimitSec: number;
   }) => Promise<void>;
 }
 
-const MINI_GAME_OPTIONS: {
-  mode: MiniGameMode;
-  icon: typeof Swords;
-}[] = [
-  { mode: MiniGameMode.RPS, icon: Swords },
-  { mode: MiniGameMode.NUMBER_CARD, icon: Layers },
-  { mode: MiniGameMode.TIMER_STOP, icon: Timer },
-  { mode: MiniGameMode.MEMORY_GRID, icon: Brain },
-  { mode: MiniGameMode.RANDOM, icon: Shuffle },
-];
+const MINI_GAME_ICON_MAP: Partial<Record<MiniGameMode, typeof Flame>> = {
+  [MiniGameMode.CHICKEN_STOP]: Flame,
+  [MiniGameMode.UNIQUE_CARD]: Crown,
+  [MiniGameMode.TIMER_STOP]: Timer,
+  [MiniGameMode.QUICK_DRAW]: Zap,
+  [MiniGameMode.ODD_ONE_OUT]: Eye,
+  [MiniGameMode.RANDOM]: Shuffle,
+};
 
 export function CreateEventModal({ classroom, students, onClose, onCreate }: Props) {
   const todayLabel = new Date().toLocaleDateString('ja-JP', {
@@ -71,7 +79,14 @@ export function CreateEventModal({ classroom, students, onClose, onCreate }: Pro
   const [absentSeatPolicy, setAbsentSeatPolicy] = useState<AbsentSeatPolicy>(
     AbsentSeatPolicy.ALL_OPEN,
   );
-  const [miniGameMode, setMiniGameMode] = useState<MiniGameMode>(MiniGameMode.RPS);
+  const [selectedPresetId, setSelectedPresetId] = useState<'fast' | 'standard' | 'relaxed'>('standard');
+  const [maxRounds, setMaxRounds] = useState<RoundNumber>(SCHEMA_LIMITS.DEFAULT_MAX_ROUNDS);
+  const [maxConsecutiveDraws, setMaxConsecutiveDraws] = useState<number>(
+    SCHEMA_LIMITS.MAX_CONSECUTIVE_DRAWS,
+  );
+  const [roundMiniGames, setRoundMiniGames] = useState<RoundMiniGames>({
+    ...DEFAULT_ROUND_MINI_GAMES,
+  });
   const [disabledSeatIds, setDisabledSeatIds] = useState<Set<string>>(
     () => new Set(classroom.disabledSeatIds),
   );
@@ -109,6 +124,16 @@ export function CreateEventModal({ classroom, students, onClose, onCreate }: Pro
     return list;
   }, [classroom.rows, classroom.cols, disabledSeatIds]);
 
+  const applyPreset = (presetId: 'fast' | 'standard' | 'relaxed') => {
+    const preset = PACING_PRESETS.find((p) => p.id === presetId);
+    if (!preset) return;
+    setSelectedPresetId(presetId);
+    setMaxRounds(preset.maxRounds);
+    setPrefTimeSec(preset.preferenceTimeLimitSec);
+    setRpsTimeSec(preset.rpsTimeLimitSec);
+    setMaxConsecutiveDraws(preset.maxConsecutiveDraws);
+  };
+
   const toggleAbsent = (studentId: string) => {
     setAbsentIds((prev) => {
       const next = new Set(prev);
@@ -135,7 +160,9 @@ export function CreateEventModal({ classroom, students, onClose, onCreate }: Pro
       return;
     }
     if (!isSelfEntry && students.length === 0) {
-      setError('このクラスには事前登録された名簿がありません。「生徒が参加時に名前・番号を入力」を選ぶか、クラス編集から名簿を登録してください。');
+      setError(
+        'このクラスには事前登録された名簿がありません。「生徒が参加時に名前・番号を入力」を選ぶか、クラス編集から名簿を登録してください。',
+      );
       return;
     }
     if (availableSeats < 1) {
@@ -150,7 +177,10 @@ export function CreateEventModal({ classroom, students, onClose, onCreate }: Pro
         disabledSeatIds: [...disabledSeatIds],
         absentSeatPolicy,
         registrationMode,
-        miniGameMode,
+        miniGameMode: roundMiniGames.round1,
+        roundMiniGames,
+        maxRounds,
+        maxConsecutiveDraws,
         preferenceTimeLimitSec: prefTimeSec,
         rpsTimeLimitSec: rpsTimeSec,
       });
@@ -162,30 +192,36 @@ export function CreateEventModal({ classroom, students, onClose, onCreate }: Pro
     }
   };
 
+  const roundSlots: { key: keyof RoundMiniGames; round: RoundNumber; label: string }[] = [
+    { key: 'round1', round: 1, label: '第1希望の争奪戦' },
+    { key: 'round2', round: 2, label: '第2希望の争奪戦' },
+    { key: 'round3', round: 3, label: '第3希望の争奪戦' },
+  ];
+
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#1D2622]/45 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 bg-[#0F172A]/45 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-labelledby="create-event-title"
     >
       <div className="surface-elevated rounded-3xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden">
-        <div className="flex items-center justify-between px-6 py-4 bg-[#F4F5F2]/80">
+        <div className="flex items-center justify-between px-6 py-4 bg-[#F4F6FA]/80">
           <div>
-            <h2 id="create-event-title" className="font-display text-lg font-bold text-[#1D2622]">
+            <h2 id="create-event-title" className="font-display text-lg font-bold text-[#0F172A]">
               新しい席替えイベントを作成
             </h2>
-            <p className="text-xs text-[#6F7D77] mt-0.5">
+            <p className="text-xs text-[#64748B] mt-0.5">
               対象クラス: {classroom.name} ·{' '}
               {students.length > 0 ? `登録名簿 ${students.length}名` : '名簿未登録（セルフ入力対応）'}{' '}
-              · 受付開始前まで座席設定は変更できます
+              · 進行中もラウンド別ミニゲームを変更できます
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="閉じる"
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-[#4C5953] hover:bg-[#EBEEE9] hover:text-[#1D2622] transition-colors"
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-[#475569] hover:bg-[#E9EEF5] hover:text-[#0F172A] transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -193,17 +229,13 @@ export function CreateEventModal({ classroom, students, onClose, onCreate }: Pro
 
         <form onSubmit={handleSubmit} className="overflow-y-auto p-6 space-y-6">
           {error && (
-            <div className="surface-clay rounded-2xl px-4 py-3 text-sm font-medium">
-              {error}
-            </div>
+            <div className="surface-clay rounded-2xl px-4 py-3 text-sm font-medium">{error}</div>
           )}
 
           {/* Capacity Summary Strip */}
           <div
             className={`rounded-2xl px-4 py-3.5 flex flex-wrap items-center justify-between gap-4 ${
-              hasCapacityError
-                ? 'surface-clay'
-                : 'bg-[#F4F5F2] text-[#1D2622]'
+              hasCapacityError ? 'surface-clay' : 'bg-[#F4F6FA] text-[#0F172A]'
             }`}
           >
             <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm tabular-nums">
@@ -240,7 +272,7 @@ export function CreateEventModal({ classroom, students, onClose, onCreate }: Pro
               )}
             </div>
             {hasCapacityError && (
-              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#7A3B26]">
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#9F1239]">
                 <AlertTriangle className="w-4 h-4 shrink-0" />
                 {isSelfEntry
                   ? '使用可能な座席を1席以上残してください'
@@ -249,11 +281,190 @@ export function CreateEventModal({ classroom, students, onClose, onCreate }: Pro
             )}
           </div>
 
-          {/* Registration Mode Selector (Teacher picks per event!) */}
+          {/* Time Pacing Presets (Fast 8m / Standard 12m / Relaxed 15m) */}
           <fieldset className="space-y-2.5">
-            <legend className="text-sm font-semibold text-[#1D2622]">
-              生徒の参加・名簿方式
+            <legend className="text-sm font-semibold text-[#0F172A] flex items-center gap-1.5">
+              <Clock className="w-4 h-4 text-[#0F766E]" />
+              クラスの空き時間に合わせた進行ペース
             </legend>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              {PACING_PRESETS.map((preset) => {
+                const selected = selectedPresetId === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => applyPreset(preset.id)}
+                    className={`text-left p-4 rounded-2xl transition-colors space-y-1 ${
+                      selected
+                        ? 'bg-[#D9F5EE] shadow-[0_4px_14px_rgba(15,118,110,0.1)]'
+                        : 'bg-[#F4F6FA] hover:bg-[#E9EEF5]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-bold text-[#0F172A]">{preset.label}</span>
+                      <span
+                        className={`font-mono text-xs font-extrabold px-2 py-0.5 rounded-lg ${
+                          selected
+                            ? 'bg-[#0F766E] text-white'
+                            : 'bg-white text-[#0F766E]'
+                        }`}
+                      >
+                        {preset.durationBadge}
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#475569] leading-snug">{preset.description}</p>
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
+
+          {/* Per-Round Wii Party-Style Mini-Game Selection */}
+          <fieldset className="space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <legend className="text-sm font-semibold text-[#0F172A]">
+                ラウンド数と各回のミニゲーム（全員一斉・各8〜15秒）
+              </legend>
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs font-semibold text-[#64748B]">最大ラウンド数：</span>
+                {([1, 2, 3] as RoundNumber[]).map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => setMaxRounds(r)}
+                    className={`px-3 py-1 rounded-xl text-xs font-bold transition-colors ${
+                      maxRounds === r
+                        ? 'bg-[#0F766E] text-white'
+                        : 'bg-[#F4F6FA] text-[#475569] hover:bg-[#E9EEF5]'
+                    }`}
+                  >
+                    最大{r}回
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              {roundSlots.map(({ key, round, label }) => {
+                const enabled = round <= maxRounds;
+                const currentMode = roundMiniGames[key];
+                const Icon = MINI_GAME_ICON_MAP[currentMode] ?? Crown;
+                const desc = MINI_GAME_MODE_DESCRIPTIONS[currentMode];
+                return (
+                  <div
+                    key={key}
+                    className={`rounded-2xl p-4 space-y-2.5 transition-opacity ${
+                      enabled ? 'bg-[#F4F6FA]' : 'bg-[#F4F6FA]/45 opacity-55'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <label
+                        htmlFor={`round-game-${round}`}
+                        className="text-xs font-extrabold text-[#0F766E]"
+                      >
+                        {label}
+                      </label>
+                      <span className="font-mono text-[11px] font-bold text-[#64748B]">
+                        {enabled ? desc.durationLabel : '未使用'}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <div className="w-8 h-8 rounded-xl bg-white text-[#0F766E] flex items-center justify-center shrink-0">
+                        <Icon className="w-4 h-4" />
+                      </div>
+                      <select
+                        id={`round-game-${round}`}
+                        disabled={!enabled}
+                        value={currentMode}
+                        onChange={(e) => {
+                          const nextVal = e.target.value as MiniGameMode;
+                          setRoundMiniGames((prev) => ({ ...prev, [key]: nextVal }));
+                        }}
+                        className="flex-1 min-w-0 h-10 px-2.5 rounded-xl bg-white text-xs font-bold text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#0F766E]/25"
+                      >
+                        {ACTIVE_MINI_GAME_MODES.map((mode) => (
+                          <option key={mode} value={mode}>
+                            {MINI_GAME_MODE_LABELS[mode]}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <p className="text-[11px] text-[#475569] leading-snug">{desc.summary}</p>
+                  </div>
+                );
+              })}
+            </div>
+            <p className="text-xs text-[#64748B]">
+              ※ 全5種が「全員同時進行・自動失格なし」のため、40人クラスでもテンポよく公平に決着します。進行中でも次のラウンドのミニゲームを変更できます。
+            </p>
+          </fieldset>
+
+          {/* Title & Time Guidelines */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div>
+              <label
+                htmlFor="event-title-input"
+                className="block text-sm font-semibold text-[#0F172A] mb-1.5"
+              >
+                イベント名
+              </label>
+              <input
+                id="event-title-input"
+                type="text"
+                value={title}
+                maxLength={SCHEMA_LIMITS.EVENT_TITLE_MAX}
+                onChange={(e) => setTitle(e.target.value)}
+                className="input-well w-full h-11 px-3.5 rounded-xl text-sm text-[#0F172A]"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="pref-time-select"
+                className="block text-sm font-semibold text-[#0F172A] mb-1.5"
+              >
+                希望受付の目安時間
+              </label>
+              <select
+                id="pref-time-select"
+                value={prefTimeSec}
+                onChange={(e) => setPrefTimeSec(Number(e.target.value))}
+                className="input-well w-full h-11 px-3.5 rounded-xl text-sm text-[#0F172A]"
+              >
+                <option value={45}>45秒（サクッと）</option>
+                <option value={60}>60秒（標準・おすすめ）</option>
+                <option value={75}>75秒（じっくり）</option>
+                <option value={90}>90秒（1分30秒）</option>
+                <option value={120}>120秒（2分）</option>
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="rps-time-select"
+                className="block text-sm font-semibold text-[#0F172A] mb-1.5"
+              >
+                争奪戦の目安時間（自動失格なし）
+              </label>
+              <select
+                id="rps-time-select"
+                value={rpsTimeSec}
+                onChange={(e) => setRpsTimeSec(Number(e.target.value))}
+                className="input-well w-full h-11 px-3.5 rounded-xl text-sm text-[#0F172A]"
+              >
+                <option value={20}>20秒</option>
+                <option value={25}>25秒</option>
+                <option value={30}>30秒（標準）</option>
+                <option value={35}>35秒</option>
+                <option value={45}>45秒</option>
+              </select>
+            </div>
+          </div>
+
+          {/* Registration Mode Selector */}
+          <fieldset className="space-y-2.5">
+            <legend className="text-sm font-semibold text-[#0F172A]">生徒の参加・名簿方式</legend>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               {[
                 { mode: RegistrationMode.PRE_REGISTERED, icon: UserPlus },
@@ -265,9 +476,7 @@ export function CreateEventModal({ classroom, students, onClose, onCreate }: Pro
                   <label
                     key={mode}
                     className={`flex items-start gap-3 p-4 rounded-2xl cursor-pointer transition-colors ${
-                      selected
-                        ? 'bg-[#E2F0EB]'
-                        : 'bg-[#F4F5F2] hover:bg-[#EBEEE9]'
+                      selected ? 'bg-[#D9F5EE]' : 'bg-[#F4F6FA] hover:bg-[#E9EEF5]'
                     }`}
                   >
                     <input
@@ -280,147 +489,39 @@ export function CreateEventModal({ classroom, students, onClose, onCreate }: Pro
                     />
                     <div
                       className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                        selected
-                          ? 'bg-[#1F5E4B] text-white'
-                          : 'bg-white text-[#4C5953]'
+                        selected ? 'bg-[#0F766E] text-white' : 'bg-white text-[#475569]'
                       }`}
                     >
                       <Icon className="w-4.5 h-4.5" />
                     </div>
                     <div className="min-w-0">
-                      <div className="text-sm font-bold text-[#1D2622] leading-tight">
+                      <div className="text-sm font-bold text-[#0F172A] leading-tight">
                         {REGISTRATION_MODE_LABELS[mode]}
                       </div>
-                      <div className="text-[11px] font-bold text-[#1F5E4B] mt-0.5">
+                      <div className="text-[11px] font-bold text-[#0F766E] mt-0.5">
                         {mode === RegistrationMode.PRE_REGISTERED
                           ? '事前名簿・出欠管理あり'
                           : '名簿入力不要・当日入力'}
                       </div>
-                      <p className="text-xs text-[#4C5953] mt-1 leading-snug">{desc}</p>
+                      <p className="text-xs text-[#475569] mt-1 leading-snug">{desc}</p>
                     </div>
                   </label>
                 );
               })}
             </div>
-          </fieldset>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="md:col-span-1">
-              <label htmlFor="event-title-input" className="block text-sm font-semibold text-[#1D2622] mb-1.5">
-                イベント名
-              </label>
-              <input
-                id="event-title-input"
-                type="text"
-                value={title}
-                maxLength={SCHEMA_LIMITS.EVENT_TITLE_MAX}
-                onChange={(e) => setTitle(e.target.value)}
-                className="input-well w-full h-11 px-3.5 rounded-xl text-sm text-[#1D2622]"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="pref-time-select" className="block text-sm font-semibold text-[#1D2622] mb-1.5">
-                希望受付の目安時間
-              </label>
-              <select
-                id="pref-time-select"
-                value={prefTimeSec}
-                onChange={(e) => setPrefTimeSec(Number(e.target.value))}
-                className="input-well w-full h-11 px-3.5 rounded-xl text-sm text-[#1D2622]"
-              >
-                <option value={60}>60秒（1分）</option>
-                <option value={90}>90秒（1分30秒）</option>
-                <option value={120}>120秒（2分）</option>
-                <option value={180}>180秒（3分）</option>
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor="rps-time-select" className="block text-sm font-semibold text-[#1D2622] mb-1.5">
-                ミニゲーム制限時間
-              </label>
-              <select
-                id="rps-time-select"
-                value={rpsTimeSec}
-                onChange={(e) => setRpsTimeSec(Number(e.target.value))}
-                className="input-well w-full h-11 px-3.5 rounded-xl text-sm text-[#1D2622]"
-              >
-                <option value={15}>15秒</option>
-                <option value={20}>20秒（標準）</option>
-                <option value={30}>30秒</option>
-                <option value={45}>45秒</option>
-                <option value={60}>60秒</option>
-              </select>
-            </div>
-          </div>
-
-          {/* Mini-Game Mode Selector */}
-          <fieldset className="space-y-2.5">
-            <legend className="text-sm font-semibold text-[#1D2622]">
-              希望重複時のミニゲーム方式
-            </legend>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-              {MINI_GAME_OPTIONS.map(({ mode, icon: Icon }) => {
-                const selected = miniGameMode === mode;
-                const desc = MINI_GAME_MODE_DESCRIPTIONS[mode];
-                return (
-                  <label
-                    key={mode}
-                    className={`flex items-start gap-3 p-3.5 rounded-2xl cursor-pointer transition-colors ${
-                      selected
-                        ? 'bg-[#E2F0EB]'
-                        : 'bg-[#F4F5F2] hover:bg-[#EBEEE9]'
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="miniGameMode"
-                      value={mode}
-                      checked={selected}
-                      onChange={() => setMiniGameMode(mode)}
-                      className="sr-only"
-                    />
-                    <div
-                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                        selected
-                          ? 'bg-[#1F5E4B] text-white'
-                          : 'bg-white text-[#4C5953]'
-                      }`}
-                    >
-                      <Icon className="w-4.5 h-4.5" />
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-sm font-bold text-[#1D2622] leading-tight">
-                        {MINI_GAME_MODE_LABELS[mode]}
-                      </div>
-                      <div className="text-[11px] font-bold text-[#1F5E4B] mt-0.5">
-                        {desc.format}
-                      </div>
-                      <p className="text-xs text-[#4C5953] mt-1 leading-snug">{desc.summary}</p>
-                    </div>
-                  </label>
-                );
-              })}
-            </div>
-            {(miniGameMode === MiniGameMode.MEMORY_GRID || miniGameMode === MiniGameMode.RANDOM) && (
-              <p className="text-xs text-[#6F7D77]">
-                ※「記憶力対決（位置記憶）」が発生した席では、8秒暗記＋全5問のために自動で50秒以上の制限時間が確保されます。
-              </p>
-            )}
           </fieldset>
 
           {/* Absent Seat Policy */}
           <fieldset className="space-y-2">
-            <legend className="text-sm font-semibold text-[#1D2622]">
+            <legend className="text-sm font-semibold text-[#0F172A]">
               余った座席・欠席分の扱い
             </legend>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <label
                 className={`flex items-start gap-3 p-4 rounded-2xl cursor-pointer transition-colors ${
                   absentSeatPolicy === AbsentSeatPolicy.ALL_OPEN
-                    ? 'bg-[#E2F0EB]'
-                    : 'bg-[#F4F5F2] hover:bg-[#EBEEE9]'
+                    ? 'bg-[#D9F5EE]'
+                    : 'bg-[#F4F6FA] hover:bg-[#E9EEF5]'
                 }`}
               >
                 <input
@@ -428,13 +529,13 @@ export function CreateEventModal({ classroom, students, onClose, onCreate }: Pro
                   name="absentSeatPolicy"
                   checked={absentSeatPolicy === AbsentSeatPolicy.ALL_OPEN}
                   onChange={() => setAbsentSeatPolicy(AbsentSeatPolicy.ALL_OPEN)}
-                  className="mt-1 accent-[#1F5E4B]"
+                  className="mt-1 accent-[#0F766E]"
                 />
                 <div>
-                  <div className="text-sm font-bold text-[#1D2622]">
+                  <div className="text-sm font-bold text-[#0F172A]">
                     A. すべての有効座席を希望可能にする（標準）
                   </div>
-                  <p className="text-xs text-[#4C5953] mt-0.5">
+                  <p className="text-xs text-[#475569] mt-0.5">
                     出席者が全有効席から選択します。最後に余った席が空席になります。
                   </p>
                 </div>
@@ -443,8 +544,8 @@ export function CreateEventModal({ classroom, students, onClose, onCreate }: Pro
               <label
                 className={`flex items-start gap-3 p-4 rounded-2xl cursor-pointer transition-colors ${
                   absentSeatPolicy === AbsentSeatPolicy.LOCK_SPECIFIC
-                    ? 'bg-[#E2F0EB]'
-                    : 'bg-[#F4F5F2] hover:bg-[#EBEEE9]'
+                    ? 'bg-[#D9F5EE]'
+                    : 'bg-[#F4F6FA] hover:bg-[#E9EEF5]'
                 }`}
               >
                 <input
@@ -452,14 +553,14 @@ export function CreateEventModal({ classroom, students, onClose, onCreate }: Pro
                   name="absentSeatPolicy"
                   checked={absentSeatPolicy === AbsentSeatPolicy.LOCK_SPECIFIC}
                   onChange={() => setAbsentSeatPolicy(AbsentSeatPolicy.LOCK_SPECIFIC)}
-                  className="mt-1 accent-[#1F5E4B]"
+                  className="mt-1 accent-[#0F766E]"
                 />
                 <div>
-                  <div className="text-sm font-bold text-[#1D2622]">
+                  <div className="text-sm font-bold text-[#0F172A]">
                     B. 指定席を空席として固定する
                   </div>
-                  <p className="text-xs text-[#4C5953] mt-0.5">
-                    右の座席表で特定の席をクリックして「使用不可」に設定します。希望・ランダムの対象外になります。
+                  <p className="text-xs text-[#475569] mt-0.5">
+                    下の座席表で特定の席をクリックして「使用不可」に設定します。希望・ランダムの対象外になります。
                   </p>
                 </div>
               </label>
@@ -471,15 +572,15 @@ export function CreateEventModal({ classroom, students, onClose, onCreate }: Pro
             <div className="lg:col-span-5">
               {isSelfEntry ? (
                 <div className="h-full rounded-2xl surface-notice p-5 space-y-3">
-                  <div className="inline-flex items-center gap-2 text-sm font-bold text-[#144335]">
+                  <div className="inline-flex items-center gap-2 text-sm font-bold text-[#0D524C]">
                     <Smartphone className="w-4 h-4" />
                     参加受付時に生徒が名前・番号を入力
                   </div>
-                  <p className="text-xs sm:text-sm text-[#1D2622] leading-relaxed">
+                  <p className="text-xs sm:text-sm text-[#0F172A] leading-relaxed">
                     参加受付を開始すると、生徒がQRコードまたは参加コードから自分の
                     <strong>出席番号と氏名</strong>を登録できます。出席した生徒だけが登録されるため、事前の欠席チェックは不要です。
                   </p>
-                  <ul className="space-y-1.5 text-xs text-[#4C5953]">
+                  <ul className="space-y-1.5 text-xs text-[#475569]">
                     <li>・全員の登録が揃ったタイミングで「第1希望受付を開始」を押すと人数が確定します</li>
                     <li>・スマホ未所持の生徒は、受付中に先生の管理画面から手動で追加できます</li>
                     <li>・入力ミスや重複があった場合も、受付中に先生の画面から削除できます</li>
@@ -488,10 +589,10 @@ export function CreateEventModal({ classroom, students, onClose, onCreate }: Pro
               ) : (
                 <>
                   <div className="flex items-center justify-between mb-2 px-1">
-                    <span className="text-sm font-semibold text-[#1D2622]">
+                    <span className="text-sm font-semibold text-[#0F172A]">
                       本日の出席・欠席設定
                     </span>
-                    <span className="text-xs text-[#6F7D77]">欠席者は生徒画面に表示されません</span>
+                    <span className="text-xs text-[#64748B]">欠席者は生徒画面に表示されません</span>
                   </div>
                   {students.length === 0 ? (
                     <div className="surface-warm rounded-2xl p-4 space-y-3 text-xs">
@@ -501,13 +602,13 @@ export function CreateEventModal({ classroom, students, onClose, onCreate }: Pro
                       <button
                         type="button"
                         onClick={() => setRegistrationMode(RegistrationMode.SELF_ENTRY)}
-                        className="px-3.5 py-2 rounded-xl bg-[#1F5E4B] text-white font-bold hover:bg-[#184C3C] transition-colors"
+                        className="px-3.5 py-2 rounded-xl bg-[#0F766E] text-white font-bold hover:bg-[#115E59] transition-colors"
                       >
                         「生徒が参加時に名前・番号を入力」に切り替える
                       </button>
                     </div>
                   ) : (
-                    <div className="bg-[#F4F5F2] rounded-2xl p-2 space-y-1 max-h-80 overflow-y-auto">
+                    <div className="bg-[#F4F6FA] rounded-2xl p-2 space-y-1 max-h-80 overflow-y-auto">
                       {students.map((stu) => {
                         const isAbsent = absentIds.has(stu.id);
                         return (
@@ -518,14 +619,14 @@ export function CreateEventModal({ classroom, students, onClose, onCreate }: Pro
                             }`}
                           >
                             <div className="flex items-center gap-2.5 min-w-0">
-                              <span className="font-mono tabular-nums text-xs text-[#6F7D77] w-6">
+                              <span className="font-mono tabular-nums text-xs text-[#64748B] w-6">
                                 {stu.studentNumber}
                               </span>
                               <span
                                 className={`truncate ${
                                   isAbsent
-                                    ? 'text-[#8C9892] line-through'
-                                    : 'text-[#1D2622] font-medium'
+                                    ? 'text-[#64748B] line-through'
+                                    : 'text-[#0F172A] font-medium'
                                 }`}
                               >
                                 {stu.displayName}
@@ -537,8 +638,8 @@ export function CreateEventModal({ classroom, students, onClose, onCreate }: Pro
                               aria-label={`${stu.displayName}を${isAbsent ? '出席' : '欠席'}に変更`}
                               className={`px-3 py-1 rounded-lg text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
                                 isAbsent
-                                  ? 'bg-[#F9ECE7] text-[#7A3B26] hover:bg-[#F3DDD4]'
-                                  : 'bg-[#E2F0EB] text-[#144335] hover:bg-[#D4E8E0]'
+                                  ? 'bg-[#FFE4E6] text-[#9F1239] hover:bg-[#FECDD3]'
+                                  : 'bg-[#D9F5EE] text-[#0D524C] hover:bg-[#C2ECE2]'
                               }`}
                             >
                               {isAbsent ? '欠席' : '出席'}
@@ -555,10 +656,10 @@ export function CreateEventModal({ classroom, students, onClose, onCreate }: Pro
             {/* Disabled Seat Grid */}
             <div className="lg:col-span-7">
               <div className="flex items-center justify-between mb-2 px-1">
-                <span className="text-sm font-semibold text-[#1D2622]">
+                <span className="text-sm font-semibold text-[#0F172A]">
                   使用不可座席の設定（タップで切替）
                 </span>
-                <span className="text-xs text-[#6F7D77] tabular-nums">
+                <span className="text-xs text-[#64748B] tabular-nums">
                   有効 {availableSeats}席 / 全 {totalSeats}席
                 </span>
               </div>
@@ -576,14 +677,14 @@ export function CreateEventModal({ classroom, students, onClose, onCreate }: Pro
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2.5 rounded-xl bg-[#EBEEE9] text-sm font-semibold text-[#4C5953] hover:bg-[#E1E6DE] transition-colors"
+              className="px-4 py-2.5 rounded-xl bg-[#E9EEF5] text-sm font-semibold text-[#475569] hover:bg-[#DCE4F0] transition-colors"
             >
               キャンセル
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="px-6 py-2.5 rounded-xl bg-[#1F5E4B] text-white text-sm font-bold hover:bg-[#184C3C] disabled:opacity-50 transition-colors"
+              className="px-6 py-2.5 rounded-xl bg-[#0F766E] text-white text-sm font-bold hover:bg-[#115E59] disabled:opacity-50 transition-colors"
             >
               {submitting ? '作成中...' : 'イベントを作成して設定画面へ'}
             </button>

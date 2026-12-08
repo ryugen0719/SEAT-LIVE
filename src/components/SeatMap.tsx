@@ -1,6 +1,11 @@
 import { motion, useReducedMotion } from 'motion/react';
-import { Check, Swords } from 'lucide-react';
-import { AssignmentType, EventSeat } from '../engine/types';
+import { Check, Swords, Trophy } from 'lucide-react';
+import {
+  AssignmentType,
+  EventSeat,
+  MINI_GAME_SHORT_LABELS,
+  MiniGameType,
+} from '../engine/types';
 import { splitStudentName } from '../utils/seatDisplay';
 
 export type SeatMapSize =
@@ -9,6 +14,16 @@ export type SeatMapSize =
   | 'projector'
   | 'projector-full'
   | 'mobile-touch';
+
+export interface SeatBattleOverlay {
+  battleId: string;
+  gameType: MiniGameType;
+  contenderCount: number;
+  submittedCount: number;
+  totalCount: number;
+  status: 'active' | 'completed';
+  winnerName?: string | null;
+}
 
 export interface SeatMapProps {
   rows: number;
@@ -23,6 +38,9 @@ export interface SeatMapProps {
   submittedSeatId?: string | null;
   myStudentId?: string | null;
   contestedSeatIds?: Set<string>;
+  battleInfoBySeat?: Record<string, SeatBattleOverlay>;
+  focusedSeatId?: string | null;
+  onFocusSeat?: (seatId: string) => void;
   preferenceCountBySeat?: Record<string, number>;
   onSelectSeat?: (seat: EventSeat) => void;
   disabled?: boolean;
@@ -54,7 +72,6 @@ function getNameTypography(size: SeatMapSize, cols: number, rows: number): strin
     if (cols <= 5) return 'text-xs sm:text-sm leading-[1.18]';
     return 'text-[11px] sm:text-xs leading-[1.16]';
   }
-  // default (compact editor modals)
   return 'text-[11px] sm:text-xs leading-snug';
 }
 
@@ -62,16 +79,16 @@ function getCellDimensions(size: SeatMapSize, rows: number): string {
   switch (size) {
     case 'projector-full':
       if (rows >= 7) {
-        return 'min-h-[68px] lg:min-h-[74px] xl:min-h-[78px] px-2 pt-3.5 pb-1.5 rounded-2xl';
+        return 'min-h-[70px] lg:min-h-[76px] xl:min-h-[82px] px-2 pt-4 pb-1.5 rounded-2xl';
       }
       if (rows === 6) {
-        return 'min-h-[78px] lg:min-h-[86px] xl:min-h-[94px] px-2 pt-4 pb-1.5 rounded-2xl';
+        return 'min-h-[80px] lg:min-h-[88px] xl:min-h-[96px] px-2 pt-4 pb-1.5 rounded-2xl';
       }
       return 'min-h-[86px] sm:min-h-[96px] lg:min-h-[106px] xl:min-h-[114px] px-2 pt-5 pb-2 rounded-2xl';
     case 'projector':
-      return 'min-h-[72px] lg:min-h-[82px] xl:min-h-[88px] px-2 pt-4 pb-1.5 rounded-2xl';
+      return 'min-h-[76px] lg:min-h-[84px] xl:min-h-[92px] px-2 pt-4 pb-1.5 rounded-2xl';
     case 'teacher-large':
-      return 'min-h-[72px] sm:min-h-[84px] lg:min-h-[94px] xl:min-h-[102px] px-2 pt-5 pb-2 rounded-2xl';
+      return 'min-h-[74px] sm:min-h-[86px] lg:min-h-[96px] xl:min-h-[104px] px-2 pt-5 pb-2 rounded-2xl';
     case 'mobile-touch':
       return 'min-h-[62px] sm:min-h-[72px] px-1 pt-4 pb-1.5 rounded-2xl';
     default:
@@ -107,6 +124,9 @@ export function SeatMap({
   submittedSeatId,
   myStudentId,
   contestedSeatIds,
+  battleInfoBySeat,
+  focusedSeatId,
+  onFocusSeat,
   preferenceCountBySeat,
   onSelectSeat,
   disabled = false,
@@ -128,19 +148,24 @@ export function SeatMap({
   const cellDimensions = getCellDimensions(size, rows);
   const gridGap = getGridGap(size, rows);
 
+  const hasAnyActiveBattle =
+    (contestedSeatIds != null && contestedSeatIds.size > 0) ||
+    (battleInfoBySeat != null &&
+      Object.values(battleInfoBySeat).some((b) => b.status === 'active'));
+
   const blackboardBlock = (
     <div className={`${flipView ? 'mt-4' : 'mb-4'} flex flex-col items-center`}>
       {flipView && (
         <div
-          className={`mb-1.5 rounded-lg bg-[#E7DFCE] flex items-center justify-center ${
+          className={`mb-1.5 rounded-lg bg-[#EDE3D2] flex items-center justify-center ${
             isProjector ? 'w-28 h-6' : 'w-22 h-5'
           }`}
         >
-          <span className="text-[11px] font-bold text-[#5C4E37]">教 卓</span>
+          <span className="text-[11px] font-bold text-[#6B5335]">教 卓</span>
         </div>
       )}
       <div
-        className={`w-full bg-[#1F5E4B] text-white rounded-2xl text-center ${
+        className={`w-full bg-[#0F4C46] text-white rounded-2xl text-center shadow-[0_4px_14px_rgba(15,76,70,0.22)] ${
           size === 'projector-full'
             ? 'max-w-2xl py-2.5 px-6'
             : isProjector
@@ -158,11 +183,11 @@ export function SeatMap({
       </div>
       {!flipView && (
         <div
-          className={`mt-1.5 rounded-lg bg-[#E7DFCE] flex items-center justify-center ${
+          className={`mt-1.5 rounded-lg bg-[#EDE3D2] flex items-center justify-center ${
             isProjector ? 'w-28 h-6' : 'w-22 h-5'
           }`}
         >
-          <span className="text-[11px] font-bold text-[#5C4E37]">教 卓</span>
+          <span className="text-[11px] font-bold text-[#6B5335]">教 卓</span>
         </div>
       )}
     </div>
@@ -170,7 +195,7 @@ export function SeatMap({
 
   return (
     <div className="w-full" data-testid="classroom-seat-map">
-      <div className="rounded-3xl bg-[#F4F5F2] p-3 sm:p-4 lg:p-5">
+      <div className="rounded-3xl bg-[#EEF2F7] p-3 sm:p-4 lg:p-5">
         {/* Blackboard & Lectern at top (student view) */}
         {!flipView && blackboardBlock}
 
@@ -184,7 +209,7 @@ export function SeatMap({
             {colIndices.map((c) => (
               <div
                 key={`col-guide-${c}`}
-                className="text-center font-mono tabular-nums text-[11px] font-semibold text-[#87948E]"
+                className="text-center font-mono tabular-nums text-[11px] font-bold text-[#64748B]"
               >
                 {c + 1}列
               </div>
@@ -192,7 +217,7 @@ export function SeatMap({
           </div>
         )}
 
-        {/* Seat Grid — Borderless Tonal Desks with Name-First Legibility */}
+        {/* Seat Grid — High-Contrast Classroom Desks with Unmistakable Battle Spotlights */}
         <div
           className={`grid w-full ${gridGap}`}
           style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
@@ -216,53 +241,87 @@ export function SeatMap({
               const isAssigned = seat.assignedStudentId !== null;
               const isSelected = selectedSeatId === seat.seatId;
               const isSubmitted = submittedSeatId === seat.seatId;
-              const isContested = contestedSeatIds?.has(seat.seatId) ?? false;
+              const battleOverlay = battleInfoBySeat?.[seat.seatId];
+              const isActiveBattle =
+                battleOverlay?.status === 'active' ||
+                (!isAssigned && (contestedSeatIds?.has(seat.seatId) ?? false));
+              const isCompletedBattle = battleOverlay?.status === 'completed' && isAssigned;
+              const isFocused = focusedSeatId === seat.seatId;
               const prefCount = preferenceCountBySeat?.[seat.seatId] ?? 0;
 
               let canClick = false;
+              let clickHandler: (() => void) | undefined;
+
               if (!disabled && onSelectSeat) {
                 if (mode === 'teacher-setup') {
                   canClick = true;
+                  clickHandler = () => onSelectSeat(seat);
                 } else if (mode === 'student-select') {
-                  canClick = seat.enabled && !isAssigned;
+                  if (seat.enabled && !isAssigned) {
+                    canClick = true;
+                    clickHandler = () => onSelectSeat(seat);
+                  }
                 } else if (mode === 'teacher-adjust') {
-                  canClick = seat.enabled && !isAssigned;
+                  if (seat.enabled && !isAssigned) {
+                    canClick = true;
+                    clickHandler = () => onSelectSeat(seat);
+                  }
                 }
               }
 
-              // Borderless tonal visual states (depth via warm fill + gentle ambient lift)
+              // Allow clicking battling or recently decided battle seats to focus/inspect them on projector/teacher map
+              if (!canClick && !disabled && onFocusSeat && (isActiveBattle || isCompletedBattle)) {
+                canClick = true;
+                clickHandler = () => onFocusSeat(seat.seatId);
+              }
+
+              // High-contrast semantic visual states (clearly separated in luminance, hue & ring)
               let cellStyle =
-                'bg-white text-[#1D2622] shadow-[0_1px_4px_rgba(29,38,34,0.055)] hover:bg-[#E2F0EB]/65';
+                'bg-white text-[#0F172A] shadow-[0_1px_4px_rgba(15,23,42,0.07)] hover:bg-[#D9F5EE]/65';
               let statusText = '空き';
 
               if (!seat.enabled) {
-                cellStyle = 'bg-[#E5E8E3] text-[#8A9690]';
+                cellStyle = 'bg-[#E2E7EF] text-[#64748B]';
                 statusText = '使用不可';
               } else if (isMyAssignedSeat) {
                 cellStyle =
-                  'bg-[#1F5E4B] text-white shadow-[0_6px_18px_rgba(31,94,75,0.28)]';
+                  'bg-[#0F766E] text-white shadow-[0_6px_18px_rgba(15,118,110,0.32)]';
                 statusText = '自分の席';
+              } else if (isActiveBattle) {
+                cellStyle = isFocused
+                  ? 'bg-[#EA580C] text-white ring-4 ring-[#FDBA74] shadow-[0_8px_24px_rgba(234,88,12,0.42)] z-10'
+                  : 'bg-[#FFEDD5] text-[#9A3412] ring-2 ring-[#EA580C] shadow-[0_4px_14px_rgba(234,88,12,0.20)] hover:bg-[#FED7AA]';
+                statusText = battleOverlay
+                  ? `バトル中 ${battleOverlay.contenderCount}名`
+                  : 'バトル中';
               } else if (isAssigned) {
                 cellStyle =
                   mode === 'student-select'
-                    ? 'bg-[#E7EAE5] text-[#8A9690]'
-                    : 'bg-[#E2F0EB] text-[#1D2622]';
-                statusText = '確定済み';
+                    ? 'bg-[#E2E7EF] text-[#64748B]'
+                    : isFocused
+                      ? 'bg-[#0F766E] text-white ring-4 ring-[#5EEAD4] shadow-[0_6px_20px_rgba(15,118,110,0.34)] z-10'
+                      : isCompletedBattle
+                        ? 'bg-[#D9F5EE] text-[#0F172A] ring-2 ring-[#0F766E]/60 shadow-[0_2px_10px_rgba(15,118,110,0.14)]'
+                        : 'bg-[#D9F5EE] text-[#0F172A]';
+                statusText = isCompletedBattle ? 'バトル勝利で確定' : '確定済み';
               } else if (isSelected) {
                 cellStyle =
-                  'bg-[#2866A8] text-white shadow-[0_6px_16px_rgba(40,102,168,0.28)]';
+                  'bg-[#2563EB] text-white shadow-[0_6px_18px_rgba(37,99,235,0.32)]';
                 statusText = '選択中';
               } else if (isSubmitted) {
-                cellStyle = 'bg-[#E6F0FA] text-[#1A4677]';
+                cellStyle = 'bg-[#DBEAFE] text-[#1E40AF] ring-2 ring-[#2563EB]/60';
                 statusText = '希望提出済み';
-              } else if (isContested) {
-                cellStyle = 'bg-[#FDF0DA] text-[#7A4707]';
-                statusText = '争奪戦中';
               }
 
               const ariaParts = [`座席 ${seat.label}`, statusText];
               if (isAssigned && seat.assignedStudentName && mode !== 'student-select') {
                 ariaParts.push(seat.assignedStudentName);
+              }
+              if (isActiveBattle && battleOverlay) {
+                ariaParts.push(
+                  MINI_GAME_SHORT_LABELS[battleOverlay.gameType],
+                  `${battleOverlay.submittedCount}/${battleOverlay.totalCount}完了`,
+                );
               }
               if (mode === 'teacher-setup') {
                 ariaParts.push(
@@ -284,64 +343,124 @@ export function SeatMap({
 
               const cellContent = (
                 <>
-                  {/* Quiet corner coordinate label */}
+                  {/* Top-left coordinate label */}
                   <span
-                    className={`absolute top-1.5 left-2 font-mono tabular-nums font-semibold leading-none ${
+                    className={`absolute top-1.5 left-2 font-mono tabular-nums font-bold leading-none ${
                       size === 'projector-full'
                         ? 'text-[11px] sm:text-xs'
                         : isLargeView
                           ? 'text-[10px] sm:text-[11px]'
                           : 'text-[9px] sm:text-[10px]'
                     } ${
-                      isMyAssignedSeat || isSelected
-                        ? 'text-white/75'
+                      isMyAssignedSeat || isSelected || (isFocused && (isActiveBattle || isAssigned))
+                        ? 'text-white/85'
                         : isSubmitted
-                          ? 'text-[#2866A8]/85'
-                          : isContested
-                            ? 'text-[#C77A14]/90'
+                          ? 'text-[#1E40AF]'
+                          : isActiveBattle
+                            ? 'text-[#9A3412]'
                             : isAssigned && mode !== 'student-select'
-                              ? 'text-[#1F5E4B]/70'
-                              : 'text-[#8A9690]'
+                              ? 'text-[#0D524C]/80'
+                              : 'text-[#64748B]'
                     }`}
                   >
                     {seat.label}
                   </span>
 
-                  {/* Top-right micro cue */}
-                  {mode === 'teacher-live' && prefCount > 0 && !isAssigned && (
+                  {/* Top-right contextual cue */}
+                  {mode === 'teacher-live' && prefCount > 0 && !isAssigned && !isActiveBattle && (
                     <span
-                      className={`absolute top-1.5 right-2 font-mono tabular-nums font-bold text-[#2866A8] leading-none ${
+                      className={`absolute top-1.5 right-2 font-mono tabular-nums font-extrabold text-[#2563EB] leading-none ${
                         isLargeView ? 'text-xs' : 'text-[10px]'
                       }`}
                     >
                       {prefCount}名
                     </span>
                   )}
+
+                  {isActiveBattle && battleOverlay && (
+                    <span
+                      className={`absolute top-1.5 right-1.5 font-mono tabular-nums font-extrabold leading-none rounded-md px-1 py-0.5 ${
+                        isLargeView ? 'text-[10px] sm:text-[11px]' : 'text-[9px]'
+                      } ${
+                        isFocused
+                          ? 'bg-white/20 text-white'
+                          : 'bg-[#EA580C] text-white'
+                      }`}
+                    >
+                      {battleOverlay.submittedCount}/{battleOverlay.totalCount}
+                    </span>
+                  )}
+
+                  {isCompletedBattle && !isFocused && mode !== 'student-select' && (
+                    <span
+                      className="absolute top-1.5 right-1.5 text-[#0F766E]"
+                      title="バトルで決定"
+                      aria-hidden="true"
+                    >
+                      <Trophy className={isLargeView ? 'w-3.5 h-3.5' : 'w-3 h-3'} />
+                    </span>
+                  )}
+
                   {isSelected && (
                     <span className="absolute top-1.5 right-2 text-white" aria-hidden="true">
                       <Check className="w-3.5 h-3.5 stroke-[3]" />
                     </span>
                   )}
+
                   {isMyAssignedSeat && mode === 'student-result' && (
-                    <span className="absolute top-1.5 right-2 text-[9px] font-bold text-[#FDE68A] leading-none">
+                    <span className="absolute top-1.5 right-2 text-[9px] font-bold text-[#FBBF24] leading-none">
                       自分
                     </span>
                   )}
 
-                  {/* Centerpiece: Huge Student Name OR clear minimalist state */}
+                  {/* Centerpiece: Huge Student Name OR High-Visibility Battle Callout */}
                   <div className="w-full flex flex-col items-center justify-center text-center">
                     {!seat.enabled ? (
                       <span
-                        className={`font-medium text-[#8A9690] ${
+                        className={`font-semibold text-[#64748B] ${
                           isLargeView ? 'text-xs sm:text-sm' : 'text-[10px]'
                         }`}
                       >
                         使用不可
                       </span>
+                    ) : isActiveBattle ? (
+                      <div className="w-full flex flex-col items-center justify-center gap-0.5">
+                        <span
+                          className={`inline-flex items-center justify-center gap-1 font-extrabold leading-tight ${
+                            isFocused ? 'text-white' : 'text-[#9A3412]'
+                          } ${
+                            size === 'projector-full'
+                              ? 'text-sm sm:text-base xl:text-lg'
+                              : isLargeView
+                                ? 'text-xs sm:text-sm xl:text-base'
+                                : 'text-[10px] sm:text-xs'
+                          }`}
+                        >
+                          <Swords
+                            className={
+                              isLargeView ? 'w-4 h-4 shrink-0' : 'w-3 h-3 shrink-0'
+                            }
+                          />
+                          <span className="whitespace-nowrap">
+                            {battleOverlay
+                              ? `${battleOverlay.contenderCount}名バトル`
+                              : 'バトル中'}
+                          </span>
+                        </span>
+                        {battleOverlay && isLargeView && (
+                          <span
+                            className={`text-[10px] sm:text-[11px] font-bold truncate max-w-full leading-tight ${
+                              isFocused ? 'text-white/90' : 'text-[#C2410C]'
+                            }`}
+                          >
+                            {MINI_GAME_SHORT_LABELS[battleOverlay.gameType]}
+                          </span>
+                        )}
+                      </div>
                     ) : showStudentName && nameLines ? (
                       <span
                         className={`block w-full font-extrabold tracking-tight ${nameTypography} ${
-                          isMyAssignedSeat ? 'text-white' : 'text-[#1D2622]'
+                          isMyAssignedSeat || isFocused ? 'text-white' : 'text-[#0F172A]'
                         }`}
                       >
                         <span className="block truncate">{nameLines.primary}</span>
@@ -350,7 +469,7 @@ export function SeatMap({
                         )}
                       </span>
                     ) : isAssigned && mode === 'student-select' ? (
-                      <span className="text-[10px] sm:text-xs font-semibold text-[#8A9690]">
+                      <span className="text-[10px] sm:text-xs font-semibold text-[#64748B]">
                         確定済
                       </span>
                     ) : isSelected ? (
@@ -358,25 +477,16 @@ export function SeatMap({
                         選択中
                       </span>
                     ) : isSubmitted ? (
-                      <span className="text-[11px] sm:text-xs font-extrabold text-[#2866A8]">
+                      <span className="text-[11px] sm:text-xs font-extrabold text-[#1E40AF]">
                         希望済
-                      </span>
-                    ) : isContested ? (
-                      <span
-                        className={`inline-flex items-center justify-center gap-1 font-extrabold text-[#7A4707] ${
-                          isLargeView ? 'text-sm sm:text-base' : 'text-[10px] sm:text-xs'
-                        }`}
-                      >
-                        <Swords className={isLargeView ? 'w-4 h-4 shrink-0' : 'w-3 h-3 shrink-0'} />
-                        <span>争奪戦</span>
                       </span>
                     ) : (
                       <span
-                        className={`font-medium text-[#8A9690] ${
+                        className={`font-medium text-[#64748B] ${
                           isLargeView
                             ? 'text-xs sm:text-sm'
                             : isMobileTouch
-                              ? 'text-[11px] text-[#6F7D77]'
+                              ? 'text-[11px] text-[#475569]'
                               : 'text-[10px] sm:text-xs'
                         }`}
                       >
@@ -399,7 +509,7 @@ export function SeatMap({
                 </>
               );
 
-              const sharedClassName = `relative flex items-center justify-center transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2866A8] ${cellStyle} ${cellDimensions} ${
+              const sharedClassName = `relative flex items-center justify-center transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] ${cellStyle} ${cellDimensions} ${
                 canClick ? 'cursor-pointer active:scale-[0.96]' : 'cursor-default'
               }`;
 
@@ -409,9 +519,9 @@ export function SeatMap({
                     key={seat.seatId}
                     type="button"
                     disabled={!canClick}
-                    onClick={() => canClick && onSelectSeat?.(seat)}
+                    onClick={() => canClick && clickHandler?.()}
                     aria-label={ariaParts.join(' ')}
-                    aria-pressed={isSelected || undefined}
+                    aria-pressed={isSelected || isFocused || undefined}
                     initial={{ opacity: 0, scale: 0.92, y: 6 }}
                     animate={{ opacity: 1, scale: 1, y: 0 }}
                     transition={{
@@ -431,9 +541,9 @@ export function SeatMap({
                   key={seat.seatId}
                   type="button"
                   disabled={!canClick}
-                  onClick={() => canClick && onSelectSeat?.(seat)}
+                  onClick={() => canClick && clickHandler?.()}
                   aria-label={ariaParts.join(' ')}
-                  aria-pressed={isSelected || undefined}
+                  aria-pressed={isSelected || isFocused || undefined}
                   className={sharedClassName}
                 >
                   {cellContent}
@@ -447,45 +557,45 @@ export function SeatMap({
         {flipView && blackboardBlock}
       </div>
 
-      {/* Legend (clean borderless color swatches + explicit text) */}
+      {/* Legend (high-contrast swatches + explicit text labels) */}
       <div
-        className={`mt-3.5 flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-[#4C5953] ${
-          isProjector ? 'text-xs sm:text-sm font-medium' : 'text-xs'
+        className={`mt-3.5 flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-[#475569] ${
+          isProjector ? 'text-xs sm:text-sm font-semibold' : 'text-xs font-medium'
         }`}
       >
         <span className="inline-flex items-center gap-1.5">
-          <span className="w-3.5 h-3.5 rounded-md bg-white shadow-[0_1px_3px_rgba(29,38,34,0.14)] inline-block" />
+          <span className="w-3.5 h-3.5 rounded-md bg-white shadow-[0_1px_3px_rgba(15,23,42,0.18)] inline-block" />
           {isLargeView ? '空席' : '選択可能'}
         </span>
         {mode === 'student-select' && (
           <>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-3.5 h-3.5 rounded-md bg-[#2866A8] inline-block" />
+              <span className="w-3.5 h-3.5 rounded-md bg-[#2563EB] inline-block" />
               選択中
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-3.5 h-3.5 rounded-md bg-[#E6F0FA] inline-block" />
+              <span className="w-3.5 h-3.5 rounded-md bg-[#DBEAFE] ring-1 ring-[#2563EB]/60 inline-block" />
               希望提出済
             </span>
           </>
         )}
         <span className="inline-flex items-center gap-1.5">
-          <span className="w-3.5 h-3.5 rounded-md bg-[#E2F0EB] inline-block" />
+          <span className="w-3.5 h-3.5 rounded-md bg-[#D9F5EE] inline-block" />
           確定済み
         </span>
-        {contestedSeatIds && contestedSeatIds.size > 0 && (
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-3.5 h-3.5 rounded-md bg-[#FDF0DA] inline-block" />
-            ミニゲーム争奪戦
+        {hasAnyActiveBattle && (
+          <span className="inline-flex items-center gap-1.5 text-[#9A3412] font-bold">
+            <span className="w-3.5 h-3.5 rounded-md bg-[#FFEDD5] ring-2 ring-[#EA580C] inline-block" />
+            バトル中（タップで注目）
           </span>
         )}
         <span className="inline-flex items-center gap-1.5">
-          <span className="w-3.5 h-3.5 rounded-md bg-[#E5E8E3] inline-block" />
+          <span className="w-3.5 h-3.5 rounded-md bg-[#E2E7EF] inline-block" />
           使用不可
         </span>
         {(mode === 'student-select' || mode === 'student-result') && (
           <span className="inline-flex items-center gap-1.5">
-            <span className="w-3.5 h-3.5 rounded-md bg-[#1F5E4B] inline-block" />
+            <span className="w-3.5 h-3.5 rounded-md bg-[#0F766E] inline-block" />
             自分の確定席
           </span>
         )}

@@ -5,6 +5,8 @@ export enum EventStatus {
   BATTLE_1 = 'BATTLE_1',
   PREFERENCE_2 = 'PREFERENCE_2',
   BATTLE_2 = 'BATTLE_2',
+  PREFERENCE_3 = 'PREFERENCE_3',
+  BATTLE_3 = 'BATTLE_3',
   FINAL_REVIEW = 'FINAL_REVIEW',
   COMPLETED = 'COMPLETED',
   CANCELLED = 'CANCELLED',
@@ -45,19 +47,44 @@ export enum RpsHand {
 }
 
 export enum MiniGameType {
+  // Active Wii Party-inspired all-simultaneous lineup (8-15s each)
+  CHICKEN_STOP = 'CHICKEN_STOP',
+  UNIQUE_CARD = 'UNIQUE_CARD',
+  TIMER_STOP = 'TIMER_STOP',
+  QUICK_DRAW = 'QUICK_DRAW',
+  ODD_ONE_OUT = 'ODD_ONE_OUT',
+  // Legacy types preserved for safe viewing of historical events
   RPS = 'RPS',
   NUMBER_CARD = 'NUMBER_CARD',
-  TIMER_STOP = 'TIMER_STOP',
   MEMORY_GRID = 'MEMORY_GRID',
 }
 
 export enum MiniGameMode {
+  CHICKEN_STOP = 'CHICKEN_STOP',
+  UNIQUE_CARD = 'UNIQUE_CARD',
+  TIMER_STOP = 'TIMER_STOP',
+  QUICK_DRAW = 'QUICK_DRAW',
+  ODD_ONE_OUT = 'ODD_ONE_OUT',
+  RANDOM = 'RANDOM',
+  // Legacy modes preserved for historical compatibility
   RPS = 'RPS',
   NUMBER_CARD = 'NUMBER_CARD',
-  TIMER_STOP = 'TIMER_STOP',
   MEMORY_GRID = 'MEMORY_GRID',
-  RANDOM = 'RANDOM',
 }
+
+export type RoundNumber = 1 | 2 | 3;
+
+export interface RoundMiniGames {
+  round1: MiniGameMode;
+  round2: MiniGameMode;
+  round3: MiniGameMode;
+}
+
+export const DEFAULT_ROUND_MINI_GAMES: RoundMiniGames = {
+  round1: MiniGameMode.UNIQUE_CARD,
+  round2: MiniGameMode.CHICKEN_STOP,
+  round3: MiniGameMode.QUICK_DRAW,
+};
 
 export enum BattleStatus {
   PENDING = 'PENDING',
@@ -72,9 +99,14 @@ export enum MatchStatus {
 }
 
 export enum MatchResolution {
+  CHICKEN_STOP_WIN = 'CHICKEN_STOP_WIN',
+  UNIQUE_CARD_WIN = 'UNIQUE_CARD_WIN',
+  TIMER_STOP_WIN = 'TIMER_STOP_WIN',
+  QUICK_DRAW_WIN = 'QUICK_DRAW_WIN',
+  ODD_ONE_OUT_WIN = 'ODD_ONE_OUT_WIN',
+  // Legacy & common resolutions
   RPS_WIN = 'RPS_WIN',
   NUMBER_CARD_WIN = 'NUMBER_CARD_WIN',
-  TIMER_STOP_WIN = 'TIMER_STOP_WIN',
   MEMORY_GRID_WIN = 'MEMORY_GRID_WIN',
   BYE = 'BYE',
   FORFEIT_WIN = 'FORFEIT_WIN',
@@ -82,15 +114,38 @@ export enum MatchResolution {
   DRAW_RANDOM_TIEBREAK = 'DRAW_RANDOM_TIEBREAK',
 }
 
-export const ALL_MINI_GAME_TYPES: readonly MiniGameType[] = [
-  MiniGameType.RPS,
-  MiniGameType.NUMBER_CARD,
+/**
+ * The 5 active Wii Party-inspired simultaneous mini-games selectable for new events.
+ */
+export const ACTIVE_MINI_GAME_TYPES: readonly MiniGameType[] = [
+  MiniGameType.CHICKEN_STOP,
+  MiniGameType.UNIQUE_CARD,
   MiniGameType.TIMER_STOP,
-  MiniGameType.MEMORY_GRID,
+  MiniGameType.QUICK_DRAW,
+  MiniGameType.ODD_ONE_OUT,
 ] as const;
 
+export const ACTIVE_MINI_GAME_MODES: readonly MiniGameMode[] = [
+  MiniGameMode.CHICKEN_STOP,
+  MiniGameMode.UNIQUE_CARD,
+  MiniGameMode.TIMER_STOP,
+  MiniGameMode.QUICK_DRAW,
+  MiniGameMode.ODD_ONE_OUT,
+  MiniGameMode.RANDOM,
+] as const;
+
+/** Alias kept for backward compatibility */
+export const ALL_MINI_GAME_TYPES = ACTIVE_MINI_GAME_TYPES;
+
 export function isGroupMiniGame(gameType: MiniGameType): boolean {
-  return gameType === MiniGameType.TIMER_STOP || gameType === MiniGameType.MEMORY_GRID;
+  return (
+    gameType === MiniGameType.CHICKEN_STOP ||
+    gameType === MiniGameType.UNIQUE_CARD ||
+    gameType === MiniGameType.TIMER_STOP ||
+    gameType === MiniGameType.QUICK_DRAW ||
+    gameType === MiniGameType.ODD_ONE_OUT ||
+    gameType === MiniGameType.MEMORY_GRID
+  );
 }
 
 export const MEMORY_ICON_IDS = [
@@ -113,10 +168,24 @@ export type MemoryIconId = (typeof MEMORY_ICON_IDS)[number];
 export interface MemoryGridPuzzle {
   /** 12 icon IDs in row-major order (3 rows x 4 cols) */
   boardIcons: MemoryIconId[];
-  /** 5 distinct icon IDs asked in sequence */
+  /** Distinct icon IDs asked in sequence */
   questionIconIds: MemoryIconId[];
-  /** Memorize duration in seconds (default 8) */
+  /** Memorize duration in seconds */
   memorizeSec: number;
+}
+
+export interface OddOneOutQuestion {
+  /** Majority icon placed in 15 of the 16 cells */
+  baseIcon: MemoryIconId;
+  /** Single odd-one-out icon placed at oddIndex */
+  oddIcon: MemoryIconId;
+  /** 0..15 index in 4x4 grid */
+  oddIndex: number;
+}
+
+export interface OddOneOutPuzzle {
+  /** 3 sequential 4x4 odd-one-out grids shared fairly by all contenders */
+  questions: OddOneOutQuestion[];
 }
 
 export interface GroupMatchResultEntry {
@@ -126,6 +195,11 @@ export interface GroupMatchResultEntry {
   elapsedMs: number | null;
   diffMs: number | null;
   memoryScore: number | null;
+  chickenTenths?: number | null;
+  isBurst?: boolean;
+  cardNumber?: number | null;
+  isUniqueCard?: boolean;
+  isGiantKilling?: boolean;
   submitted: boolean;
   wonByTiebreak?: boolean;
 }
@@ -135,6 +209,7 @@ export interface BattleChoicePayload {
   cardNumber?: number | null;
   elapsedMs?: number | null;
   memoryScore?: number | null;
+  chickenTenths?: number | null;
 }
 
 export interface Classroom {
@@ -166,12 +241,15 @@ export interface SeatEvent {
   hostUid: string;
   joinCode: string;
   status: EventStatus;
-  round: 0 | 1 | 2;
+  round: 0 | 1 | 2 | 3;
   rows: number;
   cols: number;
   absentSeatPolicy: AbsentSeatPolicy;
   registrationMode: RegistrationMode;
   miniGameMode: MiniGameMode;
+  roundMiniGames: RoundMiniGames;
+  maxRounds: RoundNumber;
+  maxConsecutiveDraws: number;
   preferenceTimeLimitSec: number;
   rpsTimeLimitSec: number;
   phaseDeadlineMs: number | null;
@@ -191,6 +269,7 @@ export interface EventParticipant {
   reconnectRequestedUid: string | null;
   hasSubmittedRound1: boolean;
   hasSubmittedRound2: boolean;
+  hasSubmittedRound3?: boolean;
   updatedAtMs: number;
 }
 
@@ -209,7 +288,7 @@ export interface SeatPreference {
   id: string;
   studentId: string;
   uid: string;
-  round: 1 | 2;
+  round: RoundNumber;
   seatId: string;
   submittedAtMs: number;
 }
@@ -233,13 +312,14 @@ export interface BattleMatch {
   isGroupMatch?: boolean;
   groupParticipantIds?: string[];
   memoryPuzzle?: MemoryGridPuzzle | null;
+  oddOneOutPuzzle?: OddOneOutPuzzle | null;
   revealedGroupResults?: GroupMatchResultEntry[];
   deadlineMs: number | null;
 }
 
 export interface SeatBattle {
   battleId: string;
-  round: 1 | 2;
+  round: RoundNumber;
   targetSeatId: string;
   targetSeatLabel: string;
   gameType: MiniGameType;
@@ -262,6 +342,7 @@ export interface BattleChoice {
   cardNumber?: number | null;
   elapsedMs?: number | null;
   memoryScore?: number | null;
+  chickenTenths?: number | null;
   submittedAtMs: number;
 }
 
@@ -299,9 +380,11 @@ export const EVENT_STATUS_LABELS: Record<EventStatus, string> = {
   [EventStatus.SETUP]: '準備中（出欠・座席設定）',
   [EventStatus.CHECK_IN]: '参加受付中（QR・コード）',
   [EventStatus.PREFERENCE_1]: '第1希望受付中',
-  [EventStatus.BATTLE_1]: 'ミニゲーム争奪戦（第1希望）',
+  [EventStatus.BATTLE_1]: '争奪戦（第1希望）',
   [EventStatus.PREFERENCE_2]: '第2希望受付中',
-  [EventStatus.BATTLE_2]: 'ミニゲーム争奪戦（第2希望）',
+  [EventStatus.BATTLE_2]: '争奪戦（第2希望）',
+  [EventStatus.PREFERENCE_3]: '第3希望受付中',
+  [EventStatus.BATTLE_3]: '争奪戦（第3希望）',
   [EventStatus.FINAL_REVIEW]: '最終確認・ランダム割り当て',
   [EventStatus.COMPLETED]: '確定済み',
   [EventStatus.CANCELLED]: '中止済み',
@@ -321,52 +404,133 @@ export const RPS_HAND_LABELS: Record<RpsHand, string> = {
 };
 
 export const MINI_GAME_LABELS: Record<MiniGameType, string> = {
-  [MiniGameType.RPS]: 'じゃんけん',
-  [MiniGameType.NUMBER_CARD]: '数字カード心理戦',
+  [MiniGameType.CHICKEN_STOP]: 'ギリギリチキン止め',
+  [MiniGameType.UNIQUE_CARD]: 'かぶるな！お宝カード心理戦',
   [MiniGameType.TIMER_STOP]: '5秒ピッタリ止め',
-  [MiniGameType.MEMORY_GRID]: '記憶力対決（位置記憶）',
+  [MiniGameType.QUICK_DRAW]: 'はやうち！合図で即タップ',
+  [MiniGameType.ODD_ONE_OUT]: 'まぎれこみ探し！スピード3問',
+  [MiniGameType.RPS]: 'じゃんけん（旧形式）',
+  [MiniGameType.NUMBER_CARD]: '数字カード心理戦（旧形式）',
+  [MiniGameType.MEMORY_GRID]: '記憶力対決（旧形式）',
 };
 
 export const MINI_GAME_SHORT_LABELS: Record<MiniGameType, string> = {
+  [MiniGameType.CHICKEN_STOP]: 'チキン止め',
+  [MiniGameType.UNIQUE_CARD]: 'お宝カード',
+  [MiniGameType.TIMER_STOP]: '5秒止め',
+  [MiniGameType.QUICK_DRAW]: '合図で即タップ',
+  [MiniGameType.ODD_ONE_OUT]: 'まぎれこみ探し',
   [MiniGameType.RPS]: 'じゃんけん',
   [MiniGameType.NUMBER_CARD]: '数字カード',
-  [MiniGameType.TIMER_STOP]: '5秒止め',
   [MiniGameType.MEMORY_GRID]: '記憶力対決',
 };
 
 export const MINI_GAME_MODE_LABELS: Record<MiniGameMode, string> = {
-  [MiniGameMode.RPS]: 'じゃんけん',
-  [MiniGameMode.NUMBER_CARD]: '数字カード心理戦',
+  [MiniGameMode.CHICKEN_STOP]: 'ギリギリチキン止め',
+  [MiniGameMode.UNIQUE_CARD]: 'かぶるな！お宝カード心理戦',
   [MiniGameMode.TIMER_STOP]: '5秒ピッタリ止め',
-  [MiniGameMode.MEMORY_GRID]: '記憶力対決（位置記憶）',
-  [MiniGameMode.RANDOM]: 'おまかせランダム',
+  [MiniGameMode.QUICK_DRAW]: 'はやうち！合図で即タップ',
+  [MiniGameMode.ODD_ONE_OUT]: 'まぎれこみ探し！スピード3問',
+  [MiniGameMode.RANDOM]: 'おまかせランダム（5種）',
+  [MiniGameMode.RPS]: 'じゃんけん（旧形式）',
+  [MiniGameMode.NUMBER_CARD]: '数字カード心理戦（旧形式）',
+  [MiniGameMode.MEMORY_GRID]: '記憶力対決（旧形式）',
 };
 
 export const MINI_GAME_MODE_DESCRIPTIONS: Record<
   MiniGameMode,
-  { summary: string; format: string }
+  { summary: string; format: string; durationLabel: string }
 > = {
-  [MiniGameMode.RPS]: {
-    summary: 'グー・チョキ・パーの定番勝負。3回あいこで公平抽選。',
-    format: '1対1 トーナメント',
+  [MiniGameMode.CHICKEN_STOP]: {
+    summary: '伸びるゲージを100.0%の崖ギリギリでストップ！超えたらドボン。',
+    format: '全員一斉・度胸勝負',
+    durationLabel: '約8秒',
   },
-  [MiniGameMode.NUMBER_CARD]: {
-    summary: '1〜5のカードで心理戦。大きい数が勝ち、ただし「1」は「5」に勝つ！',
-    format: '1対1 トーナメント',
+  [MiniGameMode.UNIQUE_CARD]: {
+    summary: '1〜6から1枚選択！3人以上は被らない最大数、2人は「1が6に勝つ」心理戦。',
+    format: '全員一斉・読み合い',
+    durationLabel: '約10秒',
   },
   [MiniGameMode.TIMER_STOP]: {
-    summary: '2秒後に隠れるタイマーを心で数え、5.00秒に最も近い人が勝利！',
-    format: '全員一斉 同時決着',
+    summary: '2秒後に隠れる時計を心で数え、5.00秒に最も近い1名が勝利！',
+    format: '全員一斉・感覚勝負',
+    durationLabel: '約10秒',
   },
-  [MiniGameMode.MEMORY_GRID]: {
-    summary: '12マスのイラスト配置を8秒で記憶し、全5問の正解数で勝負！',
-    format: '全員一斉 同時決着',
+  [MiniGameMode.QUICK_DRAW]: {
+    summary: '「かまえて…」から「いま！」の合図で最速タップ！反応速度勝負。',
+    format: '全員一斉・反射勝負',
+    durationLabel: '約8秒',
+  },
+  [MiniGameMode.ODD_ONE_OUT]: {
+    summary: '16マスから1つだけ違う仲間外れを3問連続で最速タップ！',
+    format: '全員一斉・観察勝負',
+    durationLabel: '約12秒',
   },
   [MiniGameMode.RANDOM]: {
-    summary: '争奪戦が発生した席ごとに、4種類のミニゲームからランダム選出！',
+    summary: '争奪戦が発生した席ごとに、厳選5種のミニゲームからランダム選出！',
     format: '席ごとに自動選出',
+    durationLabel: '約8〜15秒',
+  },
+  [MiniGameMode.RPS]: {
+    summary: 'グー・チョキ・パーの定番勝負（旧形式）。',
+    format: '1対1',
+    durationLabel: '約15秒',
+  },
+  [MiniGameMode.NUMBER_CARD]: {
+    summary: '1〜5のカードで心理戦（旧形式）。',
+    format: '1対1',
+    durationLabel: '約15秒',
+  },
+  [MiniGameMode.MEMORY_GRID]: {
+    summary: '12マスのイラスト配置記憶（旧形式）。',
+    format: '全員一斉',
+    durationLabel: '約25秒',
   },
 };
+
+export interface PacingPreset {
+  id: 'fast' | 'standard' | 'relaxed';
+  label: string;
+  durationBadge: string;
+  description: string;
+  maxRounds: RoundNumber;
+  preferenceTimeLimitSec: number;
+  rpsTimeLimitSec: number;
+  maxConsecutiveDraws: number;
+}
+
+export const PACING_PRESETS: readonly PacingPreset[] = [
+  {
+    id: 'fast',
+    label: 'サクッと',
+    durationBadge: '約8分',
+    description: '最大2ラウンド・希望目安45秒。すき間時間でも確実に終わる構成。',
+    maxRounds: 2,
+    preferenceTimeLimitSec: 45,
+    rpsTimeLimitSec: 25,
+    maxConsecutiveDraws: 2,
+  },
+  {
+    id: 'standard',
+    label: '標準（おすすめ）',
+    durationBadge: '約12分',
+    description: '最大3ラウンド・希望目安60秒。3種ミニゲームでバランスよく盛り上がる構成。',
+    maxRounds: 3,
+    preferenceTimeLimitSec: 60,
+    rpsTimeLimitSec: 30,
+    maxConsecutiveDraws: 2,
+  },
+  {
+    id: 'relaxed',
+    label: 'じっくり',
+    durationBadge: '約15分',
+    description: '最大3ラウンド・希望目安75秒。座席選びもゲームも余裕を持って楽しむ構成。',
+    maxRounds: 3,
+    preferenceTimeLimitSec: 75,
+    rpsTimeLimitSec: 35,
+    maxConsecutiveDraws: 3,
+  },
+] as const;
 
 export const REGISTRATION_MODE_LABELS: Record<RegistrationMode, string> = {
   [RegistrationMode.PRE_REGISTERED]: '先生が事前に名簿登録',
@@ -386,16 +550,24 @@ export const SCHEMA_LIMITS = {
   DISPLAY_NAME_MAX: 40,
   MAX_ROWS: 12,
   MAX_COLS: 12,
-  MAX_CONSECUTIVE_DRAWS: 3,
+  MAX_CONSECUTIVE_DRAWS: 2,
+  DEFAULT_MAX_ROUNDS: 3 as RoundNumber,
   DEFAULT_PREF_TIME_SEC: 60,
-  DEFAULT_RPS_TIME_SEC: 20,
+  DEFAULT_RPS_TIME_SEC: 30,
   TIMER_TARGET_MS: 5000,
   TIMER_MASK_AFTER_MS: 2000,
-  TIMER_MIN_MS: 100,
+  TIMER_MIN_MS: 50,
   TIMER_MAX_MS: 60000,
+  CHICKEN_TARGET_TENTHS: 1000, // 100.0%
+  CHICKEN_MAX_TENTHS: 1300, // 130.0%
+  UNIQUE_CARD_MIN: 1,
+  UNIQUE_CARD_MAX: 6,
+  ODD_ONE_OUT_QUESTION_COUNT: 3,
+  ODD_ONE_OUT_GRID_SIZE: 16,
+  QUICK_DRAW_PENALTY_MS: 500,
   MEMORY_MEMORIZE_SEC: 8,
   MEMORY_QUESTION_COUNT: 5,
-  MEMORY_MIN_TIME_LIMIT_SEC: 50,
+  MEMORY_MIN_TIME_LIMIT_SEC: 45,
 } as const;
 
 export function makeSeatId(row: number, col: number): string {
@@ -408,27 +580,82 @@ export function makeSeatLabel(row: number, col: number): string {
 
 export function parseMiniGameMode(raw: unknown): MiniGameMode {
   if (
+    raw === MiniGameMode.CHICKEN_STOP ||
+    raw === MiniGameMode.UNIQUE_CARD ||
+    raw === MiniGameMode.TIMER_STOP ||
+    raw === MiniGameMode.QUICK_DRAW ||
+    raw === MiniGameMode.ODD_ONE_OUT ||
+    raw === MiniGameMode.RANDOM ||
     raw === MiniGameMode.RPS ||
     raw === MiniGameMode.NUMBER_CARD ||
-    raw === MiniGameMode.TIMER_STOP ||
-    raw === MiniGameMode.MEMORY_GRID ||
-    raw === MiniGameMode.RANDOM
+    raw === MiniGameMode.MEMORY_GRID
   ) {
     return raw;
   }
-  return MiniGameMode.RPS;
+  return MiniGameMode.UNIQUE_CARD;
 }
 
 export function parseMiniGameType(raw: unknown): MiniGameType {
   if (
+    raw === MiniGameType.CHICKEN_STOP ||
+    raw === MiniGameType.UNIQUE_CARD ||
+    raw === MiniGameType.TIMER_STOP ||
+    raw === MiniGameType.QUICK_DRAW ||
+    raw === MiniGameType.ODD_ONE_OUT ||
     raw === MiniGameType.RPS ||
     raw === MiniGameType.NUMBER_CARD ||
-    raw === MiniGameType.TIMER_STOP ||
     raw === MiniGameType.MEMORY_GRID
   ) {
     return raw;
   }
-  return MiniGameType.RPS;
+  return MiniGameType.UNIQUE_CARD;
+}
+
+export function parseMaxRounds(raw: unknown): RoundNumber {
+  if (raw === 1 || raw === 2 || raw === 3) return raw;
+  return SCHEMA_LIMITS.DEFAULT_MAX_ROUNDS;
+}
+
+export function parseMaxConsecutiveDraws(raw: unknown): number {
+  if (typeof raw === 'number' && Number.isInteger(raw) && raw >= 1 && raw <= 5) {
+    return raw;
+  }
+  return SCHEMA_LIMITS.MAX_CONSECUTIVE_DRAWS;
+}
+
+export function parseRoundMiniGames(
+  raw: unknown,
+  fallbackMode: MiniGameMode = MiniGameMode.UNIQUE_CARD,
+): RoundMiniGames {
+  if (raw && typeof raw === 'object') {
+    const obj = raw as Record<string, unknown>;
+    return {
+      round1: parseMiniGameMode(obj.round1 ?? fallbackMode),
+      round2: parseMiniGameMode(obj.round2 ?? fallbackMode),
+      round3: parseMiniGameMode(obj.round3 ?? fallbackMode),
+    };
+  }
+  return {
+    round1: fallbackMode,
+    round2: fallbackMode,
+    round3: fallbackMode,
+  };
+}
+
+export function getRoundMiniGameMode(
+  event: Pick<SeatEvent, 'miniGameMode' | 'roundMiniGames'>,
+  round: RoundNumber,
+): MiniGameMode {
+  const map = parseRoundMiniGames(event.roundMiniGames, parseMiniGameMode(event.miniGameMode));
+  if (round === 1) return map.round1;
+  if (round === 2) return map.round2;
+  return map.round3;
+}
+
+export function getCurrentRoundNumber(status: EventStatus): RoundNumber {
+  if (status === EventStatus.PREFERENCE_3 || status === EventStatus.BATTLE_3) return 3;
+  if (status === EventStatus.PREFERENCE_2 || status === EventStatus.BATTLE_2) return 2;
+  return 1;
 }
 
 export function parseRegistrationMode(raw: unknown): RegistrationMode {
