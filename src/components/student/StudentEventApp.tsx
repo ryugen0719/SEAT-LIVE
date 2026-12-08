@@ -96,7 +96,7 @@ export function StudentEventApp({
   if (!hasLoadedSnapshot) {
     return (
       <div className="max-w-lg mx-auto px-4 py-12">
-        <div className="surface-card rounded-3xl p-6 text-center text-sm text-[#475569]">
+        <div className="surface-card rounded-3xl p-6 text-center text-sm text-[#4A627A]">
           イベントに接続しています...
         </div>
       </div>
@@ -108,20 +108,20 @@ export function StudentEventApp({
       <div className="max-w-md mx-auto px-4 py-12">
         <div className="surface-card rounded-3xl p-6 text-center space-y-4">
           <div className="w-12 h-12 rounded-2xl surface-warm flex items-center justify-center mx-auto">
-            <AlertTriangle className="w-6 h-6 text-[#EA580C]" />
+            <AlertTriangle className="w-6 h-6 text-[#FF6B00]" />
           </div>
           <div className="space-y-1.5">
-            <h2 className="font-display text-base font-bold text-[#0F172A]">
+            <h2 className="font-display text-base font-bold text-[#10243E]">
               イベントが見つかりませんでした
             </h2>
-            <p className="text-xs text-[#475569] leading-relaxed">
+            <p className="text-xs text-[#4A627A] leading-relaxed">
               {error ?? '前回の席替えイベントが終了したか、接続情報が古くなっています。'}
             </p>
           </div>
           <button
             type="button"
             onClick={onLeave}
-            className="w-full min-h-[48px] rounded-2xl bg-[#0F766E] text-white text-sm font-bold hover:bg-[#115E59] transition-colors"
+            className="w-full min-h-[48px] rounded-2xl bg-[#00B894] text-white text-sm font-bold hover:bg-[#009E7E] transition-colors"
           >
             トップページへ戻る
           </button>
@@ -146,13 +146,13 @@ export function StudentEventApp({
       <div className="max-w-md mx-auto px-4 py-12">
         <div className="surface-card rounded-3xl p-6 text-center space-y-4">
           <div className="w-12 h-12 rounded-2xl surface-warm flex items-center justify-center mx-auto">
-            <AlertTriangle className="w-6 h-6 text-[#EA580C]" />
+            <AlertTriangle className="w-6 h-6 text-[#FF6B00]" />
           </div>
           <div className="space-y-1.5">
-            <h2 className="font-display text-base font-bold text-[#0F172A]">
+            <h2 className="font-display text-base font-bold text-[#10243E]">
               参加端末の紐づけが解除されました
             </h2>
-            <p className="text-xs text-[#475569] leading-relaxed">
+            <p className="text-xs text-[#4A627A] leading-relaxed">
               別端末への切り替え・ブラウザの再起動・または先生によるリセットが行われました。下のボタンから再度参加してください。
             </p>
           </div>
@@ -163,14 +163,14 @@ export function StudentEventApp({
                 if (onReconnect) onReconnect(event.joinCode);
                 else onLeave();
               }}
-              className="w-full min-h-[48px] rounded-2xl bg-[#0F766E] text-white text-sm font-bold hover:bg-[#115E59] transition-colors"
+              className="w-full min-h-[48px] rounded-2xl bg-[#00B894] text-white text-sm font-bold hover:bg-[#009E7E] transition-colors"
             >
               参加画面へ戻って再接続する
             </button>
             <button
               type="button"
               onClick={onLeave}
-              className="w-full min-h-[44px] rounded-2xl bg-[#E9EEF5] text-xs font-bold text-[#0F172A] hover:bg-[#DCE4F0] transition-colors"
+              className="w-full min-h-[44px] rounded-2xl bg-[#EAF7FF] text-xs font-bold text-[#10243E] hover:bg-[#D6F0FF] transition-colors"
             >
               トップページへ戻る
             </button>
@@ -238,40 +238,44 @@ export function StudentEventApp({
   const isSelectingPhase = isAnyPreferenceStatus && !myAssignment;
   const isBattlePhase = isAnyBattleStatus && myBattle !== undefined;
 
-  // Crystal-clear "いま → つぎ" guidance tailored to each student
+  // 3-Level Copy Hierarchy ("強: いまの行動" -> "中: つぎ" -> "弱: 進捗")
   const flowGuide = (() => {
     if (event.status === EventStatus.CANCELLED) {
       return {
-        now: 'このイベントは中止されました。',
-        next: '先生の案内に従ってください。',
+        now: 'このイベントは中止されました',
+        next: '先生の案内に従ってください',
         progressText: null as string | null,
       };
     }
     if (event.status === EventStatus.COMPLETED) {
       return {
         now: myAssignment
-          ? `あなたの新しい席は ${myAssignment.seatLabel}（${formatSeatPosition(myAssignment.row, myAssignment.column)}）に決定！`
-          : '新しい座席表が確定しました。',
-        next: '下の座席表で自分の位置と周りの席を確認しよう。',
+          ? `新しい席は「${myAssignment.seatLabel}」に決定！`
+          : '新しい座席表が確定しました！',
+        next: myAssignment
+          ? `${formatSeatPosition(myAssignment.row, myAssignment.column)} · 下の座席表で場所を確認しよう`
+          : '下の座席表で自分の席を確認しよう',
         progressText: `確定済み ${assignedSeatCount} / ${displayPresentTotal}名`,
       };
     }
     if (event.status === EventStatus.CHECK_IN || event.status === EventStatus.SETUP) {
       return {
-        now: '参加受付完了！画面を開いたまま待機しよう。',
-        next: `全員揃うと第1希望の座席選びがスタート（重複時は「${MINI_GAME_MODE_LABELS[getRoundMiniGameMode(event, 1)]}」）。`,
+        now: '受付OK！このまま待機しよう',
+        next: `つぎ：第1希望の席選び（被ったら「${MINI_GAME_MODE_LABELS[getRoundMiniGameMode(event, 1)]}」）`,
         progressText: isSelfEntryCheckIn
-          ? `現在 ${presentParticipants.length}名が登録済み`
+          ? `登録済み ${presentParticipants.length}名`
           : `参加済み ${joinedCount} / ${displayPresentTotal}名`,
       };
     }
     if (isSelectingPhase) {
       return {
         now: myCurrentPrefSeat
-          ? `座席 ${myCurrentPrefSeat.label} を希望済み！（締切までタップで変更OK）`
-          : `下の座席表から、第${currentRound}希望の空席を1つタップしよう。`,
-        next: `締切後、1人だけの希望は即確定！重なった席は全員一斉「${MINI_GAME_MODE_LABELS[currentRoundMiniGameMode]}」で勝負！`,
-        progressText: `クラス提出状況 ${classSubmittedCount} / ${roundTargetCount}名`,
+          ? `座席 ${myCurrentPrefSeat.label} を希望済み！`
+          : `第${currentRound}希望の空席を1つ選ぼう！`,
+        next: myCurrentPrefSeat
+          ? `締切まで変更OK · 被ったら「${MINI_GAME_MODE_LABELS[currentRoundMiniGameMode]}」`
+          : `1人なら即確定！被ったら「${MINI_GAME_MODE_LABELS[currentRoundMiniGameMode]}」で勝負`,
+        progressText: `クラス提出 ${classSubmittedCount} / ${roundTargetCount}名`,
       };
     }
     if (isBattlePhase && myBattle) {
@@ -279,38 +283,39 @@ export function StudentEventApp({
       return {
         now: done
           ? myBattle.winnerStudentId === studentId
-            ? `座席 ${myBattle.targetSeatLabel} を獲得しました！`
-            : `座席 ${myBattle.targetSeatLabel} の争奪戦が終了しました。`
-          : `座席 ${myBattle.targetSeatLabel} をかけて「${MINI_GAME_LABELS[myBattle.gameType]}」に挑戦しよう！`,
-        next:
-          nextRoundNumber && nextRoundMiniGameLabel
-            ? `全争奪戦が終わると、未確定の人は第${nextRoundNumber}希望（次は「${nextRoundMiniGameLabel}」）または最終確認へ進みます。`
-            : '全争奪戦が終わると最終確認（残りの席はランダム割り当て）へ進みます。',
-        progressText: `クラス争奪戦 残り ${remainingBattlesCount} / ${currentRoundBattles.length}件`,
+            ? `座席 ${myBattle.targetSeatLabel} を勝ち取った！`
+            : `座席 ${myBattle.targetSeatLabel} の争奪戦が終了`
+          : `座席 ${myBattle.targetSeatLabel} をかけて勝負！`,
+        next: done
+          ? nextRoundNumber && nextRoundMiniGameLabel
+            ? `つぎ：第${nextRoundNumber}希望（${nextRoundMiniGameLabel}）または最終確認へ`
+            : 'つぎ：最終確認・座席発表へ進みます'
+          : `${MINI_GAME_LABELS[myBattle.gameType]} · 全員提出で即決着（自動失格なし）`,
+        progressText: `クラス争奪戦 残り ${remainingBattlesCount} / ${currentRoundBattles.length}席`,
       };
     }
     if (isAnyPreferenceStatus && myAssignment) {
       return {
-        now: `あなたは座席 ${myAssignment.seatLabel} に確定済みです！`,
-        next: 'まだ席が決まっていない人の希望受付が終わるまでお待ちください。',
+        now: `座席 ${myAssignment.seatLabel} に確定済み！`,
+        next: 'まだ未確定の人の希望受付が終わるまで待とう',
         progressText: `第${currentRound}希望 提出 ${classSubmittedCount} / ${roundTargetCount}名`,
       };
     }
     if (isAnyBattleStatus) {
       return {
         now: myAssignment
-          ? `あなたは座席 ${myAssignment.seatLabel} に確定済み！他の席の争奪戦を観戦中…`
-          : '他の座席の争奪戦が進行中です。終わるまでお待ちください。',
+          ? `座席 ${myAssignment.seatLabel} で確定済み（観戦中）`
+          : '他の席でバトル進行中！少し待とう',
         next:
           nextRoundNumber && nextRoundMiniGameLabel
-            ? `全争奪戦が終わると第${nextRoundNumber}希望（次は「${nextRoundMiniGameLabel}」）または最終確認へ進みます。`
-            : '全争奪戦が終わると最終確認・発表へ進みます。',
-        progressText: `進行中の争奪戦 残り ${remainingBattlesCount} / ${currentRoundBattles.length}件`,
+            ? `つぎ：第${nextRoundNumber}希望（${nextRoundMiniGameLabel}）または最終確認へ`
+            : 'つぎ：最終確認・発表へ進みます',
+        progressText: `バトル進行中 残り ${remainingBattlesCount} / ${currentRoundBattles.length}席`,
       };
     }
     return {
-      now: '先生が最終確認（未確定の人のランダム割り当て）を行っています。',
-      next: '先生が「確定」を押すと、ここにあなたの新しい座席表が表示されます！',
+      now: '先生が最終確認を行っています',
+      next: 'まもなくここに新しい座席表が表示されます！',
       progressText: `仮確定 ${assignedSeatCount} / ${displayPresentTotal}名`,
     };
   })();
@@ -341,10 +346,10 @@ export function StudentEventApp({
       <div className="surface-card rounded-3xl p-4 sm:p-5 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="min-w-0">
-            <div className="text-[11px] text-[#64748B] truncate">
+            <div className="text-[11px] text-[#7A90A6] truncate">
               {event.className} · {event.title}
             </div>
-            <div className="font-display text-lg font-bold text-[#0F172A] truncate">
+            <div className="font-display text-lg font-bold text-[#10243E] truncate">
               {me ? `${me.studentNumber}番 ${me.displayName}` : '参加者'}
             </div>
           </div>
@@ -358,19 +363,19 @@ export function StudentEventApp({
                 setSyncNonce((n) => n + 1);
               }}
               aria-label="最新状態に再同期"
-              className="touch-manipulation min-h-[34px] px-2.5 rounded-xl bg-[#F4F6FA] hover:bg-[#E9EEF5] text-[11px] font-bold text-[#475569] inline-flex items-center gap-1 transition-colors"
+              className="touch-manipulation min-h-[34px] px-2.5 rounded-xl bg-[#FAFDFE] hover:bg-[#EAF7FF] text-[11px] font-bold text-[#4A627A] inline-flex items-center gap-1 transition-colors"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin text-[#0F766E]' : ''}`} />
+              <RefreshCw className={`w-3.5 h-3.5 ${syncing ? 'animate-spin text-[#00B894]' : ''}`} />
               <span>再同期</span>
             </button>
 
             {myAssignment ? (
-              <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[#0D524C] bg-[#D9F5EE] rounded-xl px-3 py-1.5 whitespace-nowrap">
+              <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[#006B56] bg-[#D2FAEE] rounded-xl px-3 py-1.5 whitespace-nowrap">
                 <MapPin className="w-3.5 h-3.5" />
                 席 {myAssignment.seatLabel}
               </span>
             ) : (
-              <span className="text-xs font-bold text-[#0D524C] bg-[#D9F5EE] rounded-xl px-2.5 py-1.5 whitespace-nowrap">
+              <span className="text-xs font-bold text-[#006B56] bg-[#D2FAEE] rounded-xl px-2.5 py-1.5 whitespace-nowrap">
                 参加中
               </span>
             )}
@@ -379,32 +384,45 @@ export function StudentEventApp({
 
         <PhaseProgressBar status={event.status} maxRounds={event.maxRounds} variant="mobile" />
 
-        {/* Crystal-Clear "いま → つぎ" Guidance Card */}
+        {/* 3-Level Hierarchy "いま → つぎ" Guidance Card (強 -> 中 -> 弱) */}
         <div
-          className={`rounded-2xl p-3.5 space-y-2 ${
+          className={`rounded-2xl p-4 space-y-2 ${
             isSelectingPhase
-              ? 'bg-[#DBEAFE] text-[#1E40AF]'
+              ? 'bg-[#D6F0FF] text-[#005EA8] ring-2 ring-[#0095FF]/35'
               : isBattlePhase
-                ? 'surface-warm text-[#9A3412]'
-                : 'bg-[#F4F6FA] text-[#0F172A]'
+                ? 'bg-[#FFF4BF] text-[#9A3D00] ring-2 ring-[#FF6B00]/45'
+                : 'bg-[#EAF7FF] text-[#10243E]'
           }`}
           data-testid="student-now-next-guide"
         >
+          {/* Lv.1 Strong: Action Headline */}
           <div className="flex items-start gap-2">
-            <span className="px-2 py-0.5 rounded-md bg-white/85 text-[10px] font-extrabold shrink-0 mt-0.5 text-[#0F172A]">
+            <span
+              className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold shrink-0 mt-1 ${
+                isBattlePhase
+                  ? 'bg-[#FF6B00] text-white'
+                  : isSelectingPhase
+                    ? 'bg-[#0095FF] text-white'
+                    : 'bg-[#00B894] text-white'
+              }`}
+            >
               いま
             </span>
-            <p className="text-xs sm:text-sm font-extrabold leading-snug">{flowGuide.now}</p>
+            <p className="font-display text-base sm:text-lg font-extrabold leading-snug text-[#10243E]">
+              {flowGuide.now}
+            </p>
           </div>
-          <div className="flex items-start gap-2 opacity-90">
-            <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-md bg-white/60 text-[10px] font-bold shrink-0 mt-0.5 text-[#475569]">
-              <ArrowRight className="w-2.5 h-2.5" />
+          {/* Lv.2 Medium: Next Step */}
+          <div className="flex items-start gap-2 pl-0.5">
+            <span className="inline-flex items-center gap-0.5 text-[11px] font-bold shrink-0 mt-0.5 text-[#4A627A]">
+              <ArrowRight className="w-3 h-3" />
               つぎ
             </span>
-            <p className="text-[11px] sm:text-xs font-semibold leading-snug">{flowGuide.next}</p>
+            <p className="text-xs font-bold leading-snug text-[#4A627A]">{flowGuide.next}</p>
           </div>
+          {/* Lv.3 Quiet: Live Tabular Progress */}
           {flowGuide.progressText && (
-            <div className="pt-1 text-[11px] font-mono tabular-nums font-bold opacity-80">
+            <div className="pt-0.5 text-[11px] font-mono tabular-nums font-bold text-[#7A90A6]">
               {flowGuide.progressText}
             </div>
           )}
@@ -424,16 +442,16 @@ export function StudentEventApp({
       {/* CANCELLED */}
       {event.status === EventStatus.CANCELLED && (
         <div className="surface-card rounded-3xl p-6 text-center space-y-4">
-          <h2 className="font-display text-lg font-bold text-[#9F1239]">
+          <h2 className="font-display text-lg font-bold text-[#A6143C]">
             このイベントは中止されました
           </h2>
-          <p className="text-sm text-[#475569]">
+          <p className="text-sm text-[#4A627A]">
             先生の案内をお待ちください。新しく作成された場合は、新しいQRコードから参加してください。
           </p>
           <button
             type="button"
             onClick={onLeave}
-            className="min-h-[48px] px-6 py-2.5 rounded-2xl bg-[#E9EEF5] text-sm font-bold text-[#0F172A] hover:bg-[#DCE4F0] transition-colors"
+            className="min-h-[48px] px-6 py-2.5 rounded-2xl bg-[#EAF7FF] text-sm font-bold text-[#10243E] hover:bg-[#D6F0FF] transition-colors"
           >
             トップへ戻る
           </button>
@@ -446,7 +464,7 @@ export function StudentEventApp({
         !isSelectingPhase &&
         !isBattlePhase && (
           <div className="surface-card rounded-3xl p-6 sm:p-7 text-center space-y-4">
-            <div className="w-14 h-14 rounded-2xl bg-[#D9F5EE] text-[#0F766E] flex items-center justify-center mx-auto">
+            <div className="w-14 h-14 rounded-2xl bg-[#D2FAEE] text-[#00B894] flex items-center justify-center mx-auto">
               {myAssignment ? (
                 <CheckCircle2 className="w-7 h-7" />
               ) : (
@@ -454,17 +472,17 @@ export function StudentEventApp({
               )}
             </div>
             <div className="space-y-1.5">
-              <h2 className="font-display text-lg sm:text-xl font-bold text-[#0F172A]">
+              <h2 className="font-display text-lg sm:text-xl font-bold text-[#10243E]">
                 {myAssignment
                   ? `座席 ${myAssignment.seatLabel} に仮確定しました`
                   : EVENT_STATUS_LABELS[event.status]}
               </h2>
               {myAssignment && (
-                <div className="text-sm font-bold text-[#0F766E]">
+                <div className="text-sm font-bold text-[#00B894]">
                   {formatSeatPosition(myAssignment.row, myAssignment.column)}
                 </div>
               )}
-              <p className="text-sm text-[#475569] leading-relaxed">
+              <p className="text-sm text-[#4A627A] leading-relaxed">
                 {event.status === EventStatus.CHECK_IN
                   ? '全員の参加が揃うまでお待ちください。先生が第1希望受付を開始すると、自動的に座席表が表示されます。'
                   : myAssignment
@@ -475,7 +493,7 @@ export function StudentEventApp({
               </p>
             </div>
 
-            <div className="rounded-2xl bg-[#F4F6FA] py-2.5 px-4 text-xs text-[#475569] font-mono tabular-nums">
+            <div className="rounded-2xl bg-[#FAFDFE] py-2.5 px-4 text-xs text-[#4A627A] font-mono tabular-nums">
               {isSelfEntryCheckIn
                 ? `登録状況：現在 ${presentParticipants.length} 名が登録済み（有効座席 ${event.availableSeatCount}席）`
                 : `参加準備状況：${joinedCount} / ${displayPresentTotal} 名が参加済み`}
@@ -488,10 +506,10 @@ export function StudentEventApp({
         <div className="surface-card rounded-3xl p-4 sm:p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="font-display text-base sm:text-lg font-bold text-[#0F172A]">
+              <h2 className="font-display text-base sm:text-lg font-bold text-[#10243E]">
                 第{currentRound}希望の座席をタップ
               </h2>
-              <p className="text-xs text-[#475569] mt-0.5">
+              <p className="text-xs text-[#4A627A] mt-0.5">
                 {myCurrentPrefSeat
                   ? `現在提出中：座席 ${myCurrentPrefSeat.label}（${formatSeatPosition(myCurrentPrefSeat.row, myCurrentPrefSeat.column)}）`
                   : '他の人には選んだ席は見えません。締切まで何度でも選び直せます。'}
@@ -519,15 +537,15 @@ export function StudentEventApp({
           {/* Compact Thumb-Zone Bottom Confirmation Sheet (upward soft shadow, zero border) */}
           {draftSeat && (
             <div
-              className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-sm shadow-[0_-8px_28px_rgba(15,23,42,0.09)] px-4 pt-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))]"
+              className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-sm shadow-[0_-8px_28px_rgba(16,36,62,0.09)] px-4 pt-3.5 pb-[max(0.875rem,env(safe-area-inset-bottom))]"
               role="dialog"
               aria-label="希望座席の確認"
             >
               <div className="max-w-3xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                 <div className="flex items-baseline justify-between sm:block gap-2">
-                  <div className="text-sm sm:text-base font-extrabold text-[#0F172A]">
-                    座席 <span className="font-mono text-[#2563EB]">{draftSeat.label}</span>{' '}
-                    <span className="text-xs sm:text-sm font-semibold text-[#475569]">
+                  <div className="text-sm sm:text-base font-extrabold text-[#10243E]">
+                    座席 <span className="font-mono text-[#0095FF]">{draftSeat.label}</span>{' '}
+                    <span className="text-xs sm:text-sm font-semibold text-[#4A627A]">
                       （{formatSeatPosition(draftSeat.row, draftSeat.column)}）
                     </span>
                   </div>
@@ -536,7 +554,7 @@ export function StudentEventApp({
                   <button
                     type="button"
                     onClick={() => setDraftSeat(null)}
-                    className="touch-manipulation min-h-[48px] px-4 rounded-2xl bg-[#E9EEF5] text-sm font-bold text-[#0F172A] hover:bg-[#DCE4F0] active:scale-[0.98] transition-all"
+                    className="touch-manipulation min-h-[48px] px-4 rounded-2xl bg-[#EAF7FF] text-sm font-bold text-[#10243E] hover:bg-[#D6F0FF] active:scale-[0.98] transition-all"
                   >
                     キャンセル
                   </button>
@@ -544,9 +562,9 @@ export function StudentEventApp({
                     type="button"
                     disabled={submitting}
                     onClick={handleSubmitPreference}
-                    className="touch-manipulation min-h-[48px] flex-1 sm:flex-none px-6 rounded-2xl bg-[#0F766E] text-white text-sm font-bold hover:bg-[#115E59] active:scale-[0.98] transition-all disabled:opacity-40"
+                    className="toy-btn-blue touch-manipulation min-h-[50px] flex-1 sm:flex-none px-6 rounded-2xl text-sm font-extrabold disabled:opacity-40"
                   >
-                    {submitting ? '送信中...' : 'この席を希望する'}
+                    {submitting ? '送信中...' : 'この席を希望する！'}
                   </button>
                 </div>
               </div>
@@ -584,10 +602,10 @@ export function StudentEventApp({
               initial={prefersReducedMotion ? false : { opacity: 0, y: 8 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.3 }}
-              className="bg-[#0F766E] text-white rounded-3xl p-6 sm:p-7 text-center space-y-2 shadow-[0_10px_28px_rgba(15,118,110,0.22)]"
+              className="bg-[#00B894] text-white rounded-3xl p-6 sm:p-7 text-center space-y-2 shadow-[0_10px_28px_rgba(0,184,148,0.22)]"
               data-testid="student-final-result"
             >
-              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#FEF3C7]">
+              <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#FFF4BF]">
                 <Sparkles className="w-4 h-4" />
                 新しい座席が確定しました！
               </div>
@@ -605,9 +623,9 @@ export function StudentEventApp({
 
           <div className="surface-card rounded-3xl p-4 sm:p-5 space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <h2 className="font-display text-base font-bold text-[#0F172A]">完成した座席表</h2>
+              <h2 className="font-display text-base font-bold text-[#10243E]">完成した座席表</h2>
               {myAssignment && (
-                <span className="text-xs font-bold text-[#0F766E]">
+                <span className="text-xs font-bold text-[#00B894]">
                   濃い緑色があなたの席です
                 </span>
               )}

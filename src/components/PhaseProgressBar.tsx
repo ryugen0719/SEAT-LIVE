@@ -81,10 +81,10 @@ export function PhaseProgressBar({ status, maxRounds = 3, variant = 'default' }:
     return (
       <div className="w-full space-y-1.5" aria-label={`現在の進行状況: ${EVENT_STATUS_LABELS[status]}`}>
         <div className="flex items-center justify-between text-xs">
-          <span className="font-bold text-[#0F766E]">
+          <span className="font-bold text-[#00B894]">
             ステップ {currentIdx + 1}/{steps.length}：{EVENT_STATUS_LABELS[status]}
           </span>
-          <span className="font-mono tabular-nums text-[11px] font-semibold text-[#64748B]">
+          <span className="font-mono tabular-nums text-[11px] font-semibold text-[#7A90A6]">
             {progressPct}%
           </span>
         </div>
@@ -97,10 +97,10 @@ export function PhaseProgressBar({ status, maxRounds = 3, variant = 'default' }:
                 key={step.status}
                 className={`h-2 rounded-full transition-colors ${
                   isCurrent
-                    ? 'bg-[#0F766E]'
+                    ? 'bg-[#00B894]'
                     : isPast
-                      ? 'bg-[#0F766E]/45'
-                      : 'bg-[#DCE4F0]'
+                      ? 'bg-[#00B894]/45'
+                      : 'bg-[#D6F0FF]'
                 }`}
               />
             );
@@ -125,19 +125,19 @@ export function PhaseProgressBar({ status, maxRounds = 3, variant = 'default' }:
                 <div
                   className={`h-2 rounded-full transition-colors ${
                     isCurrent
-                      ? 'bg-[#0F766E]'
+                      ? 'bg-[#00B894]'
                       : isPast
-                        ? 'bg-[#0F766E]/45'
-                        : 'bg-[#DCE4F0]'
+                        ? 'bg-[#00B894]/45'
+                        : 'bg-[#D6F0FF]'
                   }`}
                 />
                 <span
                   className={`text-[10px] sm:text-[11px] text-center truncate leading-none ${
                     isCurrent
-                      ? 'font-extrabold text-[#0F766E]'
+                      ? 'font-extrabold text-[#00B894]'
                       : isPast
-                        ? 'font-medium text-[#475569]'
-                        : 'text-[#64748B]'
+                        ? 'font-medium text-[#4A627A]'
+                        : 'text-[#7A90A6]'
                   }`}
                 >
                   {step.shortLabel}
@@ -146,7 +146,7 @@ export function PhaseProgressBar({ status, maxRounds = 3, variant = 'default' }:
             );
           })}
         </div>
-        <span className="font-mono tabular-nums text-xs font-bold text-[#64748B] shrink-0">
+        <span className="font-mono tabular-nums text-xs font-bold text-[#7A90A6] shrink-0">
           {currentIdx + 1}/{steps.length}
         </span>
       </div>
@@ -159,10 +159,10 @@ export function PhaseProgressBar({ status, maxRounds = 3, variant = 'default' }:
     <div className="w-full" aria-label={`現在の進行状況: ${EVENT_STATUS_LABELS[status]}`}>
       {!isCompact && (
         <div className="flex items-center justify-between mb-2 text-xs">
-          <span className="font-bold text-[#0F172A]">
+          <span className="font-bold text-[#10243E]">
             進行フェーズ：{EVENT_STATUS_LABELS[status]}
           </span>
-          <span className="font-mono tabular-nums font-semibold text-[#64748B]">
+          <span className="font-mono tabular-nums font-semibold text-[#7A90A6]">
             STEP {currentIdx + 1} / {steps.length}
           </span>
         </div>
@@ -177,10 +177,10 @@ export function PhaseProgressBar({ status, maxRounds = 3, variant = 'default' }:
               <div
                 className={`rounded-full transition-colors ${isCompact ? 'h-2' : 'h-2.5'} ${
                   isCurrent
-                    ? 'bg-[#0F766E]'
+                    ? 'bg-[#00B894]'
                     : isPast
-                      ? 'bg-[#0F766E]/45'
-                      : 'bg-[#DCE4F0]'
+                      ? 'bg-[#00B894]/45'
+                      : 'bg-[#D6F0FF]'
                 }`}
               />
               <div
@@ -188,10 +188,10 @@ export function PhaseProgressBar({ status, maxRounds = 3, variant = 'default' }:
                   isCompact ? 'text-[10px]' : 'text-[10px] sm:text-xs'
                 } ${
                   isCurrent
-                    ? 'font-bold text-[#0F766E]'
+                    ? 'font-bold text-[#00B894]'
                     : isPast
-                      ? 'font-medium text-[#475569]'
-                      : 'text-[#64748B]'
+                      ? 'font-medium text-[#4A627A]'
+                      : 'text-[#7A90A6]'
                 }`}
               >
                 {isPast && <Check className="w-3 h-3 shrink-0 hidden md:inline" />}

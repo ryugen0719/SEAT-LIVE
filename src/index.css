@@ -5,36 +5,37 @@
   --font-sans: "Zen Kaku Gothic New", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  /* SEAT LIVE — "Clear Chalk & Cobalt Arena" High-Contrast Classroom Palette
-   * 60% Crisp Chalk-Slate Neutrals | 30% Deep Classroom Teal & Surfaces | 10% Cobalt & Vermilion Battle Accents
-   * Engineered for bright classroom projectors & mobile readability (WCAG AA+ & CVD-safe dual coding).
+  /* SEAT LIVE — "Soda Pop Toy Party" (ソーダポップ・トイパーティー)
+   * 60% Milk White & Soda Mist | 30% Mint Soda Confirmed & Surfaces | 10% Ramune Blue, Sunshine Battle & Pop Berry Accents
+   * Tactile puffy toy buttons + WCAG AA+ classroom projector legibility.
    */
-  --color-canvas: #F4F6FA;
+  --color-canvas: #FAFDFE;
   --color-surface: #FFFFFF;
-  --color-surface-soft: #E9EEF5;
-  --color-surface-hover: #DCE4F0;
+  --color-surface-soft: #EAF7FF;
+  --color-surface-hover: #D6F0FF;
 
-  --color-ink: #0F172A;
-  --color-ink-secondary: #475569;
-  --color-ink-muted: #64748B;
+  --color-ink: #10243E;
+  --color-ink-secondary: #4A627A;
+  --color-ink-muted: #7A90A6;
 
-  --color-primary: #0F766E;
-  --color-primary-hover: #115E59;
-  --color-primary-soft: #D9F5EE;
-  --color-primary-ink: #0D524C;
+  --color-primary: #00B894;
+  --color-primary-hover: #009E7E;
+  --color-primary-soft: #D2FAEE;
+  --color-primary-ink: #006B56;
 
-  --color-sky: #2563EB;
-  --color-sky-hover: #1D4ED8;
-  --color-sky-soft: #DBEAFE;
-  --color-sky-ink: #1E40AF;
+  --color-sky: #0095FF;
+  --color-sky-hover: #007DE0;
+  --color-sky-soft: #D6F0FF;
+  --color-sky-ink: #005EA8;
 
-  --color-warm: #EA580C;
-  --color-warm-soft: #FFEDD5;
-  --color-warm-ink: #9A3412;
+  --color-warm: #FF6B00;
+  --color-warm-sun: #FFD000;
+  --color-warm-soft: #FFF4BF;
+  --color-warm-ink: #9A3D00;
 
-  --color-clay: #BE123C;
-  --color-clay-soft: #FFE4E6;
-  --color-clay-ink: #9F1239;
+  --color-clay: #FF3B6B;
+  --color-clay-soft: #FFE0E9;
+  --color-clay-ink: #A6143C;
 }
 
 @layer base {
@@ -59,16 +60,16 @@
   }
 }
 
-/* Clean Tonal Surfaces (depth via crisp cool-slate tone & soft ambient lift) */
+/* Soda Pop Toy Party Surfaces & Tactile Puffy Toy Buttons */
 @layer components {
   .surface-card {
     background-color: var(--color-surface);
-    box-shadow: 0 2px 14px rgba(15, 23, 42, 0.055);
+    box-shadow: 0 3px 16px rgba(16, 36, 62, 0.06), 0 1px 0 rgba(0, 149, 255, 0.08);
   }
 
   .surface-elevated {
     background-color: var(--color-surface);
-    box-shadow: 0 12px 36px rgba(15, 23, 42, 0.11);
+    box-shadow: 0 14px 38px rgba(16, 36, 62, 0.13);
   }
 
   .surface-well {
@@ -90,6 +91,91 @@
     color: var(--color-clay-ink);
   }
 
+  /* Puffy Toy Buttons — Tactile 4px 3D bottom lip that depresses cleanly on tap */
+  .toy-btn-blue {
+    background-color: #0095FF;
+    color: #FFFFFF;
+    box-shadow: 0 4px 0 #006BC2, 0 8px 18px rgba(0, 149, 255, 0.24);
+    transition: transform 110ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 110ms ease, background-color 120ms ease;
+  }
+  .toy-btn-blue:hover:not(:disabled) {
+    background-color: #0084EB;
+  }
+  .toy-btn-blue:active:not(:disabled) {
+    transform: translateY(3px);
+    box-shadow: 0 1px 0 #006BC2, 0 2px 6px rgba(0, 149, 255, 0.2);
+  }
+
+  .toy-btn-mint {
+    background-color: #00B894;
+    color: #FFFFFF;
+    box-shadow: 0 4px 0 #008A6E, 0 8px 18px rgba(0, 184, 148, 0.24);
+    transition: transform 110ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 110ms ease, background-color 120ms ease;
+  }
+  .toy-btn-mint:hover:not(:disabled) {
+    background-color: #00A685;
+  }
+  .toy-btn-mint:active:not(:disabled) {
+    transform: translateY(3px);
+    box-shadow: 0 1px 0 #008A6E, 0 2px 6px rgba(0, 184, 148, 0.2);
+  }
+
+  .toy-btn-sun {
+    background-color: #FFD000;
+    color: #10243E;
+    box-shadow: 0 4px 0 #D99B00, 0 8px 18px rgba(255, 184, 0, 0.28);
+    transition: transform 110ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 110ms ease, background-color 120ms ease;
+  }
+  .toy-btn-sun:hover:not(:disabled) {
+    background-color: #F5C400;
+  }
+  .toy-btn-sun:active:not(:disabled) {
+    transform: translateY(3px);
+    box-shadow: 0 1px 0 #D99B00, 0 2px 6px rgba(255, 184, 0, 0.2);
+  }
+
+  .toy-btn-orange {
+    background-color: #FF6B00;
+    color: #FFFFFF;
+    box-shadow: 0 4px 0 #CC5200, 0 8px 18px rgba(255, 107, 0, 0.28);
+    transition: transform 110ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 110ms ease, background-color 120ms ease;
+  }
+  .toy-btn-orange:hover:not(:disabled) {
+    background-color: #EB6200;
+  }
+  .toy-btn-orange:active:not(:disabled) {
+    transform: translateY(3px);
+    box-shadow: 0 1px 0 #CC5200, 0 2px 6px rgba(255, 107, 0, 0.22);
+  }
+
+  .toy-btn-berry {
+    background-color: #FF3B6B;
+    color: #FFFFFF;
+    box-shadow: 0 4px 0 #C81E4C, 0 8px 18px rgba(255, 59, 107, 0.26);
+    transition: transform 110ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 110ms ease, background-color 120ms ease;
+  }
+  .toy-btn-berry:hover:not(:disabled) {
+    background-color: #EB2A5A;
+  }
+  .toy-btn-berry:active:not(:disabled) {
+    transform: translateY(3px);
+    box-shadow: 0 1px 0 #C81E4C, 0 2px 6px rgba(255, 59, 107, 0.2);
+  }
+
+  .toy-btn-white {
+    background-color: #FFFFFF;
+    color: #10243E;
+    box-shadow: 0 4px 0 #CFE3F2, 0 4px 14px rgba(16, 36, 62, 0.06);
+    transition: transform 110ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 110ms ease, background-color 120ms ease;
+  }
+  .toy-btn-white:hover:not(:disabled) {
+    background-color: #F4FAFF;
+  }
+  .toy-btn-white:active:not(:disabled) {
+    transform: translateY(3px);
+    box-shadow: 0 1px 0 #CFE3F2, 0 2px 4px rgba(16, 36, 62, 0.05);
+  }
+
   .input-well {
     background-color: var(--color-surface-soft);
     color: var(--color-ink);
@@ -104,7 +190,7 @@
   .input-well:focus {
     background-color: var(--color-surface);
     outline: none;
-    box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.38), 0 2px 10px rgba(15, 23, 42, 0.07);
+    box-shadow: 0 0 0 2px rgba(0, 149, 255, 0.42), 0 2px 10px rgba(16, 36, 62, 0.07);
   }
 }
 

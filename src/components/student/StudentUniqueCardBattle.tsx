@@ -84,14 +84,14 @@ export function StudentUniqueCardBattle({
     <div className="surface-card rounded-3xl p-5 sm:p-6 space-y-5">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#EA580C]">
+          <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#FF6B00]">
             <Crown className="w-4 h-4" />
-            かぶるな！お宝カード心理戦（全員一斉・読み合い）
+            かぶるな！数字勝負
           </div>
-          <h2 className="font-display text-xl font-bold text-[#0F172A] mt-0.5">
+          <h2 className="font-display text-xl font-bold text-[#10243E] mt-0.5">
             座席 {battle.targetSeatLabel} 争奪戦
           </h2>
-          <p className="text-xs text-[#64748B] mt-0.5 tabular-nums">
+          <p className="text-xs text-[#7A90A6] mt-0.5 tabular-nums">
             希望者 {battle.participantIds.length}名 · 第 {activeSubRound} 戦
           </p>
         </div>
@@ -102,8 +102,8 @@ export function StudentUniqueCardBattle({
       </div>
 
       {/* Clear Auto-Switched Rule Banner */}
-      <div className="rounded-2xl bg-[#DBEAFE] px-4 py-3 text-xs sm:text-sm text-[#1E40AF] font-bold leading-relaxed flex items-start gap-2">
-        <Sparkles className="w-4 h-4 shrink-0 mt-0.5 text-[#2563EB]" />
+      <div className="rounded-2xl bg-[#D6F0FF] px-4 py-3 text-xs sm:text-sm text-[#005EA8] font-bold leading-relaxed flex items-start gap-2">
+        <Sparkles className="w-4 h-4 shrink-0 mt-0.5 text-[#0095FF]" />
         <span>
           {isDuel
             ? '2人対決ルール：大きい数字が勝ち！ただし「1」だけは「6」に勝つ下剋上あり！'
@@ -112,7 +112,7 @@ export function StudentUniqueCardBattle({
       </div>
 
       {isRematch && (
-        <div className="surface-warm rounded-2xl px-4 py-3 text-xs sm:text-sm font-bold text-[#9A3412] flex items-center gap-2">
+        <div className="surface-warm rounded-2xl px-4 py-3 text-xs sm:text-sm font-bold text-[#9A3D00] flex items-center gap-2">
           <RefreshCw className="w-4 h-4 shrink-0" />
           <span>
             前の戦いは全員被り（引き分け）！もう一度カードを選び直そう！（第 {activeSubRound} 戦）
@@ -131,24 +131,24 @@ export function StudentUniqueCardBattle({
             <motion.div
               initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
-              className="rounded-3xl bg-[#0F766E] text-white p-6 text-center space-y-2 shadow-[0_8px_24px_rgba(15,118,110,0.2)]"
+              className="rounded-3xl bg-[#00B894] text-white p-6 text-center space-y-2 shadow-[0_8px_24px_rgba(0,184,148,0.2)]"
             >
-              <Trophy className="w-10 h-10 mx-auto text-[#FEF3C7]" />
+              <Trophy className="w-10 h-10 mx-auto text-[#FFF4BF]" />
               <div className="font-display text-xl font-bold">
                 読み勝ち！座席 {battle.targetSeatLabel} を獲得しました
               </div>
               {submittedCard != null && (
-                <div className="font-mono tabular-nums text-sm text-[#FEF3C7] font-bold">
+                <div className="font-mono tabular-nums text-sm text-[#FFF4BF] font-bold">
                   あなたの選んだカード：【 {submittedCard} 】
                 </div>
               )}
             </motion.div>
           ) : lostBattle ? (
-            <div className="rounded-3xl bg-[#F4F6FA] p-5 text-center space-y-1.5">
-              <div className="font-display text-lg font-bold text-[#0F172A]">
+            <div className="rounded-3xl bg-[#FAFDFE] p-5 text-center space-y-1.5">
+              <div className="font-display text-lg font-bold text-[#10243E]">
                 今回は座席 {battle.targetSeatLabel} を獲得できませんでした
               </div>
-              <p className="text-xs sm:text-sm text-[#475569]">
+              <p className="text-xs sm:text-sm text-[#4A627A]">
                 次の希望受付（または最終ランダム割り当て）で新しい席が決まります。
               </p>
             </div>
@@ -156,7 +156,7 @@ export function StudentUniqueCardBattle({
 
           {podium.length > 0 && (
             <div className="space-y-2">
-              <div className="text-xs font-bold text-[#64748B]">全員のオープン結果</div>
+              <div className="text-xs font-bold text-[#7A90A6]">全員のオープン結果</div>
               <div className="space-y-1.5">
                 {podium.map((entry) => {
                   const isMe = entry.studentId === myStudentId;
@@ -166,10 +166,10 @@ export function StudentUniqueCardBattle({
                       key={entry.studentId}
                       className={`rounded-2xl px-4 py-3 flex items-center justify-between gap-2 text-sm ${
                         isWinner
-                          ? 'bg-[#D9F5EE] font-extrabold text-[#0D524C]'
+                          ? 'bg-[#D2FAEE] font-extrabold text-[#006B56]'
                           : isMe
-                            ? 'bg-[#DBEAFE] font-bold text-[#1E40AF]'
-                            : 'bg-[#F4F6FA] text-[#475569]'
+                            ? 'bg-[#D6F0FF] font-bold text-[#005EA8]'
+                            : 'bg-[#FAFDFE] text-[#4A627A]'
                       }`}
                     >
                       <div className="flex items-center gap-2 min-w-0">
@@ -184,29 +184,29 @@ export function StudentUniqueCardBattle({
                       <div className="flex items-center gap-1.5 shrink-0 font-mono tabular-nums">
                         {entry.submitted && entry.cardNumber != null ? (
                           <>
-                            <span className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-white/90 text-[#0F172A] text-base font-black">
+                            <span className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-white/90 text-[#10243E] text-base font-black">
                               {entry.cardNumber}
                             </span>
                             {entry.isGiantKilling ? (
-                              <span className="rounded-md bg-[#FEF3C7] text-[#9A3412] px-1.5 py-0.5 text-[10px] font-extrabold">
+                              <span className="rounded-md bg-[#FFF4BF] text-[#9A3D00] px-1.5 py-0.5 text-[10px] font-extrabold">
                                 下剋上！
                               </span>
                             ) : entry.wonByTiebreak ? (
-                              <span className="rounded-md bg-[#DBEAFE] text-[#1E40AF] px-1.5 py-0.5 text-[10px] font-extrabold">
+                              <span className="rounded-md bg-[#D6F0FF] text-[#005EA8] px-1.5 py-0.5 text-[10px] font-extrabold">
                                 抽選勝利
                               </span>
                             ) : entry.isUniqueCard ? (
-                              <span className="rounded-md bg-[#D9F5EE] text-[#0D524C] px-1.5 py-0.5 text-[10px] font-extrabold">
+                              <span className="rounded-md bg-[#D2FAEE] text-[#006B56] px-1.5 py-0.5 text-[10px] font-extrabold">
                                 {isWinner ? '単独トップ' : 'かぶりなし'}
                               </span>
                             ) : (
-                              <span className="rounded-md bg-[#FECDD3] text-[#9F1239] px-1.5 py-0.5 text-[10px] font-extrabold">
+                              <span className="rounded-md bg-[#FFC2D4] text-[#A6143C] px-1.5 py-0.5 text-[10px] font-extrabold">
                                 被り
                               </span>
                             )}
                           </>
                         ) : (
-                          <span className="text-xs text-[#64748B]">未提出</span>
+                          <span className="text-xs text-[#7A90A6]">未提出</span>
                         )}
                       </div>
                     </div>
@@ -227,15 +227,15 @@ export function StudentUniqueCardBattle({
               animate={{ opacity: 1, y: 0 }}
               className="surface-notice rounded-3xl p-6 text-center space-y-3"
             >
-              <div className="inline-flex items-center gap-1.5 text-sm font-extrabold text-[#0D524C]">
+              <div className="inline-flex items-center gap-1.5 text-sm font-extrabold text-[#006B56]">
                 <CheckCircle2 className="w-5 h-5" />
                 カード【 {submittedCard} 】を伏せて提出しました！
               </div>
-              <div className="mx-auto w-20 h-24 rounded-2xl bg-[#0F766E] text-white flex flex-col items-center justify-center shadow-[0_8px_20px_rgba(15,118,110,0.22)]">
-                <span className="text-[10px] font-bold text-[#FEF3C7]">お宝カード</span>
+              <div className="mx-auto w-20 h-24 rounded-2xl bg-[#00B894] text-white flex flex-col items-center justify-center shadow-[0_8px_20px_rgba(0,184,148,0.22)]">
+                <span className="text-[10px] font-bold text-[#FFF4BF]">お宝カード</span>
                 <span className="font-mono tabular-nums text-4xl font-black">{submittedCard}</span>
               </div>
-              <p className="text-xs text-[#0D524C]/80 leading-relaxed">
+              <p className="text-xs text-[#006B56]/80 leading-relaxed">
                 全員が選び終わると一斉オープンして結果が決まります（時間切れ自動失格はありません）。
               </p>
             </motion.div>
@@ -269,8 +269,8 @@ export function StudentUniqueCardBattle({
                       }}
                       className={`touch-manipulation select-none rounded-2xl min-h-[86px] sm:min-h-[96px] p-3 flex flex-col items-center justify-center gap-1 transition-all active:scale-[0.96] ${
                         isSelected
-                          ? 'bg-[#0F766E] text-white shadow-[0_8px_20px_rgba(15,118,110,0.22)] scale-[1.02]'
-                          : 'bg-[#F4F6FA] text-[#0F172A] hover:bg-[#DBEAFE]'
+                          ? 'bg-[#00B894] text-white shadow-[0_8px_20px_rgba(0,184,148,0.22)] scale-[1.02]'
+                          : 'bg-[#FAFDFE] text-[#10243E] hover:bg-[#D6F0FF]'
                       }`}
                     >
                       <span className="font-mono tabular-nums text-3xl sm:text-4xl font-black leading-none">
@@ -278,7 +278,7 @@ export function StudentUniqueCardBattle({
                       </span>
                       <span
                         className={`text-[10px] sm:text-[11px] font-bold ${
-                          isSelected ? 'text-[#FEF3C7]' : 'text-[#64748B]'
+                          isSelected ? 'text-[#FFF4BF]' : 'text-[#7A90A6]'
                         }`}
                       >
                         {subLabel}
@@ -292,7 +292,7 @@ export function StudentUniqueCardBattle({
                 type="button"
                 disabled={selectedCard === null || submitting}
                 onClick={() => void handleConfirm()}
-                className="touch-manipulation select-none w-full min-h-[64px] rounded-2xl bg-[#0F766E] text-white text-lg font-bold hover:bg-[#115E59] disabled:opacity-45 disabled:cursor-not-allowed active:scale-[0.98] transition-all shadow-[0_6px_18px_rgba(15,118,110,0.2)]"
+                className="toy-btn-blue touch-manipulation select-none w-full min-h-[64px] rounded-2xl text-lg font-extrabold disabled:opacity-45 disabled:cursor-not-allowed"
               >
                 {submitting
                   ? '送信中...'

@@ -155,14 +155,14 @@ export function StudentQuickDrawBattle({
     <div className="surface-card rounded-3xl p-5 sm:p-6 space-y-5">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#EA580C]">
+          <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#FF6B00]">
             <Zap className="w-4 h-4" />
-            はやうち！合図で即タップ（全員一斉・反射勝負）
+            反射神経勝負！
           </div>
-          <h2 className="font-display text-xl font-bold text-[#0F172A] mt-0.5">
+          <h2 className="font-display text-xl font-bold text-[#10243E] mt-0.5">
             座席 {battle.targetSeatLabel} 争奪戦
           </h2>
-          <p className="text-xs text-[#64748B] mt-0.5 tabular-nums">
+          <p className="text-xs text-[#7A90A6] mt-0.5 tabular-nums">
             希望者 {battle.participantIds.length}名で一斉勝負・最も反応が速い1名が獲得！
           </p>
         </div>
@@ -183,24 +183,24 @@ export function StudentQuickDrawBattle({
             <motion.div
               initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
-              className="rounded-3xl bg-[#0F766E] text-white p-6 text-center space-y-2 shadow-[0_8px_24px_rgba(15,118,110,0.2)]"
+              className="rounded-3xl bg-[#00B894] text-white p-6 text-center space-y-2 shadow-[0_8px_24px_rgba(0,184,148,0.2)]"
             >
-              <Trophy className="w-10 h-10 mx-auto text-[#FEF3C7]" />
+              <Trophy className="w-10 h-10 mx-auto text-[#FFF4BF]" />
               <div className="font-display text-xl font-bold">
                 最速タップ！座席 {battle.targetSeatLabel} を獲得しました
               </div>
               {recordedMs != null && (
-                <div className="font-mono tabular-nums text-sm text-[#FEF3C7] font-bold">
+                <div className="font-mono tabular-nums text-sm text-[#FFF4BF] font-bold">
                   あなたの反応速度：{formatReactionSec(recordedMs)}
                 </div>
               )}
             </motion.div>
           ) : lostBattle ? (
-            <div className="rounded-3xl bg-[#F4F6FA] p-5 text-center space-y-1.5">
-              <div className="font-display text-lg font-bold text-[#0F172A]">
+            <div className="rounded-3xl bg-[#FAFDFE] p-5 text-center space-y-1.5">
+              <div className="font-display text-lg font-bold text-[#10243E]">
                 今回は座席 {battle.targetSeatLabel} を獲得できませんでした
               </div>
-              <p className="text-xs sm:text-sm text-[#475569]">
+              <p className="text-xs sm:text-sm text-[#4A627A]">
                 次の希望受付（または最終ランダム割り当て）で新しい席が決まります。
               </p>
             </div>
@@ -208,7 +208,7 @@ export function StudentQuickDrawBattle({
 
           {podium.length > 0 && (
             <div className="space-y-2">
-              <div className="text-xs font-bold text-[#64748B]">全員の反応速度ランキング</div>
+              <div className="text-xs font-bold text-[#7A90A6]">全員の反応速度ランキング</div>
               <div className="space-y-1.5">
                 {podium.map((entry) => {
                   const isMe = entry.studentId === myStudentId;
@@ -218,10 +218,10 @@ export function StudentQuickDrawBattle({
                       key={entry.studentId}
                       className={`rounded-2xl px-4 py-3 flex items-center justify-between gap-2 text-sm ${
                         isWinner
-                          ? 'bg-[#D9F5EE] font-extrabold text-[#0D524C]'
+                          ? 'bg-[#D2FAEE] font-extrabold text-[#006B56]'
                           : isMe
-                            ? 'bg-[#DBEAFE] font-bold text-[#1E40AF]'
-                            : 'bg-[#F4F6FA] text-[#475569]'
+                            ? 'bg-[#D6F0FF] font-bold text-[#005EA8]'
+                            : 'bg-[#FAFDFE] text-[#4A627A]'
                       }`}
                     >
                       <div className="flex items-center gap-2 min-w-0">
@@ -237,7 +237,7 @@ export function StudentQuickDrawBattle({
                         {entry.submitted && entry.elapsedMs != null ? (
                           <strong>{formatReactionSec(entry.elapsedMs)}</strong>
                         ) : (
-                          <span className="text-[#64748B]">未提出</span>
+                          <span className="text-[#7A90A6]">未提出</span>
                         )}
                       </div>
                     </div>
@@ -258,34 +258,34 @@ export function StudentQuickDrawBattle({
               animate={{ opacity: 1, y: 0 }}
               className="surface-notice rounded-3xl p-6 text-center space-y-3"
             >
-              <div className="inline-flex items-center gap-1.5 text-sm font-extrabold text-[#0D524C]">
+              <div className="inline-flex items-center gap-1.5 text-sm font-extrabold text-[#006B56]">
                 <CheckCircle2 className="w-5 h-5" />
                 反応タイムを送信しました！
               </div>
               {recordedMs != null && (
                 <div className="space-y-1">
-                  <div className="font-mono tabular-nums text-4xl sm:text-5xl font-black text-[#0F172A]">
+                  <div className="font-mono tabular-nums text-4xl sm:text-5xl font-black text-[#10243E]">
                     {formatReactionSec(recordedMs)}
                   </div>
                   {penaltyMs > 0 && (
-                    <div className="text-xs font-bold text-[#9F1239]">
+                    <div className="text-xs font-bold text-[#A6143C]">
                       （フライングペナルティ +{(penaltyMs / 1000).toFixed(2)}秒 含む）
                     </div>
                   )}
                 </div>
               )}
-              <p className="text-xs text-[#0D524C]/80 leading-relaxed">
+              <p className="text-xs text-[#006B56]/80 leading-relaxed">
                 他の参加者がタップし終わると自動でランキングと勝者が発表されます。
               </p>
             </motion.div>
           ) : phase === 'READY' ? (
             <div className="space-y-4">
-              <div className="rounded-3xl bg-[#F4F6FA] p-5 text-center space-y-2">
-                <div className="font-display text-lg font-bold text-[#0F172A]">
+              <div className="rounded-3xl bg-[#FAFDFE] p-5 text-center space-y-2">
+                <div className="font-display text-lg font-bold text-[#10243E]">
                   合図が出たら一瞬でタップ！
                 </div>
-                <p className="text-xs sm:text-sm text-[#475569] leading-relaxed">
-                  スタート後、画面が<strong className="text-[#0F766E]">緑色の「いま！！」</strong>に変わったら即タップしよう。
+                <p className="text-xs sm:text-sm text-[#4A627A] leading-relaxed">
+                  スタート後、画面が<strong className="text-[#00B894]">緑色の「いま！！」</strong>に変わったら即タップしよう。
                   <br />
                   フライングしても2回まではやり直しOK（自動失格なし）！
                 </p>
@@ -293,7 +293,7 @@ export function StudentQuickDrawBattle({
               <button
                 type="button"
                 onClick={handleStart}
-                className="touch-manipulation select-none w-full min-h-[72px] rounded-2xl bg-[#0F766E] text-white text-lg sm:text-xl font-bold hover:bg-[#115E59] active:scale-[0.98] transition-all flex items-center justify-center gap-2.5 shadow-[0_6px_18px_rgba(15,118,110,0.2)]"
+                className="toy-btn-berry touch-manipulation select-none w-full min-h-[72px] rounded-2xl text-lg sm:text-xl font-extrabold flex items-center justify-center gap-2.5"
               >
                 <Play className="w-6 h-6 fill-current" />
                 かまえる！（スタート）
@@ -301,11 +301,11 @@ export function StudentQuickDrawBattle({
             </div>
           ) : phase === 'FOUL_COOLDOWN' ? (
             <div className="surface-warm rounded-3xl min-h-[180px] p-6 flex flex-col items-center justify-center text-center gap-2.5">
-              <AlertTriangle className="w-9 h-9 text-[#EA580C]" />
-              <div className="font-display text-xl font-bold text-[#9A3412]">
+              <AlertTriangle className="w-9 h-9 text-[#FF6B00]" />
+              <div className="font-display text-xl font-bold text-[#9A3D00]">
                 フライング！まだ合図が出ていません
               </div>
-              <p className="text-xs sm:text-sm font-bold text-[#9A3412]/90">
+              <p className="text-xs sm:text-sm font-bold text-[#9A3D00]/90">
                 {foulCount >= 3
                   ? `3回目以降のフライングのため +${(SCHEMA_LIMITS.QUICK_DRAW_PENALTY_MS / 1000).toFixed(2)}秒加算で再スタートします…`
                   : `もう一度かまえ直します（フライング ${foulCount}回目・失格なし）`}
@@ -319,27 +319,27 @@ export function StudentQuickDrawBattle({
               data-testid="quick-draw-pad"
               className={`touch-manipulation select-none w-full min-h-[200px] sm:min-h-[220px] rounded-3xl p-6 flex flex-col items-center justify-center gap-3 transition-all active:scale-[0.98] ${
                 phase === 'GO'
-                  ? 'bg-[#0F766E] text-white shadow-[0_12px_28px_rgba(15,118,110,0.28)]'
-                  : 'bg-[#E2E7EF] text-[#475569]'
+                  ? 'bg-[#00B894] text-white shadow-[0_12px_28px_rgba(0,184,148,0.28)]'
+                  : 'bg-[#E4EEF5] text-[#4A627A]'
               }`}
             >
               {phase === 'GO' ? (
                 <>
-                  <Zap className="w-12 h-12 text-[#FEF3C7] fill-current" />
+                  <Zap className="w-12 h-12 text-[#FFF4BF] fill-current" />
                   <span className="font-display text-3xl sm:text-4xl font-black tracking-wide">
                     いま！！タップ！
                   </span>
-                  <span className="text-xs sm:text-sm font-bold text-[#FEF3C7]">
+                  <span className="text-xs sm:text-sm font-bold text-[#FFF4BF]">
                     できるだけ速く画面をタップ！
                   </span>
                 </>
               ) : (
                 <>
-                  <div className="w-4 h-4 rounded-full bg-[#EA580C] animate-pulse" />
-                  <span className="font-display text-2xl sm:text-3xl font-bold text-[#0F172A]">
+                  <div className="w-4 h-4 rounded-full bg-[#FF6B00] animate-pulse" />
+                  <span className="font-display text-2xl sm:text-3xl font-bold text-[#10243E]">
                     かまえて…
                   </span>
-                  <span className="text-xs sm:text-sm font-semibold text-[#64748B]">
+                  <span className="text-xs sm:text-sm font-semibold text-[#7A90A6]">
                     緑色に変わるまで待ってください
                     {penaltyMs > 0 ? `（+0.50秒ペナルティ適用中）` : ''}
                   </span>

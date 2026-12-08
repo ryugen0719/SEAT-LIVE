@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Plus, Users, Grid3X3, ArrowRight, Pencil, Trash2 } from 'lucide-react';
+import { Plus, Users, Grid3X3, ArrowRight, Pencil, Trash2, Gamepad2 } from 'lucide-react';
 import {
   Classroom,
   ClassStudent,
   EVENT_STATUS_LABELS,
   EventStatus,
+  MiniGameType,
   RegistrationMode,
   SeatEvent,
 } from '../../engine/types';
@@ -17,9 +18,10 @@ interface Props {
   repo: SeatLiveRepository;
   teacherUid: string;
   onOpenEvent: (eventId: string) => void;
+  onOpenPractice?: (gameType?: MiniGameType) => void;
 }
 
-export function TeacherHome({ repo, teacherUid, onOpenEvent }: Props) {
+export function TeacherHome({ repo, teacherUid, onOpenEvent, onOpenPractice }: Props) {
   const [classes, setClasses] = useState<Classroom[]>([]);
   const [events, setEvents] = useState<SeatEvent[]>([]);
   const [selectedClassId, setSelectedClassId] = useState<string | null>(null);
@@ -106,27 +108,38 @@ export function TeacherHome({ repo, teacherUid, onOpenEvent }: Props) {
       {/* Top Welcome & Primary Action */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#0F172A] tracking-tight">
+          <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#10243E] tracking-tight">
             先生用 管理ホーム
           </h1>
-          <p className="mt-1.5 text-sm text-[#475569]">
+          <p className="mt-1.5 text-sm text-[#4A627A]">
             クラス名簿・座席表の管理と、席替えイベントの作成・履歴確認を行います。
           </p>
         </div>
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          {onOpenPractice && (
+            <button
+              type="button"
+              onClick={() => onOpenPractice()}
+              data-testid="teacher-practice-minigames-btn"
+              className="toy-btn-sun inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-extrabold whitespace-nowrap"
+            >
+              <Gamepad2 className="w-4 h-4" />
+              ミニゲーム試しプレイ
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setEditingClass('new')}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white surface-card text-sm font-semibold text-[#0F172A] hover:bg-[#E9EEF5] transition-colors whitespace-nowrap"
+            className="toy-btn-white inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold whitespace-nowrap"
           >
-            <Plus className="w-4 h-4 text-[#0F766E]" />
+            <Plus className="w-4 h-4 text-[#0095FF]" />
             クラスを作成
           </button>
           {activeClass && (
             <button
               type="button"
               onClick={() => setCreatingEventForClass(activeClass)}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#0F766E] text-white text-sm font-bold hover:bg-[#115E59] transition-colors whitespace-nowrap"
+              className="toy-btn-mint inline-flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-extrabold whitespace-nowrap"
             >
               新しい席替えを作成
               <ArrowRight className="w-4 h-4" />
@@ -140,8 +153,8 @@ export function TeacherHome({ repo, teacherUid, onOpenEvent }: Props) {
         {/* Classes Section */}
         <section className="lg:col-span-5 space-y-4">
           <div className="flex items-center justify-between px-1">
-            <h2 className="font-display text-base font-bold text-[#0F172A]">登録クラス</h2>
-            <span className="text-xs font-medium text-[#64748B] tabular-nums">
+            <h2 className="font-display text-base font-bold text-[#10243E]">登録クラス</h2>
+            <span className="text-xs font-medium text-[#7A90A6] tabular-nums">
               {classes.length} クラス
             </span>
           </div>
@@ -154,14 +167,14 @@ export function TeacherHome({ repo, teacherUid, onOpenEvent }: Props) {
             </div>
           ) : classes.length === 0 ? (
             <div className="surface-card rounded-3xl p-7 text-center space-y-4">
-              <p className="text-sm text-[#475569] leading-relaxed">
+              <p className="text-sm text-[#4A627A] leading-relaxed">
                 まだクラスが登録されていません。名簿と座席配置を登録して席替えを開始しましょう。
               </p>
               <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5">
                 <button
                   type="button"
                   onClick={() => setEditingClass('new')}
-                  className="px-5 py-2.5 rounded-xl bg-[#0F766E] text-white text-sm font-bold hover:bg-[#115E59] transition-colors"
+                  className="px-5 py-2.5 rounded-xl bg-[#00B894] text-white text-sm font-bold hover:bg-[#009E7E] transition-colors"
                 >
                   最初のクラスを作成
                 </button>
@@ -169,7 +182,7 @@ export function TeacherHome({ repo, teacherUid, onOpenEvent }: Props) {
                   <button
                     type="button"
                     onClick={handleSeedDemo}
-                    className="px-4 py-2.5 rounded-xl bg-[#E9EEF5] text-sm font-semibold text-[#0F172A] hover:bg-[#DCE4F0] transition-colors"
+                    className="px-4 py-2.5 rounded-xl bg-[#EAF7FF] text-sm font-semibold text-[#10243E] hover:bg-[#D6F0FF] transition-colors"
                   >
                     サンプル（2年3組・40名）を読込
                   </button>
@@ -186,8 +199,8 @@ export function TeacherHome({ repo, teacherUid, onOpenEvent }: Props) {
                     key={cls.id}
                     className={`rounded-2xl p-4 sm:p-5 transition-colors ${
                       isSelected
-                        ? 'bg-[#D9F5EE] shadow-[0_4px_18px_rgba(15,118,110,0.08)]'
-                        : 'surface-card hover:bg-[#F8FAFD]'
+                        ? 'bg-[#D2FAEE] shadow-[0_4px_18px_rgba(0,184,148,0.08)]'
+                        : 'surface-card hover:bg-[#F4FAFF]'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-3">
@@ -196,21 +209,21 @@ export function TeacherHome({ repo, teacherUid, onOpenEvent }: Props) {
                         onClick={() => setSelectedClassId(cls.id)}
                         className="text-left flex-1 min-w-0"
                       >
-                        <h3 className="font-display text-base font-bold text-[#0F172A] truncate">
+                        <h3 className="font-display text-base font-bold text-[#10243E] truncate">
                           {cls.name}
                         </h3>
-                        <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-[#475569] tabular-nums">
+                        <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-[#4A627A] tabular-nums">
                           <span className="inline-flex items-center gap-1">
-                            <Users className="w-3.5 h-3.5 text-[#64748B]" />
+                            <Users className="w-3.5 h-3.5 text-[#7A90A6]" />
                             {cls.registrationMode === RegistrationMode.SELF_ENTRY
                               ? '生徒セルフ入力'
                               : `登録 ${cls.studentCount}名`}
                           </span>
-                          <span aria-hidden="true" className="text-[#94A3B8]">
+                          <span aria-hidden="true" className="text-[#A5BCD0]">
                             ·
                           </span>
                           <span className="inline-flex items-center gap-1">
-                            <Grid3X3 className="w-3.5 h-3.5 text-[#64748B]" />
+                            <Grid3X3 className="w-3.5 h-3.5 text-[#7A90A6]" />
                             有効座席 {enabledSeatCount}席（{cls.cols}×{cls.rows}）
                           </span>
                         </div>
@@ -224,7 +237,7 @@ export function TeacherHome({ repo, teacherUid, onOpenEvent }: Props) {
                             setEditingClass(cls);
                           }}
                           aria-label={`${cls.name}を編集`}
-                          className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl text-[#475569] hover:bg-white/80 hover:text-[#0F172A] transition-colors"
+                          className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl text-[#4A627A] hover:bg-white/80 hover:text-[#10243E] transition-colors"
                         >
                           <Pencil className="w-4 h-4" />
                         </button>
@@ -234,7 +247,7 @@ export function TeacherHome({ repo, teacherUid, onOpenEvent }: Props) {
                             void handleDeleteClass(cls.id);
                           }}
                           aria-label={`${cls.name}を削除`}
-                          className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl text-[#64748B] hover:bg-[#FFE4E6] hover:text-[#9F1239] transition-colors"
+                          className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-xl text-[#7A90A6] hover:bg-[#FFE0E9] hover:text-[#A6143C] transition-colors"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -243,13 +256,13 @@ export function TeacherHome({ repo, teacherUid, onOpenEvent }: Props) {
 
                     {isSelected && (
                       <div className="mt-4 pt-3 flex items-center justify-between bg-white/65 rounded-xl px-3.5 py-2.5">
-                        <span className="text-xs font-semibold text-[#0D524C]">
+                        <span className="text-xs font-semibold text-[#006B56]">
                           選択中のクラス
                         </span>
                         <button
                           type="button"
                           onClick={() => setCreatingEventForClass(cls)}
-                          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0F766E] hover:text-[#0D524C] transition-colors"
+                          className="inline-flex items-center gap-1.5 text-xs font-bold text-[#00B894] hover:text-[#006B56] transition-colors"
                         >
                           このクラスで席替えを作成
                           <ArrowRight className="w-3.5 h-3.5" />
@@ -266,13 +279,13 @@ export function TeacherHome({ repo, teacherUid, onOpenEvent }: Props) {
         {/* Event History Section */}
         <section className="lg:col-span-7 space-y-4">
           <div className="flex items-center justify-between px-1">
-            <h2 className="font-display text-base font-bold text-[#0F172A]">席替えイベント履歴</h2>
-            <span className="text-xs font-medium text-[#64748B] tabular-nums">{events.length} 件</span>
+            <h2 className="font-display text-base font-bold text-[#10243E]">席替えイベント履歴</h2>
+            <span className="text-xs font-medium text-[#7A90A6] tabular-nums">{events.length} 件</span>
           </div>
 
           {events.length === 0 ? (
             <div className="surface-card rounded-3xl p-8 text-center">
-              <p className="text-sm text-[#475569]">
+              <p className="text-sm text-[#4A627A]">
                 まだ席替えイベントがありません。「新しい席替えを作成」から開始してください。
               </p>
             </div>
@@ -281,27 +294,27 @@ export function TeacherHome({ repo, teacherUid, onOpenEvent }: Props) {
               {events.map((evt) => {
                 const statusBadgeStyle =
                   evt.status === EventStatus.COMPLETED
-                    ? 'bg-[#D9F5EE] text-[#0D524C]'
+                    ? 'bg-[#D2FAEE] text-[#006B56]'
                     : evt.status === EventStatus.CANCELLED
-                      ? 'bg-[#FFE4E6] text-[#9F1239]'
-                      : 'bg-[#DBEAFE] text-[#1E40AF]';
+                      ? 'bg-[#FFE0E9] text-[#A6143C]'
+                      : 'bg-[#D6F0FF] text-[#005EA8]';
                 return (
                   <button
                     key={evt.id}
                     type="button"
                     onClick={() => onOpenEvent(evt.id)}
-                    className="w-full text-left surface-card rounded-2xl px-5 py-4 hover:bg-[#F8FAFD] hover:shadow-[0_6px_22px_rgba(15,23,42,0.07)] transition-all flex items-center justify-between gap-4"
+                    className="w-full text-left surface-card rounded-2xl px-5 py-4 hover:bg-[#F4FAFF] hover:shadow-[0_6px_22px_rgba(16,36,62,0.07)] transition-all flex items-center justify-between gap-4"
                   >
                     <div className="min-w-0 space-y-1.5">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className={`px-2 py-0.5 rounded-md text-[11px] font-bold ${statusBadgeStyle}`}>
                           {EVENT_STATUS_LABELS[evt.status]}
                         </span>
-                        <span className="text-sm sm:text-base font-bold text-[#0F172A] truncate">
+                        <span className="text-sm sm:text-base font-bold text-[#10243E] truncate">
                           {evt.title}
                         </span>
                       </div>
-                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-[#64748B] tabular-nums">
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-[#7A90A6] tabular-nums">
                         <span>{evt.className}</span>
                         <span aria-hidden="true">·</span>
                         <span>
@@ -311,12 +324,12 @@ export function TeacherHome({ repo, teacherUid, onOpenEvent }: Props) {
                             : `出席 ${evt.presentCount}名 / 有効 ${evt.availableSeatCount}席`}
                         </span>
                         <span aria-hidden="true">·</span>
-                        <span className="font-mono text-[#475569]">コード: {evt.joinCode}</span>
+                        <span className="font-mono text-[#4A627A]">コード: {evt.joinCode}</span>
                       </div>
                     </div>
-                    <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#E9EEF5] text-xs font-bold text-[#0F172A] whitespace-nowrap shrink-0">
+                    <span className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#EAF7FF] text-xs font-bold text-[#10243E] whitespace-nowrap shrink-0">
                       開く
-                      <ArrowRight className="w-3.5 h-3.5 text-[#0F766E]" />
+                      <ArrowRight className="w-3.5 h-3.5 text-[#00B894]" />
                     </span>
                   </button>
                 );
@@ -352,6 +365,7 @@ export function TeacherHome({ repo, teacherUid, onOpenEvent }: Props) {
           classroom={creatingEventForClass}
           students={selectedClassStudents}
           onClose={() => setCreatingEventForClass(null)}
+          onOpenPractice={onOpenPractice}
           onCreate={async (payload) => {
             const evt = await repo.createEvent({
               ...payload,

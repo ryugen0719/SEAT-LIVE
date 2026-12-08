@@ -130,11 +130,11 @@ export function StudentChickenStopBattle({
         const widthPct = Math.min(100, (tenths / SCHEMA_LIMITS.CHICKEN_MAX_TENTHS) * 100);
         barFillRef.current.style.width = `${widthPct}%`;
         if (tenths > SCHEMA_LIMITS.CHICKEN_TARGET_TENTHS) {
-          barFillRef.current.style.backgroundColor = '#BE123C';
+          barFillRef.current.style.backgroundColor = '#FF3B6B';
         } else if (tenths >= 800) {
-          barFillRef.current.style.backgroundColor = '#EA580C';
+          barFillRef.current.style.backgroundColor = '#FF6B00';
         } else {
-          barFillRef.current.style.backgroundColor = '#0F766E';
+          barFillRef.current.style.backgroundColor = '#00B894';
         }
       }
       if (statusTextRef.current) {
@@ -187,14 +187,14 @@ export function StudentChickenStopBattle({
     <div className="surface-card rounded-3xl p-5 sm:p-6 space-y-5">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#EA580C]">
+          <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#FF6B00]">
             <Flame className="w-4 h-4" />
-            ギリギリチキン止め（全員一斉・度胸勝負）
+            ギリギリ止めろ！
           </div>
-          <h2 className="font-display text-xl font-bold text-[#0F172A] mt-0.5">
+          <h2 className="font-display text-xl font-bold text-[#10243E] mt-0.5">
             座席 {battle.targetSeatLabel} 争奪戦
           </h2>
-          <p className="text-xs text-[#64748B] mt-0.5 tabular-nums">
+          <p className="text-xs text-[#7A90A6] mt-0.5 tabular-nums">
             希望者 {battle.participantIds.length}名で一斉挑戦・100.0%を超えずに最も近い1名が獲得！
           </p>
         </div>
@@ -215,25 +215,25 @@ export function StudentChickenStopBattle({
             <motion.div
               initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
-              className="rounded-3xl bg-[#0F766E] text-white p-6 text-center space-y-2 shadow-[0_8px_24px_rgba(15,118,110,0.2)]"
+              className="rounded-3xl bg-[#00B894] text-white p-6 text-center space-y-2 shadow-[0_8px_24px_rgba(0,184,148,0.2)]"
             >
-              <Trophy className="w-10 h-10 mx-auto text-[#FEF3C7]" />
+              <Trophy className="w-10 h-10 mx-auto text-[#FFF4BF]" />
               <div className="font-display text-xl font-bold">
                 1位！座席 {battle.targetSeatLabel} を獲得しました
               </div>
               {recordedTenths != null && (
-                <div className="font-mono tabular-nums text-sm text-[#FEF3C7] font-bold">
+                <div className="font-mono tabular-nums text-sm text-[#FFF4BF] font-bold">
                   あなたの記録：{formatPercent(recordedTenths)}
                   {isMyBurst ? '（全員ドボン最小オーバー勝ち）' : '（崖ギリギリ成功！）'}
                 </div>
               )}
             </motion.div>
           ) : lostBattle ? (
-            <div className="rounded-3xl bg-[#F4F6FA] p-5 text-center space-y-1.5">
-              <div className="font-display text-lg font-bold text-[#0F172A]">
+            <div className="rounded-3xl bg-[#FAFDFE] p-5 text-center space-y-1.5">
+              <div className="font-display text-lg font-bold text-[#10243E]">
                 今回は座席 {battle.targetSeatLabel} を獲得できませんでした
               </div>
-              <p className="text-xs sm:text-sm text-[#475569]">
+              <p className="text-xs sm:text-sm text-[#4A627A]">
                 次の希望受付（または最終ランダム割り当て）で新しい席が決まります。
               </p>
             </div>
@@ -241,7 +241,7 @@ export function StudentChickenStopBattle({
 
           {podium.length > 0 && (
             <div className="space-y-2">
-              <div className="text-xs font-bold text-[#64748B]">
+              <div className="text-xs font-bold text-[#7A90A6]">
                 全員のチキン止め結果（崖ライン 100.0%）
               </div>
               <div className="space-y-1.5">
@@ -254,10 +254,10 @@ export function StudentChickenStopBattle({
                       key={entry.studentId}
                       className={`rounded-2xl px-4 py-3 flex items-center justify-between gap-2 text-sm ${
                         isWinner
-                          ? 'bg-[#D9F5EE] font-extrabold text-[#0D524C]'
+                          ? 'bg-[#D2FAEE] font-extrabold text-[#006B56]'
                           : isMe
-                            ? 'bg-[#DBEAFE] font-bold text-[#1E40AF]'
-                            : 'bg-[#F4F6FA] text-[#475569]'
+                            ? 'bg-[#D6F0FF] font-bold text-[#005EA8]'
+                            : 'bg-[#FAFDFE] text-[#4A627A]'
                       }`}
                     >
                       <div className="flex items-center gap-2 min-w-0">
@@ -274,17 +274,17 @@ export function StudentChickenStopBattle({
                           <>
                             <strong>{formatPercent(entry.chickenTenths)}</strong>
                             {burst ? (
-                              <span className="rounded-md bg-[#FECDD3] text-[#9F1239] px-1.5 py-0.5 text-[10px] font-extrabold">
+                              <span className="rounded-md bg-[#FFC2D4] text-[#A6143C] px-1.5 py-0.5 text-[10px] font-extrabold">
                                 ドボン
                               </span>
                             ) : (
-                              <span className="rounded-md bg-[#D9F5EE] text-[#0D524C] px-1.5 py-0.5 text-[10px] font-extrabold">
+                              <span className="rounded-md bg-[#D2FAEE] text-[#006B56] px-1.5 py-0.5 text-[10px] font-extrabold">
                                 セーフ
                               </span>
                             )}
                           </>
                         ) : (
-                          <span className="text-[#64748B]">未提出</span>
+                          <span className="text-[#7A90A6]">未提出</span>
                         )}
                       </div>
                     </div>
@@ -311,7 +311,7 @@ export function StudentChickenStopBattle({
               </div>
               {recordedTenths != null && (
                 <div className="space-y-1">
-                  <div className="font-mono tabular-nums text-4xl sm:text-5xl font-black text-[#0F172A]">
+                  <div className="font-mono tabular-nums text-4xl sm:text-5xl font-black text-[#10243E]">
                     {formatPercent(recordedTenths)}
                   </div>
                   <div className="text-xs font-bold opacity-85">
@@ -328,49 +328,49 @@ export function StudentChickenStopBattle({
           ) : (
             <div className="space-y-4">
               {/* Chicken Gauge Stage */}
-              <div className="rounded-3xl bg-[#F4F6FA] p-5 sm:p-6 space-y-4">
+              <div className="rounded-3xl bg-[#FAFDFE] p-5 sm:p-6 space-y-4">
                 <div
                   ref={statusTextRef}
-                  className="text-center text-xs sm:text-sm font-bold text-[#475569]"
+                  className="text-center text-xs sm:text-sm font-bold text-[#4A627A]"
                 >
                   {phase === 'READY'
                     ? 'スタートを押すとゲージが伸びます。100.0%の崖手前で止めよう！'
                     : '100.0%の崖手前でストップしよう！'}
                 </div>
 
-                <div className="text-center font-mono tabular-nums text-5xl sm:text-6xl font-black text-[#0F172A] tracking-tight">
+                <div className="text-center font-mono tabular-nums text-5xl sm:text-6xl font-black text-[#10243E] tracking-tight">
                   <span ref={percentTextRef}>0.0%</span>
                 </div>
 
                 {/* Horizontal Gauge with 100.0% Cliff Line */}
                 <div className="space-y-1.5">
-                  <div className="relative h-9 rounded-2xl bg-[#E2E7EF] overflow-hidden">
+                  <div className="relative h-9 rounded-2xl bg-[#E4EEF5] overflow-hidden">
                     {/* Overshoot danger tint beyond 100% */}
                     <div
-                      className="absolute top-0 bottom-0 right-0 bg-[#FECDD3]/80"
+                      className="absolute top-0 bottom-0 right-0 bg-[#FFC2D4]/80"
                       style={{ left: `${cliffMarkerLeftPct}%` }}
                     />
                     {/* Animated gauge fill */}
                     <div
                       ref={barFillRef}
                       className="absolute top-0 bottom-0 left-0 rounded-r-xl transition-colors duration-75"
-                      style={{ width: '0%', backgroundColor: '#0F766E' }}
+                      style={{ width: '0%', backgroundColor: '#00B894' }}
                     />
                     {/* 100.0% Cliff Marker */}
                     <div
-                      className="absolute top-0 bottom-0 w-1 bg-[#0F172A]"
+                      className="absolute top-0 bottom-0 w-1 bg-[#10243E]"
                       style={{ left: `${cliffMarkerLeftPct}%` }}
                     />
                   </div>
-                  <div className="relative h-5 text-[11px] font-mono tabular-nums font-bold text-[#64748B]">
+                  <div className="relative h-5 text-[11px] font-mono tabular-nums font-bold text-[#7A90A6]">
                     <span className="absolute left-0">0%</span>
                     <span
-                      className="absolute -translate-x-1/2 text-[#0F172A] font-extrabold"
+                      className="absolute -translate-x-1/2 text-[#10243E] font-extrabold"
                       style={{ left: `${cliffMarkerLeftPct}%` }}
                     >
                       100.0% 崖
                     </span>
-                    <span className="absolute right-0 text-[#9F1239]">ドボン</span>
+                    <span className="absolute right-0 text-[#A6143C]">ドボン</span>
                   </div>
                 </div>
               </div>
@@ -379,7 +379,7 @@ export function StudentChickenStopBattle({
                 <button
                   type="button"
                   onClick={handleStart}
-                  className="touch-manipulation select-none w-full min-h-[72px] rounded-2xl bg-[#0F766E] text-white text-lg sm:text-xl font-bold hover:bg-[#115E59] active:scale-[0.98] transition-all flex items-center justify-center gap-2.5 shadow-[0_6px_18px_rgba(15,118,110,0.2)]"
+                  className="toy-btn-mint touch-manipulation select-none w-full min-h-[72px] rounded-2xl text-lg sm:text-xl font-extrabold flex items-center justify-center gap-2.5"
                 >
                   <Play className="w-6 h-6 fill-current" />
                   ゲージスタート！
@@ -389,14 +389,14 @@ export function StudentChickenStopBattle({
                   type="button"
                   disabled={submitting}
                   onClick={handleStop}
-                  className="touch-manipulation select-none w-full min-h-[88px] rounded-2xl bg-[#EA580C] text-white text-xl sm:text-2xl font-black hover:bg-[#C2410C] active:scale-[0.97] transition-all flex items-center justify-center gap-3 shadow-[0_8px_22px_rgba(234,88,12,0.25)]"
+                  className="toy-btn-orange touch-manipulation select-none w-full min-h-[88px] rounded-2xl text-xl sm:text-2xl font-black flex items-center justify-center gap-3"
                 >
                   <Square className="w-6 h-6 fill-current" />
                   ストップ！！
                 </button>
               )}
 
-              <p className="text-center text-xs text-[#64748B]">
+              <p className="text-center text-xs text-[#7A90A6]">
                 チャンスは1回だけ。100.0%を0.1%でも超えるとドボンになります。
               </p>
             </div>

@@ -404,36 +404,36 @@ export const RPS_HAND_LABELS: Record<RpsHand, string> = {
 };
 
 export const MINI_GAME_LABELS: Record<MiniGameType, string> = {
-  [MiniGameType.CHICKEN_STOP]: 'ギリギリチキン止め',
-  [MiniGameType.UNIQUE_CARD]: 'かぶるな！お宝カード心理戦',
-  [MiniGameType.TIMER_STOP]: '5秒ピッタリ止め',
-  [MiniGameType.QUICK_DRAW]: 'はやうち！合図で即タップ',
-  [MiniGameType.ODD_ONE_OUT]: 'まぎれこみ探し！スピード3問',
+  [MiniGameType.CHICKEN_STOP]: 'ギリギリ止めろ！',
+  [MiniGameType.UNIQUE_CARD]: 'かぶるな！数字勝負',
+  [MiniGameType.TIMER_STOP]: '5秒ピッタリ止め！',
+  [MiniGameType.QUICK_DRAW]: '反射神経勝負！',
+  [MiniGameType.ODD_ONE_OUT]: '違うものをさがせ！',
   [MiniGameType.RPS]: 'じゃんけん（旧形式）',
-  [MiniGameType.NUMBER_CARD]: '数字カード心理戦（旧形式）',
+  [MiniGameType.NUMBER_CARD]: '数字カード（旧形式）',
   [MiniGameType.MEMORY_GRID]: '記憶力対決（旧形式）',
 };
 
 export const MINI_GAME_SHORT_LABELS: Record<MiniGameType, string> = {
-  [MiniGameType.CHICKEN_STOP]: 'チキン止め',
-  [MiniGameType.UNIQUE_CARD]: 'お宝カード',
-  [MiniGameType.TIMER_STOP]: '5秒止め',
-  [MiniGameType.QUICK_DRAW]: '合図で即タップ',
-  [MiniGameType.ODD_ONE_OUT]: 'まぎれこみ探し',
+  [MiniGameType.CHICKEN_STOP]: 'ギリギリ止めろ！',
+  [MiniGameType.UNIQUE_CARD]: 'かぶるな！数字',
+  [MiniGameType.TIMER_STOP]: '5秒ピッタリ！',
+  [MiniGameType.QUICK_DRAW]: '反射神経勝負！',
+  [MiniGameType.ODD_ONE_OUT]: '違うものをさがせ！',
   [MiniGameType.RPS]: 'じゃんけん',
   [MiniGameType.NUMBER_CARD]: '数字カード',
   [MiniGameType.MEMORY_GRID]: '記憶力対決',
 };
 
 export const MINI_GAME_MODE_LABELS: Record<MiniGameMode, string> = {
-  [MiniGameMode.CHICKEN_STOP]: 'ギリギリチキン止め',
-  [MiniGameMode.UNIQUE_CARD]: 'かぶるな！お宝カード心理戦',
-  [MiniGameMode.TIMER_STOP]: '5秒ピッタリ止め',
-  [MiniGameMode.QUICK_DRAW]: 'はやうち！合図で即タップ',
-  [MiniGameMode.ODD_ONE_OUT]: 'まぎれこみ探し！スピード3問',
-  [MiniGameMode.RANDOM]: 'おまかせランダム（5種）',
+  [MiniGameMode.CHICKEN_STOP]: 'ギリギリ止めろ！',
+  [MiniGameMode.UNIQUE_CARD]: 'かぶるな！数字勝負',
+  [MiniGameMode.TIMER_STOP]: '5秒ピッタリ止め！',
+  [MiniGameMode.QUICK_DRAW]: '反射神経勝負！',
+  [MiniGameMode.ODD_ONE_OUT]: '違うものをさがせ！',
+  [MiniGameMode.RANDOM]: 'おまかせランダム！',
   [MiniGameMode.RPS]: 'じゃんけん（旧形式）',
-  [MiniGameMode.NUMBER_CARD]: '数字カード心理戦（旧形式）',
+  [MiniGameMode.NUMBER_CARD]: '数字カード（旧形式）',
   [MiniGameMode.MEMORY_GRID]: '記憶力対決（旧形式）',
 };
 

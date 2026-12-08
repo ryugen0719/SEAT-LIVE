@@ -83,14 +83,14 @@ export function StudentRpsBattle({ battle, myStudentId, myChoices, onSubmitHand 
     <div className="surface-card rounded-3xl p-5 sm:p-6 space-y-5">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#EA580C]">
+          <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#FF6B00]">
             <Swords className="w-4 h-4" />
             席取りじゃんけん
           </div>
-          <h2 className="font-display text-xl font-bold text-[#0F172A] mt-0.5">
+          <h2 className="font-display text-xl font-bold text-[#10243E] mt-0.5">
             座席 {battle.targetSeatLabel} 争奪戦
           </h2>
-          <p className="text-xs text-[#64748B] mt-0.5 tabular-nums">
+          <p className="text-xs text-[#7A90A6] mt-0.5 tabular-nums">
             対象 {battle.participantIds.length}名（
             {battle.participantIds.length > 2 ? 'トーナメント戦' : '1対1対戦'}）
           </p>
@@ -110,9 +110,9 @@ export function StudentRpsBattle({ battle, myStudentId, myChoices, onSubmitHand 
         <motion.div
           initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.96 }}
           animate={{ opacity: 1, scale: 1 }}
-          className="rounded-3xl bg-[#0F766E] text-white p-6 text-center space-y-2.5 shadow-[0_8px_24px_rgba(15,118,110,0.2)]"
+          className="rounded-3xl bg-[#00B894] text-white p-6 text-center space-y-2.5 shadow-[0_8px_24px_rgba(0,184,148,0.2)]"
         >
-          <Trophy className="w-11 h-11 mx-auto text-[#FEF3C7]" />
+          <Trophy className="w-11 h-11 mx-auto text-[#FFF4BF]" />
           <div className="font-display text-xl font-bold">
             勝利！座席 {battle.targetSeatLabel} を獲得しました
           </div>
@@ -129,15 +129,15 @@ export function StudentRpsBattle({ battle, myStudentId, myChoices, onSubmitHand 
       )}
 
       {(lostBattle || eliminated) && (
-        <div className="rounded-3xl bg-[#F4F6FA] p-5 text-center space-y-2">
-          <div className="font-display text-lg font-bold text-[#0F172A]">
+        <div className="rounded-3xl bg-[#FAFDFE] p-5 text-center space-y-2">
+          <div className="font-display text-lg font-bold text-[#10243E]">
             今回は座席 {battle.targetSeatLabel} を獲得できませんでした
           </div>
-          <p className="text-sm text-[#475569] leading-relaxed">
+          <p className="text-sm text-[#4A627A] leading-relaxed">
             次の希望受付（または最終ランダム割り当て）で新しい席が決まります。このままお待ちください。
           </p>
           {lastMyMatch?.revealedHandA && lastMyMatch?.revealedHandB && (
-            <div className="pt-2 text-xs text-[#64748B]">
+            <div className="pt-2 text-xs text-[#7A90A6]">
               直前の対戦：{lastMyMatch.playerAName}（{RPS_HAND_LABELS[lastMyMatch.revealedHandA]}） vs{' '}
               {lastMyMatch.playerBName}（{RPS_HAND_LABELS[lastMyMatch.revealedHandB]}）
             </div>
@@ -147,17 +147,17 @@ export function StudentRpsBattle({ battle, myStudentId, myChoices, onSubmitHand 
 
       {/* Waiting for own turn in 3+ player tournament */}
       {!wonBattle && !lostBattle && !eliminated && !isMyActiveMatch && activeMatch && (
-        <div className="rounded-3xl bg-[#F4F6FA] p-5 text-center space-y-2">
-          <div className="w-12 h-12 rounded-2xl bg-white flex items-center justify-center mx-auto text-[#0F766E]">
+        <div className="rounded-3xl bg-[#FAFDFE] p-5 text-center space-y-2">
+          <div className="w-12 h-12 rounded-2xl bg-white flex items-center justify-center mx-auto text-[#00B894]">
             <Clock className="w-6 h-6" />
           </div>
-          <div className="font-display text-base font-bold text-[#0F172A]">
+          <div className="font-display text-base font-bold text-[#10243E]">
             あなたの対戦順を待っています
           </div>
-          <p className="text-sm font-bold text-[#475569]">
+          <p className="text-sm font-bold text-[#4A627A]">
             現在の試合：{activeMatch.playerAName} vs {activeMatch.playerBName}
           </p>
-          <p className="text-xs text-[#64748B]">
+          <p className="text-xs text-[#7A90A6]">
             順番が来ると自動で選択画面に切り替わります。画面を閉じずにお待ちください。
           </p>
         </div>
@@ -167,12 +167,12 @@ export function StudentRpsBattle({ battle, myStudentId, myChoices, onSubmitHand 
       {!wonBattle && !lostBattle && isMyActiveMatch && activeMatch && (
         <div className="space-y-4">
           {/* High-Contrast Borderless Opponent Card */}
-          <div className="rounded-2xl bg-[#F4F6FA] p-4 text-center space-y-1.5">
-            <div className="text-xs font-semibold text-[#64748B]">
+          <div className="rounded-2xl bg-[#FAFDFE] p-4 text-center space-y-1.5">
+            <div className="text-xs font-semibold text-[#7A90A6]">
               {activeMatch.bracketRound}回戦 · {activeMatch.subRound}本目
             </div>
-            <div className="font-display text-xl font-bold text-[#0F172A]">
-              <span className="text-xs font-bold text-[#64748B] mr-1.5">VS</span>
+            <div className="font-display text-xl font-bold text-[#10243E]">
+              <span className="text-xs font-bold text-[#7A90A6] mr-1.5">VS</span>
               {opponentName}
             </div>
             {activeMatch.consecutiveDraws > 0 && activeMatch.revealedHandA && (
@@ -190,20 +190,20 @@ export function StudentRpsBattle({ battle, myStudentId, myChoices, onSubmitHand 
               animate={{ opacity: 1, y: 0 }}
               className="surface-notice rounded-3xl p-6 text-center space-y-3"
             >
-              <div className="w-16 h-16 rounded-2xl bg-white flex items-center justify-center mx-auto text-[#0F766E] shadow-[0_2px_10px_rgba(15,23,42,0.06)]">
+              <div className="w-16 h-16 rounded-2xl bg-white flex items-center justify-center mx-auto text-[#00B894] shadow-[0_2px_10px_rgba(16,36,62,0.06)]">
                 <RpsHandIcon hand={mySubmittedChoice.hand} className="w-11 h-11" />
               </div>
-              <div className="inline-flex items-center gap-1.5 text-base font-extrabold text-[#0D524C]">
+              <div className="inline-flex items-center gap-1.5 text-base font-extrabold text-[#006B56]">
                 <CheckCircle2 className="w-5 h-5" />
                 「{RPS_HAND_LABELS[mySubmittedChoice.hand]}」で送信完了！
               </div>
-              <p className="text-xs text-[#0D524C]/80 leading-relaxed">
+              <p className="text-xs text-[#006B56]/80 leading-relaxed">
                 対戦相手の選択を待っています。両者が揃うと自動で勝敗が決まります（変更不可）。
               </p>
             </motion.div>
           ) : (
             <div className="space-y-3">
-              <div className="text-center text-sm font-bold text-[#0F172A]">
+              <div className="text-center text-sm font-bold text-[#10243E]">
                 出す手を1つタップしてください（送信後は変更不可）
               </div>
               <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
@@ -215,13 +215,13 @@ export function StudentRpsBattle({ battle, myStudentId, myChoices, onSubmitHand 
                       type="button"
                       disabled={submittingHand !== null}
                       onClick={() => handlePick(hand)}
-                      className={`min-h-[124px] rounded-2xl transition-all flex flex-col items-center justify-center gap-2.5 p-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2563EB] active:scale-[0.95] ${
+                      className={`min-h-[124px] rounded-2xl transition-all flex flex-col items-center justify-center gap-2.5 p-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0095FF] active:scale-[0.95] ${
                         isSending
-                          ? 'bg-[#D9F5EE] text-[#0D524C]'
-                          : 'bg-[#F4F6FA] text-[#0F172A] hover:bg-[#D9F5EE] hover:text-[#0D524C] disabled:opacity-50'
+                          ? 'bg-[#D2FAEE] text-[#006B56]'
+                          : 'bg-[#FAFDFE] text-[#10243E] hover:bg-[#D2FAEE] hover:text-[#006B56] disabled:opacity-50'
                       }`}
                     >
-                      <RpsHandIcon hand={hand} className="w-12 h-12 text-[#0F766E]" />
+                      <RpsHandIcon hand={hand} className="w-12 h-12 text-[#00B894]" />
                       <span className="font-display text-base sm:text-lg font-bold">
                         {isSending ? '送信中' : RPS_HAND_LABELS[hand]}
                       </span>
@@ -236,12 +236,12 @@ export function StudentRpsBattle({ battle, myStudentId, myChoices, onSubmitHand 
 
       {/* Tournament Progress Summary */}
       {battle.matches.length > 1 && (
-        <div className="rounded-2xl bg-[#F4F6FA] p-3.5 space-y-1.5">
-          <div className="text-xs font-bold text-[#64748B]">トーナメント進行</div>
+        <div className="rounded-2xl bg-[#FAFDFE] p-3.5 space-y-1.5">
+          <div className="text-xs font-bold text-[#7A90A6]">トーナメント進行</div>
           {battle.matches.map((m) => (
             <div
               key={m.matchId}
-              className="flex items-center justify-between text-xs text-[#475569]"
+              className="flex items-center justify-between text-xs text-[#4A627A]"
             >
               <span>
                 R{m.bracketRound}: {m.playerAName ?? '—'}
