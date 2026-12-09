@@ -286,7 +286,7 @@ function MainApp() {
       {/* Top Bar: Strict 3-Zone Borderless Contract */}
       <header className="sticky top-0 z-30 h-15 bg-[#FAFDFE]/90 backdrop-blur-md">
         <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-8">
-          {/* Zone 1: Single-line Brand Wordmark */}
+          {/* Zone 1: Brand App Icon + Single-line Wordmark */}
           <button
             type="button"
             onClick={() => {
@@ -296,9 +296,17 @@ function MainApp() {
                 setRoute({ kind: 'landing' });
               }
             }}
-            className="font-display text-xl font-bold tracking-tight text-[#00B894] whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2.5 font-display text-xl font-bold tracking-tight text-[#00B894] whitespace-nowrap shrink-0"
           >
-            SEAT LIVE
+            <img
+              src="/app-logo.png"
+              alt=""
+              width={32}
+              height={32}
+              referrerPolicy="no-referrer"
+              className="w-8 h-8 rounded-lg shadow-[0_2px_6px_rgba(0,149,255,0.22)] shrink-0"
+            />
+            <span>SEAT LIVE</span>
           </button>
 
           {/* Zone 2: Concise single-line text nav links */}
