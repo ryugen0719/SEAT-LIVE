@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronDown, ShieldCheck, Monitor, Lock, GraduationCap } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 
 const FLOW_STEPS = [
   {
@@ -9,18 +9,37 @@ const FLOW_STEPS = [
   },
   {
     num: '02',
-    title: '大型QRコードをプロジェクター投影',
+    title: '大型QRをプロジェクター投影',
     desc: '教室前方のスクリーンに大型QRコードと6桁の参加コードを投影。生徒はアカウント登録不要で自分の端末から参加します。',
   },
   {
     num: '03',
-    title: '希望席の提出と公正な抽選',
-    desc: '単独希望は即確定し、重複した席だけを独立したじゃんけんトーナメントで決定。進行状況はプロジェクター画面で全員と共有できます。',
+    title: '希望席の提出とミニゲーム争奪戦',
+    desc: '単独希望は即確定し、重複した席だけを5種のミニゲームで決定。進行状況はプロジェクター画面で全員と共有できます。',
   },
   {
     num: '04',
     title: '整合性チェック後に座席表を確定',
     desc: '全員への1席割り当て・重複なし・欠席者除外を自動検証して確定。完成した座席表をそのまま大きく投影・CSV保存できます。',
+  },
+];
+
+const SAFETY_POINTS = [
+  {
+    title: '教育・学級運営専用',
+    desc: '中学校・高等学校・大学・研修などの座席編成を目的とした実用ツールです。一般向けのオンラインゲームや娯楽サイトとは異なり、教員の進行管理下でのみ動作します。',
+  },
+  {
+    title: '生徒アカウント・SNSなし',
+    desc: '生徒のメールアドレス登録やパスワード設定は不要です。広告配信・アプリ内課金・チャット機能・外部SNSへの投稿機能は一切含まれていません。',
+  },
+  {
+    title: 'プライバシーと欠席者保護',
+    desc: '欠席者の氏名・欠席状況は生徒端末から読み取れないようデータベースのアクセス制御ルールで保護されており、プロジェクター表示にも露出しません。',
+  },
+  {
+    title: '標準ブラウザ・HTTPS通信',
+    desc: 'iOS・Android・Chromebook・Windows・macOSの標準ブラウザで動作します。通信はすべてHTTPSで暗号化され、端末へのアプリ導入は不要です。',
   },
 ];
 
@@ -47,32 +66,35 @@ export function EducationalSiteInfo() {
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
 
   return (
-    <div className="space-y-20">
+    <div className="space-y-16 sm:space-y-20">
       {/* Classroom Workflow Section */}
-      <section id="about" className="space-y-8">
+      <section id="about" className="space-y-7">
         <div className="max-w-2xl space-y-2">
-          <div className="text-xs font-bold text-[#00B894] tracking-wide">
+          <div className="text-xs font-bold text-[#007D63] tracking-wide">
             プロジェクター投影 × 生徒端末参加の進行フロー
           </div>
-          <h2 className="text-2xl font-bold text-[#10243E] tracking-tight [text-wrap:balance]">
-            教卓の画面をそのまま投影して、クラス全員で迷わず進められます。
+          <h2 className="font-display text-xl sm:text-2xl font-bold text-[#10243E] tracking-tight leading-snug">
+            <span className="inline-block">教卓の画面をそのまま投影して、</span>
+            <span className="inline-block">クラス全員で迷わず進められます。</span>
           </h2>
-          <p className="text-sm text-[#4A627A] leading-relaxed">
+          <p className="text-sm text-[#4A627A] leading-[1.75]">
             SEAT LIVEは、ホームルームや特別活動の限られた時間内で安全かつ公平に席替えを完了させるための学校・学級運営向けWebアプリケーションです。
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
           {FLOW_STEPS.map((step) => (
             <div
               key={step.num}
-              className="surface-card rounded-3xl p-6 space-y-3"
+              className="surface-card rounded-3xl p-5 sm:p-6 space-y-3"
             >
-              <div className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-[#D2FAEE] font-mono text-xs font-bold text-[#00B894] tabular-nums">
+              <div className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-[#10243E] font-mono text-xs font-bold text-white tabular-nums">
                 {step.num}
               </div>
-              <h3 className="text-sm font-bold text-[#10243E] leading-snug">{step.title}</h3>
-              <p className="text-xs text-[#4A627A] leading-relaxed">{step.desc}</p>
+              <h3 className="font-display text-sm sm:text-[15px] font-bold text-[#10243E] leading-snug">
+                {step.title}
+              </h3>
+              <p className="text-xs text-[#4A627A] leading-[1.7]">{step.desc}</p>
             </div>
           ))}
         </div>
@@ -82,69 +104,39 @@ export function EducationalSiteInfo() {
       <section
         id="safety"
         aria-labelledby="safety-heading"
-        className="surface-card rounded-3xl p-7 sm:p-10 space-y-8"
+        className="surface-card rounded-3xl p-5 sm:p-8 space-y-6"
       >
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
           <div className="space-y-1.5 max-w-2xl">
-            <div className="text-xs font-bold text-[#00B894]">
+            <div className="text-xs font-bold text-[#007D63]">
               学校・教育機関・情報管理ご担当者様へ
             </div>
             <h2
               id="safety-heading"
-              className="text-xl sm:text-2xl font-bold text-[#10243E] tracking-tight"
+              className="font-display text-lg sm:text-2xl font-bold text-[#10243E] tracking-tight leading-snug"
             >
-              教育現場で安心して利用できる設計と安全性について
+              <span className="inline-block">教育現場で安心して利用できる</span>
+              <span className="inline-block">設計と安全性について</span>
             </h2>
           </div>
-          <div className="text-xs text-[#7A90A6] whitespace-nowrap">
+          <div className="text-xs text-[#576E85] whitespace-nowrap">
             用途区分：教育・学級運営支援ツール · 広告・課金なし
           </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 text-sm font-bold text-[#10243E]">
-              <GraduationCap className="w-4 h-4 text-[#00B894] shrink-0" />
-              教育・学級運営専用
+          {SAFETY_POINTS.map((point) => (
+            <div key={point.title} className="space-y-2 border-t-2 border-[#007D63]/20 pt-3.5">
+              <h3 className="font-display text-sm font-bold text-[#10243E] leading-snug">
+                {point.title}
+              </h3>
+              <p className="text-xs text-[#4A627A] leading-[1.7]">{point.desc}</p>
             </div>
-            <p className="text-xs text-[#4A627A] leading-relaxed">
-              中学校・高等学校・大学・研修などの座席編成を目的とした実用ツールです。一般向けのオンラインゲームや娯楽サイトとは異なり、教員の進行管理下でのみ動作します。
-            </p>
-          </div>
-
-          <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 text-sm font-bold text-[#10243E]">
-              <Lock className="w-4 h-4 text-[#00B894] shrink-0" />
-              生徒アカウント・SNSなし
-            </div>
-            <p className="text-xs text-[#4A627A] leading-relaxed">
-              生徒のメールアドレス登録やパスワード設定は不要です。広告配信・アプリ内課金・チャット機能・外部SNSへの投稿機能は一切含まれていません。
-            </p>
-          </div>
-
-          <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 text-sm font-bold text-[#10243E]">
-              <ShieldCheck className="w-4 h-4 text-[#00B894] shrink-0" />
-              プライバシーと欠席者保護
-            </div>
-            <p className="text-xs text-[#4A627A] leading-relaxed">
-              欠席者の氏名・欠席状況は生徒端末から読み取れないようデータベースのアクセス制御ルールで保護されており、プロジェクター表示にも露出しません。
-            </p>
-          </div>
-
-          <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 text-sm font-bold text-[#10243E]">
-              <Monitor className="w-4 h-4 text-[#00B894] shrink-0" />
-              標準ブラウザ・HTTPS通信
-            </div>
-            <p className="text-xs text-[#4A627A] leading-relaxed">
-              iOS・Android・Chromebook・Windows・macOSの標準ブラウザで動作します。通信はすべてHTTPSで暗号化され、端末へのアプリ導入は不要です。
-            </p>
-          </div>
+          ))}
         </div>
 
         {/* Concise Operational Spec Summary for IT/Filter Reviewers */}
-        <div className="rounded-2xl bg-[#FAFDFE] p-5 grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs text-[#4A627A]">
+        <div className="rounded-2xl bg-[#F3F8FC] p-5 grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs text-[#4A627A] leading-relaxed">
           <div>
             <span className="font-bold text-[#10243E]">想定対象：</span>
             中学校・高校・高専・大学・研修クラス（1クラス30〜40名規模）
@@ -163,35 +155,45 @@ export function EducationalSiteInfo() {
       {/* FAQ Section */}
       <section id="faq" className="space-y-6">
         <div className="space-y-1">
-          <div className="text-xs font-bold text-[#00B894]">よくある質問</div>
-          <h2 className="text-xl font-bold text-[#10243E] tracking-tight">
-            導入・教室投影・ネットワーク環境について
+          <div className="text-xs font-bold text-[#007D63]">よくある質問</div>
+          <h2 className="font-display text-xl font-bold text-[#10243E] tracking-tight leading-snug">
+            <span className="inline-block">導入・教室投影・</span>
+            <span className="inline-block">ネットワーク環境について</span>
           </h2>
         </div>
 
         <div className="space-y-3">
           {FAQ_ITEMS.map((item, idx) => {
             const isOpen = openFaqIdx === idx;
+            const panelId = `faq-panel-${idx}`;
             return (
               <div key={item.q} className="surface-card rounded-2xl overflow-hidden">
                 <button
                   type="button"
                   aria-expanded={isOpen}
+                  aria-controls={panelId}
                   onClick={() => setOpenFaqIdx(isOpen ? null : idx)}
-                  className="w-full text-left px-6 py-4.5 flex items-center justify-between gap-4 hover:bg-[#FAFDFE]/60 transition-colors"
+                  className="w-full min-h-[52px] text-left px-5 sm:px-6 py-4 flex items-center justify-between gap-4 hover:bg-[#F3F8FC]/70 transition-colors cursor-pointer"
                 >
-                  <span className="text-sm font-bold text-[#10243E]">{item.q}</span>
+                  <span className="text-sm font-bold text-[#10243E] leading-snug">{item.q}</span>
                   <ChevronDown
-                    className={`w-4 h-4 text-[#7A90A6] shrink-0 transition-transform duration-200 ${
+                    aria-hidden="true"
+                    className={`w-4 h-4 text-[#10243E] shrink-0 transition-transform duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] ${
                       isOpen ? 'rotate-180' : ''
                     }`}
                   />
                 </button>
-                {isOpen && (
-                  <div className="px-6 pb-5 text-sm text-[#4A627A] leading-relaxed">
-                    {item.a}
+                <div
+                  id={panelId}
+                  className="accordion-panel"
+                  data-open={isOpen ? 'true' : 'false'}
+                >
+                  <div>
+                    <div className="px-5 sm:px-6 pb-5 text-sm text-[#4A627A] leading-[1.75]">
+                      {item.a}
+                    </div>
                   </div>
-                )}
+                </div>
               </div>
             );
           })}

@@ -3,11 +3,15 @@ import assert from 'node:assert/strict';
 import {
   AttendanceStatus,
   AssignmentType,
+  BattleCheer,
   BattleChoice,
   BattleStatus,
   EventParticipant,
   EventSeat,
   EventStatus,
+  getMatchTimerTargetMs,
+  getTimerAutoStopMs,
+  getUniqueCardMax,
   MatchResolution,
   MatchStatus,
   MEMORY_ICON_IDS,
@@ -16,16 +20,25 @@ import {
   ParticipantStatus,
   RpsHand,
   SCHEMA_LIMITS,
+  SeatBattle,
   SeatPreference,
   makeSeatId,
   makeSeatLabel,
 } from './types';
 import {
   computeChickenSpeedProfile,
+  computeClassAwards,
+  computeQuickDrawProfile,
   evaluateChickenTenths,
+  getSeatZoneInsight,
 } from '../utils/battleReveal';
 import { createSeededRng, generateJoinCode, secureShuffle } from './random';
-import { canTransition, isAttendanceEditable, isEventReadOnly } from './stateMachine';
+import {
+  canTransition,
+  getRoundDecisionAdvice,
+  isAttendanceEditable,
+  isEventReadOnly,
+} from './stateMachine';
 import {
   advanceBattleTournament,
   areAllActiveMatchChoicesSubmitted,
@@ -34,6 +47,7 @@ import {
   createTournamentBattle,
   generateMemoryGridPuzzle,
   generateOddOneOutPuzzle,
+  generateTimerTargetMs,
   isGiantKilling,
   pickMiniGameForSeat,
   resolveActiveBattleMatch,
@@ -652,7 +666,7 @@ test('NUMBER_CARD 3-player tournament resolves giant-killing upset and 3-draw ti
   assert.ok(battle.winnerStudentId !== null);
 });
 
-test('TIMER_STOP runs 4-player simultaneous group showdown and picks closest to 5000ms', () => {
+test('TIMER_STOP runs 4-player simultaneous group showdown and picks closest to randomized 5-10s targetMs', () => {
   const rng = createSeededRng(303);
   const ids = ['stu_1', 'stu_2', 'stu_3', 'stu_4'];
   const names = { stu_1: '青木', stu_2: '石井', stu_3: '伊藤', stu_4: '井上' };
@@ -674,17 +688,19 @@ test('TIMER_STOP runs 4-player simultaneous group showdown and picks closest to 
   const match = battle.matches[0];
   assert.equal(match.isGroupMatch, true);
   assert.equal(match.groupParticipantIds?.length, 4);
+  const targetMs = getMatchTimerTargetMs(match);
+  assert.ok(targetMs >= 5000 && targetMs <= 10000 && targetMs % 1000 === 0);
 
   const partialChoices: BattleChoice[] = [
-    { id: 'c1', battleId: 'B_TIMER', matchId: match.matchId, subRound: 1, studentId: 'stu_1', uid: 'u1', elapsedMs: 5310, submittedAtMs: 2000 },
-    { id: 'c2', battleId: 'B_TIMER', matchId: match.matchId, subRound: 1, studentId: 'stu_2', uid: 'u2', elapsedMs: 4960, submittedAtMs: 2000 },
+    { id: 'c1', battleId: 'B_TIMER', matchId: match.matchId, subRound: 1, studentId: 'stu_1', uid: 'u1', elapsedMs: targetMs + 310, submittedAtMs: 2000 },
+    { id: 'c2', battleId: 'B_TIMER', matchId: match.matchId, subRound: 1, studentId: 'stu_2', uid: 'u2', elapsedMs: targetMs - 40, submittedAtMs: 2000 },
   ];
   assert.equal(areAllActiveMatchChoicesSubmitted(battle, match, partialChoices), false);
 
   const fullChoices: BattleChoice[] = [
     ...partialChoices,
-    { id: 'c3', battleId: 'B_TIMER', matchId: match.matchId, subRound: 1, studentId: 'stu_3', uid: 'u3', elapsedMs: 5090, submittedAtMs: 2000 },
-    { id: 'c4', battleId: 'B_TIMER', matchId: match.matchId, subRound: 1, studentId: 'stu_4', uid: 'u4', elapsedMs: 4700, submittedAtMs: 2000 },
+    { id: 'c3', battleId: 'B_TIMER', matchId: match.matchId, subRound: 1, studentId: 'stu_3', uid: 'u3', elapsedMs: targetMs + 90, submittedAtMs: 2000 },
+    { id: 'c4', battleId: 'B_TIMER', matchId: match.matchId, subRound: 1, studentId: 'stu_4', uid: 'u4', elapsedMs: targetMs - 300, submittedAtMs: 2000 },
   ];
   assert.equal(areAllActiveMatchChoicesSubmitted(battle, match, fullChoices), true);
 
@@ -700,7 +716,7 @@ test('TIMER_STOP runs 4-player simultaneous group showdown and picks closest to 
   });
 
   assert.equal(res.outcome, 'COMPLETED');
-  assert.equal(res.updatedMatch.winnerId, 'stu_2'); // 4960ms -> diff 40ms
+  assert.equal(res.updatedMatch.winnerId, 'stu_2'); // targetMs - 40 -> diff 40ms
   assert.equal(res.updatedMatch.resolution, MatchResolution.TIMER_STOP_WIN);
   assert.deepEqual(
     res.updatedMatch.revealedGroupResults?.map((r) => r.studentId),
@@ -717,10 +733,10 @@ test('TIMER_STOP runs 4-player simultaneous group showdown and picks closest to 
   assert.equal(battle.status, BattleStatus.COMPLETED);
   assert.equal(battle.winnerStudentId, 'stu_2');
 
-  // Exact tie test (4950ms vs 5050ms -> both diff 50ms -> tiebreak winner)
+  // Exact tie test (targetMs - 50 vs targetMs + 50 -> both diff 50ms -> tiebreak winner)
   const tieMap = new Map<string, BattleChoice>([
-    ['stu_1', { id: 't1', battleId: 'B_TIMER', matchId: match.matchId, subRound: 1, studentId: 'stu_1', uid: 'u1', elapsedMs: 4950, submittedAtMs: 1 }],
-    ['stu_2', { id: 't2', battleId: 'B_TIMER', matchId: match.matchId, subRound: 1, studentId: 'stu_2', uid: 'u2', elapsedMs: 5050, submittedAtMs: 1 }],
+    ['stu_1', { id: 't1', battleId: 'B_TIMER', matchId: match.matchId, subRound: 1, studentId: 'stu_1', uid: 'u1', elapsedMs: targetMs - 50, submittedAtMs: 1 }],
+    ['stu_2', { id: 't2', battleId: 'B_TIMER', matchId: match.matchId, subRound: 1, studentId: 'stu_2', uid: 'u2', elapsedMs: targetMs + 50, submittedAtMs: 1 }],
   ]);
   const tieRes = resolveTimerStopGroupMatch({
     match,
@@ -988,7 +1004,7 @@ test('UNIQUE_CARD: 3+ players highest uncontested wins, full collision rematches
   assert.equal(resGiant.updatedMatch.revealedGroupResults?.[0].isGiantKilling, true);
 });
 
-test('QUICK_DRAW picks fastest reaction time and ODD_ONE_OUT generates 3 valid 4x4 grids & ranks by score then speed', () => {
+test('QUICK_DRAW picks fastest reaction time and ODD_ONE_OUT generates 5 escalating grids & ranks by score then speed', () => {
   const rng = createSeededRng(333);
   const ids = ['stu_1', 'stu_2', 'stu_3'];
   const names = { stu_1: '佐藤', stu_2: '鈴木', stu_3: '高橋' };
@@ -1022,12 +1038,13 @@ test('QUICK_DRAW picks fastest reaction time and ODD_ONE_OUT generates 3 valid 4
   assert.equal(qdRes.updatedMatch.winnerId, 'stu_2');
   assert.equal(qdRes.updatedMatch.resolution, MatchResolution.QUICK_DRAW_WIN);
 
-  // ODD_ONE_OUT
+  // ODD_ONE_OUT (5 escalating questions: 3x3 -> 4x4 -> 4x4 -> 5x5 -> 5x5)
   const puzzle = generateOddOneOutPuzzle(rng);
-  assert.equal(puzzle.questions.length, 3);
+  assert.equal(puzzle.questions.length, 5);
   for (const q of puzzle.questions) {
     assert.notEqual(q.baseIcon, q.oddIcon);
-    assert.ok(q.oddIndex >= 0 && q.oddIndex < 16);
+    const cols = q.gridCols ?? 4;
+    assert.ok(q.oddIndex >= 0 && q.oddIndex < cols * cols);
   }
   const oddBattle = createTournamentBattle({
     battleId: 'B_ODD',
@@ -1041,18 +1058,18 @@ test('QUICK_DRAW picks fastest reaction time and ODD_ONE_OUT generates 3 valid 4
     nowMs: 1000,
     rng,
   });
-  assert.equal(oddBattle.matches[0].oddOneOutPuzzle?.questions.length, 3);
+  assert.equal(oddBattle.matches[0].oddOneOutPuzzle?.questions.length, 5);
   const oddRes = resolveScoreSpeedGroupMatch({
     match: oddBattle.matches[0],
     participantIds: ids,
     participantNames: names,
     choicesByStudentId: new Map([
-      ['stu_1', { id: 'o1', battleId: 'B_ODD', matchId: oddBattle.matches[0].matchId, subRound: 1, studentId: 'stu_1', uid: 'u1', memoryScore: 3, elapsedMs: 4200, submittedAtMs: 6000 }],
-      ['stu_2', { id: 'o2', battleId: 'B_ODD', matchId: oddBattle.matches[0].matchId, subRound: 1, studentId: 'stu_2', uid: 'u2', memoryScore: 3, elapsedMs: 3650, submittedAtMs: 5500 }],
-      ['stu_3', { id: 'o3', battleId: 'B_ODD', matchId: oddBattle.matches[0].matchId, subRound: 1, studentId: 'stu_3', uid: 'u3', memoryScore: 2, elapsedMs: 2900, submittedAtMs: 4900 }],
+      ['stu_1', { id: 'o1', battleId: 'B_ODD', matchId: oddBattle.matches[0].matchId, subRound: 1, studentId: 'stu_1', uid: 'u1', memoryScore: 5, elapsedMs: 6200, submittedAtMs: 8000 }],
+      ['stu_2', { id: 'o2', battleId: 'B_ODD', matchId: oddBattle.matches[0].matchId, subRound: 1, studentId: 'stu_2', uid: 'u2', memoryScore: 5, elapsedMs: 5650, submittedAtMs: 7500 }],
+      ['stu_3', { id: 'o3', battleId: 'B_ODD', matchId: oddBattle.matches[0].matchId, subRound: 1, studentId: 'stu_3', uid: 'u3', memoryScore: 4, elapsedMs: 4900, submittedAtMs: 6900 }],
     ]),
     timedOut: false,
-    maxScore: 3,
+    maxScore: 5,
     winResolution: MatchResolution.ODD_ONE_OUT_WIN,
     rng,
   });
@@ -1211,16 +1228,19 @@ test('QUICK_DRAW false start marks isBurst and ranks strictly below valid hits; 
   assert.equal(allFsRes.updatedMatch.revealedGroupResults?.[0].wonByTiebreak, true);
 });
 
-test('ODD_ONE_OUT escalates 3x3 -> 4x4 -> 4x4 and CHICKEN_STOP speed profile is deterministic per battle seed', () => {
+test('ODD_ONE_OUT escalates 3x3 -> 4x4 -> 4x4 -> 5x5 -> 5x5 and CHICKEN_STOP speed profile is deterministic per battle seed', () => {
   const rng = createSeededRng(888);
   const puzzle = generateOddOneOutPuzzle(rng);
-  assert.equal(puzzle.questions.length, 3);
-  assert.equal(puzzle.questions[0].gridCols, 3);
+  assert.equal(puzzle.questions.length, 5);
+  assert.deepEqual(
+    puzzle.questions.map((q) => q.gridCols),
+    [3, 4, 4, 5, 5],
+  );
   assert.ok(puzzle.questions[0].oddIndex >= 0 && puzzle.questions[0].oddIndex < 9);
-  assert.equal(puzzle.questions[1].gridCols, 4);
   assert.ok(puzzle.questions[1].oddIndex >= 0 && puzzle.questions[1].oddIndex < 16);
-  assert.equal(puzzle.questions[2].gridCols, 4);
   assert.ok(puzzle.questions[2].oddIndex >= 0 && puzzle.questions[2].oddIndex < 16);
+  assert.ok(puzzle.questions[3].oddIndex >= 0 && puzzle.questions[3].oddIndex < 25);
+  assert.ok(puzzle.questions[4].oddIndex >= 0 && puzzle.questions[4].oddIndex < 25);
 
   const pA1 = computeChickenSpeedProfile('battle_R1C1_m1_1');
   const pA2 = computeChickenSpeedProfile('battle_R1C1_m1_1');
@@ -1230,5 +1250,369 @@ test('ODD_ONE_OUT escalates 3x3 -> 4x4 -> 4x4 and CHICKEN_STOP speed profile is 
   assert.equal(evaluateChickenTenths(pA1.durationToTargetMs, pA1), 1000);
   assert.ok(evaluateChickenTenths(pA1.durationToTargetMs + 250, pA1) > 1000);
 });
+
+test('Dynamic UNIQUE_CARD range scales 6/7/8 with contender count and supports 7-player card 8 victory', () => {
+  assert.equal(getUniqueCardMax(2), 6);
+  assert.equal(getUniqueCardMax(4), 6);
+  assert.equal(getUniqueCardMax(5), 7);
+  assert.equal(getUniqueCardMax(6), 7);
+  assert.equal(getUniqueCardMax(7), 8);
+  assert.equal(getUniqueCardMax(10), 8);
+
+  const rng = createSeededRng(909);
+  const ids = ['s1', 's2', 's3', 's4', 's5', 's6', 's7'];
+  const names: Record<string, string> = {
+    s1: 'A',
+    s2: 'B',
+    s3: 'C',
+    s4: 'D',
+    s5: 'E',
+    s6: 'F',
+    s7: 'G',
+  };
+  const battle = createTournamentBattle({
+    battleId: 'B_UC_7P',
+    round: 1,
+    targetSeatId: 'R6C6',
+    targetSeatLabel: '6-6',
+    participantIds: ids,
+    participantNames: names,
+    rpsTimeLimitSec: 30,
+    gameType: MiniGameType.UNIQUE_CARD,
+    nowMs: 1000,
+    rng,
+  });
+  const m = battle.matches[0];
+  // Two pick 8 (collide!), one picks unique 7 -> s3 wins with card 7!
+  const res = resolveUniqueCardGroupMatch({
+    match: m,
+    participantIds: ids,
+    participantNames: names,
+    choicesByStudentId: new Map([
+      ['s1', { id: 'c1', battleId: 'B_UC_7P', matchId: m.matchId, subRound: 1, studentId: 's1', uid: 'u1', cardNumber: 8, submittedAtMs: 1500 }],
+      ['s2', { id: 'c2', battleId: 'B_UC_7P', matchId: m.matchId, subRound: 1, studentId: 's2', uid: 'u2', cardNumber: 8, submittedAtMs: 1500 }],
+      ['s3', { id: 'c3', battleId: 'B_UC_7P', matchId: m.matchId, subRound: 1, studentId: 's3', uid: 'u3', cardNumber: 7, submittedAtMs: 1500 }],
+      ['s4', { id: 'c4', battleId: 'B_UC_7P', matchId: m.matchId, subRound: 1, studentId: 's4', uid: 'u4', cardNumber: 6, submittedAtMs: 1500 }],
+      ['s5', { id: 'c5', battleId: 'B_UC_7P', matchId: m.matchId, subRound: 1, studentId: 's5', uid: 'u5', cardNumber: 6, submittedAtMs: 1500 }],
+      ['s6', { id: 'c6', battleId: 'B_UC_7P', matchId: m.matchId, subRound: 1, studentId: 's6', uid: 'u6', cardNumber: 5, submittedAtMs: 1500 }],
+      ['s7', { id: 'c7', battleId: 'B_UC_7P', matchId: m.matchId, subRound: 1, studentId: 's7', uid: 'u7', cardNumber: 4, submittedAtMs: 1500 }],
+    ]),
+    timedOut: false,
+    maxConsecutiveDraws: 2,
+    rpsTimeLimitSec: 30,
+    nowMs: 2000,
+    rng,
+  });
+  assert.equal(res.outcome, 'COMPLETED');
+  assert.equal(res.updatedMatch.winnerId, 's3');
+  assert.equal(res.updatedMatch.revealedGroupResults?.[0].cardNumber, 7);
+  assert.equal(res.updatedMatch.revealedGroupResults?.[0].isUniqueCard, true);
+});
+
+test('ODD_ONE_OUT produces 5 escalating visual variants, QUICK_DRAW feint profile is deterministic, and Class Awards include 応援MVP with zero prediction awards', () => {
+  const rng = createSeededRng(1010);
+  const puzzle = generateOddOneOutPuzzle(rng);
+  assert.deepEqual(
+    puzzle.questions.map((q) => q.variant),
+    ['COLOR_CONTRAST', 'COLOR_CONTRAST', 'SAME_TONE_SHAPE', 'SAME_TONE_SHAPE', 'ROTATED_FINALE'],
+  );
+  assert.equal(puzzle.questions[4].oddRotationDeg, 180);
+  for (const q of puzzle.questions) {
+    assert.notEqual(q.baseIcon, q.oddIcon);
+  }
+
+  // Quick Draw feint profile determinism & ordering
+  const qd1 = computeQuickDrawProfile('battle_qd_seed_1', 0);
+  const qd2 = computeQuickDrawProfile('battle_qd_seed_1', 0);
+  assert.deepEqual(qd1, qd2);
+  if (qd1.hasFeint) {
+    assert.ok(qd1.goDelayMs > qd1.feintDelayMs + 500);
+  }
+  // Seat zone insights
+  assert.ok(getSeatZoneInsight(0, 2, 6, 6).zoneLabel.includes('最前列'));
+  assert.ok(getSeatZoneInsight(5, 5, 6, 6).zoneLabel.includes('最後列'));
+
+  // Class Awards (no winner prediction!)
+  const participants: EventParticipant[] = [
+    {
+      studentId: 's1',
+      displayName: 'あおい',
+      studentNumber: 1,
+      attendance: AttendanceStatus.PRESENT,
+      uid: 'u1',
+      participantStatus: ParticipantStatus.JOINED,
+      reconnectRequestedUid: null,
+      hasSubmittedRound1: true,
+      hasSubmittedRound2: false,
+      hasSubmittedRound3: false,
+      updatedAtMs: 1000,
+    },
+    {
+      studentId: 's2',
+      displayName: 'りく',
+      studentNumber: 2,
+      attendance: AttendanceStatus.PRESENT,
+      uid: 'u2',
+      participantStatus: ParticipantStatus.JOINED,
+      reconnectRequestedUid: null,
+      hasSubmittedRound1: true,
+      hasSubmittedRound2: false,
+      hasSubmittedRound3: false,
+      updatedAtMs: 1000,
+    },
+    {
+      studentId: 's3',
+      displayName: 'さくら',
+      studentNumber: 3,
+      attendance: AttendanceStatus.PRESENT,
+      uid: 'u3',
+      participantStatus: ParticipantStatus.JOINED,
+      reconnectRequestedUid: null,
+      hasSubmittedRound1: true,
+      hasSubmittedRound2: false,
+      hasSubmittedRound3: false,
+      updatedAtMs: 1000,
+    },
+  ];
+  const battles: SeatBattle[] = [
+    {
+      battleId: 'b_chicken',
+      round: 1,
+      targetSeatId: 'R6C1',
+      targetSeatLabel: '6-1',
+      gameType: MiniGameType.CHICKEN_STOP,
+      participantIds: ['s1', 's2', 's3'],
+      status: BattleStatus.COMPLETED,
+      winnerStudentId: 's1',
+      currentMatchId: 'm1',
+      matches: [
+        {
+          matchId: 'm1',
+          bracketRound: 1,
+          playerAId: null,
+          playerBId: null,
+          playerAName: null,
+          playerBName: null,
+          groupParticipantIds: ['s1', 's2', 's3'],
+          status: MatchStatus.COMPLETED,
+          subRound: 1,
+          consecutiveDraws: 0,
+          deadlineMs: null,
+          winnerId: 's1',
+          resolution: MatchResolution.CHICKEN_STOP_WIN,
+          revealedHandA: null,
+          revealedHandB: null,
+          revealedGroupResults: [
+            { studentId: 's1', displayName: 'あおい', submitted: true, elapsedMs: null, diffMs: null, memoryScore: null, chickenTenths: 985, isBurst: false, rank: 1 },
+            { studentId: 's2', displayName: 'りく', submitted: true, elapsedMs: null, diffMs: null, memoryScore: null, chickenTenths: 910, isBurst: false, rank: 2 },
+            { studentId: 's3', displayName: 'さくら', submitted: true, elapsedMs: null, diffMs: null, memoryScore: null, chickenTenths: 1040, isBurst: true, rank: 3 },
+          ],
+        },
+      ],
+      updatedAtMs: 2000,
+    },
+  ];
+  const cheers: BattleCheer[] = [
+    {
+      id: 'b_chicken_s3',
+      battleId: 'b_chicken',
+      round: 1,
+      studentId: 's3',
+      uid: 'u3',
+      cheerType: 'FIRE',
+      cheerCount: 8,
+      updatedAtMs: 1900,
+    },
+  ];
+  const awards = computeClassAwards({ battles, cheers, participants });
+  assert.ok(awards.some((a) => a.id === 'award_chicken' && a.winnerStudentId === 's1'));
+  assert.ok(awards.some((a) => a.id === 'award_survivor' && a.winnerStudentId === 's1'));
+  assert.ok(awards.some((a) => a.id === 'award_cheer_mvp' && a.winnerStudentId === 's3'));
+  assert.equal(
+    awards.some((a) => a.title.includes('予想') || a.id.includes('predict')),
+    false,
+  );
+});
+
+test('TIMER_STOP randomizes integer target between 5s and 10s, supports legacy 5000ms fallback, and computes dynamic auto-stop', () => {
+  const rng = createSeededRng(2026);
+  const seen = new Set<number>();
+  for (let i = 0; i < 80; i++) {
+    const t = generateTimerTargetMs(rng);
+    assert.ok(t >= 5000 && t <= 10000);
+    assert.equal(t % 1000, 0);
+    seen.add(t);
+  }
+  // Should cover all 6 integer targets {5000, 6000, 7000, 8000, 9000, 10000}
+  assert.equal(seen.size, 6);
+
+  // Legacy match without timerTargetMs falls back cleanly to 5000ms
+  assert.equal(getMatchTimerTargetMs(null), 5000);
+  assert.equal(getMatchTimerTargetMs({ timerTargetMs: undefined }), 5000);
+  assert.equal(getMatchTimerTargetMs({ timerTargetMs: 8000 }), 8000);
+  assert.equal(getTimerAutoStopMs(8000), 15000);
+  assert.equal(getTimerAutoStopMs(10000), 17000);
+});
+
+test('All 5 active mini-games enforce per-game overall deadlines and resolve unsubmitted players on timeout', () => {
+  const rng = createSeededRng(5050);
+  const ids = ['stu_1', 'stu_2'];
+  const names = { stu_1: 'あおい', stu_2: 'りく' };
+  const expectedDeadlines: Array<[MiniGameType, number]> = [
+    [MiniGameType.UNIQUE_CARD, 15_000],
+    [MiniGameType.QUICK_DRAW, 25_000],
+    [MiniGameType.CHICKEN_STOP, 30_000],
+    [MiniGameType.TIMER_STOP, 30_000],
+    [MiniGameType.ODD_ONE_OUT, 45_000],
+  ];
+
+  for (const [gameType, expectedMs] of expectedDeadlines) {
+    const battle = createTournamentBattle({
+      battleId: `B_DL_${gameType}`,
+      round: 1,
+      targetSeatId: 'R1C1',
+      targetSeatLabel: '1-1',
+      participantIds: ids,
+      participantNames: names,
+      rpsTimeLimitSec: 30,
+      gameType,
+      nowMs: 10_000,
+      rng,
+    });
+    const match = battle.matches[0];
+    assert.equal(
+      (match.deadlineMs ?? 0) - 10_000,
+      expectedMs,
+      `Expected ${gameType} deadline to be ${expectedMs}ms`,
+    );
+
+    // Partial submission (only stu_1 submits) resolves cleanly when timedOut: true
+    const choice: BattleChoice = {
+      id: `ch_${gameType}`,
+      battleId: battle.battleId,
+      matchId: match.matchId,
+      subRound: 1,
+      studentId: 'stu_1',
+      uid: 'u1',
+      cardNumber: gameType === MiniGameType.UNIQUE_CARD ? 4 : null,
+      chickenTenths: gameType === MiniGameType.CHICKEN_STOP ? 880 : null,
+      elapsedMs:
+        gameType === MiniGameType.TIMER_STOP
+          ? getMatchTimerTargetMs(match)
+          : gameType === MiniGameType.QUICK_DRAW
+            ? 260
+            : gameType === MiniGameType.ODD_ONE_OUT
+              ? 8200
+              : null,
+      memoryScore: gameType === MiniGameType.ODD_ONE_OUT ? 5 : null,
+      submittedAtMs: 12_000,
+    };
+
+    const timedOutRes = resolveActiveBattleMatch({
+      battle,
+      match,
+      choices: [choice],
+      participantNames: names,
+      timedOut: true,
+      rpsTimeLimitSec: 30,
+      nowMs: 10_000 + expectedMs + 1000,
+      rng,
+    });
+    assert.equal(timedOutRes.outcome, 'COMPLETED');
+    assert.equal(timedOutRes.updatedMatch.winnerId, 'stu_1');
+  }
+});
+
+
+test('TIMER_STOP randomizes integer target between 5s and 10s, supports legacy 5000ms fallback, and computes dynamic auto-stop', () => {
+  const rng = createSeededRng(2026);
+  const seen = new Set<number>();
+  for (let i = 0; i < 80; i++) {
+    const t = generateTimerTargetMs(rng);
+    assert.ok(t >= 5000 && t <= 10000);
+    assert.equal(t % 1000, 0);
+    seen.add(t);
+  }
+  // Should cover all 6 integer targets {5000, 6000, 7000, 8000, 9000, 10000}
+  assert.equal(seen.size, 6);
+
+  // Legacy match without timerTargetMs falls back cleanly to 5000ms
+  assert.equal(getMatchTimerTargetMs(null), 5000);
+  assert.equal(getMatchTimerTargetMs({ timerTargetMs: undefined }), 5000);
+  assert.equal(getMatchTimerTargetMs({ timerTargetMs: 8000 }), 8000);
+  assert.equal(getTimerAutoStopMs(8000), 15000);
+  assert.equal(getTimerAutoStopMs(10000), 17000);
+});
+
+test('All 5 active mini-games enforce per-game overall deadlines and resolve unsubmitted players on timeout', () => {
+  const rng = createSeededRng(5050);
+  const ids = ['stu_1', 'stu_2'];
+  const names = { stu_1: 'あおい', stu_2: 'りく' };
+  const expectedDeadlines: Array<[MiniGameType, number]> = [
+    [MiniGameType.UNIQUE_CARD, 15_000],
+    [MiniGameType.QUICK_DRAW, 25_000],
+    [MiniGameType.CHICKEN_STOP, 30_000],
+    [MiniGameType.TIMER_STOP, 30_000],
+    [MiniGameType.ODD_ONE_OUT, 45_000],
+  ];
+
+  for (const [gameType, expectedMs] of expectedDeadlines) {
+    const battle = createTournamentBattle({
+      battleId: `B_DL_${gameType}`,
+      round: 1,
+      targetSeatId: 'R1C1',
+      targetSeatLabel: '1-1',
+      participantIds: ids,
+      participantNames: names,
+      rpsTimeLimitSec: 30,
+      gameType,
+      nowMs: 10_000,
+      rng,
+    });
+    const match = battle.matches[0];
+    assert.equal(
+      (match.deadlineMs ?? 0) - 10_000,
+      expectedMs,
+      `Expected ${gameType} deadline to be ${expectedMs}ms`,
+    );
+
+    // Partial submission (only stu_1 submits) resolves cleanly when timedOut: true
+    const choice: BattleChoice = {
+      id: `ch_${gameType}`,
+      battleId: battle.battleId,
+      matchId: match.matchId,
+      subRound: 1,
+      studentId: 'stu_1',
+      uid: 'u1',
+      cardNumber: gameType === MiniGameType.UNIQUE_CARD ? 4 : null,
+      chickenTenths: gameType === MiniGameType.CHICKEN_STOP ? 880 : null,
+      elapsedMs:
+        gameType === MiniGameType.TIMER_STOP
+          ? getMatchTimerTargetMs(match)
+          : gameType === MiniGameType.QUICK_DRAW
+            ? 260
+            : gameType === MiniGameType.ODD_ONE_OUT
+              ? 8200
+              : null,
+      memoryScore: gameType === MiniGameType.ODD_ONE_OUT ? 5 : null,
+      submittedAtMs: 12_000,
+    };
+
+    const timedOutRes = resolveActiveBattleMatch({
+      battle,
+      match,
+      choices: [choice],
+      participantNames: names,
+      timedOut: true,
+      rpsTimeLimitSec: 30,
+      nowMs: 10_000 + expectedMs + 1000,
+      rng,
+    });
+    assert.equal(timedOutRes.outcome, 'COMPLETED');
+    assert.equal(timedOutRes.updatedMatch.winnerId, 'stu_1');
+  }
+});
+
+
 
 

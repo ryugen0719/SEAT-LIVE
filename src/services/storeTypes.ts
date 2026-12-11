@@ -1,8 +1,10 @@
 import {
   AbsentSeatPolicy,
   AttendanceStatus,
+  BattleCheer,
   BattleChoice,
   BattleChoicePayload,
+  CheerType,
   Classroom,
   ClassStudent,
   EventParticipant,
@@ -25,6 +27,7 @@ export interface EventBundle {
   assignments: SeatAssignment[];
   preferences: SeatPreference[];
   choices: BattleChoice[];
+  cheers: BattleCheer[];
 }
 
 export interface CreateClassInput {
@@ -145,7 +148,11 @@ export interface SeatLiveRepository {
   ): Promise<string>;
   removeSelfEntryParticipant(eventId: string, studentId: string): Promise<void>;
   startCheckIn(eventId: string): Promise<void>;
-  startPreferenceRound(eventId: string, round: RoundNumber): Promise<void>;
+  startPreferenceRound(
+    eventId: string,
+    round: RoundNumber,
+    nextMiniGameMode?: MiniGameMode,
+  ): Promise<void>;
   closePreferenceRound(
     eventId: string,
     round: RoundNumber,
@@ -183,6 +190,14 @@ export interface SeatLiveRepository {
     studentId: string,
     studentUid: string,
     payload: BattleChoicePayload,
+  ): Promise<void>;
+  submitBattleCheer(
+    eventId: string,
+    battleId: string,
+    round: RoundNumber,
+    studentId: string,
+    studentUid: string,
+    cheerType: CheerType,
   ): Promise<void>;
 
   // Optional Demo-only helpers (never present in Firebase mode)

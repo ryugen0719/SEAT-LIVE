@@ -71,6 +71,10 @@ service cloud.firestore {
         'BATTLE_2',
         'PREFERENCE_3',
         'BATTLE_3',
+        'PREFERENCE_4',
+        'BATTLE_4',
+        'PREFERENCE_5',
+        'BATTLE_5',
         'FINAL_REVIEW',
         'COMPLETED',
         'CANCELLED'
@@ -111,10 +115,12 @@ service cloud.firestore {
     function isValidRoundMiniGames(rmg) {
       return rmg is map
         && rmg.keys().hasAll(['round1', 'round2', 'round3'])
-        && rmg.keys().hasOnly(['round1', 'round2', 'round3'])
+        && rmg.keys().hasOnly(['round1', 'round2', 'round3', 'round4', 'round5'])
         && isValidMiniGameMode(rmg.round1)
         && isValidMiniGameMode(rmg.round2)
-        && isValidMiniGameMode(rmg.round3);
+        && isValidMiniGameMode(rmg.round3)
+        && (!('round4' in rmg) || isValidMiniGameMode(rmg.round4))
+        && (!('round5' in rmg) || isValidMiniGameMode(rmg.round5));
     }
 
     function isValidRegistrationMode(m) {
@@ -181,14 +187,14 @@ service cloud.firestore {
         && data.hostUid is string && data.hostUid == request.auth.uid && isValidId(data.hostUid)
         && isValidJoinCode(data.joinCode)
         && isValidEventStatus(data.status)
-        && data.round is int && data.round >= 0 && data.round <= 3
+        && data.round is int && data.round >= 0 && data.round <= 5
         && data.rows is int && data.rows >= 1 && data.rows <= 12
         && data.cols is int && data.cols >= 1 && data.cols <= 12
         && data.absentSeatPolicy in ['ALL_OPEN', 'LOCK_SPECIFIC']
         && (!('registrationMode' in data) || isValidRegistrationMode(data.registrationMode))
         && (!('miniGameMode' in data) || isValidMiniGameMode(data.miniGameMode))
         && (!('roundMiniGames' in data) || isValidRoundMiniGames(data.roundMiniGames))
-        && (!('maxRounds' in data) || (data.maxRounds is int && data.maxRounds >= 1 && data.maxRounds <= 3))
+        && (!('maxRounds' in data) || (data.maxRounds is int && data.maxRounds >= 1 && data.maxRounds <= 5))
         && (!('maxConsecutiveDraws' in data) || (data.maxConsecutiveDraws is int && data.maxConsecutiveDraws >= 1 && data.maxConsecutiveDraws <= 5))
         && data.preferenceTimeLimitSec is int && data.preferenceTimeLimitSec >= 15 && data.preferenceTimeLimitSec <= 600
         && data.rpsTimeLimitSec is int && data.rpsTimeLimitSec >= 10 && data.rpsTimeLimitSec <= 120
@@ -207,7 +213,8 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'studentId', 'displayName', 'studentNumber', 'attendance',
           'uid', 'participantStatus', 'reconnectRequestedUid',
-          'hasSubmittedRound1', 'hasSubmittedRound2', 'hasSubmittedRound3', 'updatedAt'
+          'hasSubmittedRound1', 'hasSubmittedRound2', 'hasSubmittedRound3',
+          'hasSubmittedRound4', 'hasSubmittedRound5', 'updatedAt'
         ])
         && isValidId(data.studentId)
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40
@@ -219,6 +226,8 @@ service cloud.firestore {
         && data.hasSubmittedRound1 is bool
         && data.hasSubmittedRound2 is bool
         && (!('hasSubmittedRound3' in data) || data.hasSubmittedRound3 is bool)
+        && (!('hasSubmittedRound4' in data) || data.hasSubmittedRound4 is bool)
+        && (!('hasSubmittedRound5' in data) || data.hasSubmittedRound5 is bool)
         && data.updatedAt is timestamp;
     }
 
@@ -243,7 +252,7 @@ service cloud.firestore {
         && data.keys().hasOnly(['studentId', 'uid', 'round', 'seatId', 'submittedAt'])
         && isValidId(data.studentId)
         && data.uid is string && data.uid == request.auth.uid && isValidId(data.uid)
-        && data.round is int && (data.round == 1 || data.round == 2 || data.round == 3)
+        && data.round is int && data.round >= 1 && data.round <= 5
         && isValidId(data.seatId) && data.seatId.size() <= 32
         && data.submittedAt is timestamp;
     }
@@ -259,7 +268,7 @@ service cloud.firestore {
           'matches', 'updatedAt'
         ])
         && isValidId(data.battleId) && data.battleId.size() <= 64
-        && data.round is int && (data.round == 1 || data.round == 2 || data.round == 3)
+        && data.round is int && data.round >= 1 && data.round <= 5
         && isValidId(data.targetSeatId) && data.targetSeatId.size() <= 32
         && data.targetSeatLabel is string && data.targetSeatLabel.size() >= 1 && data.targetSeatLabel.size() <= 20
         && (!('gameType' in data) || isValidMiniGameType(data.gameType))
@@ -284,7 +293,7 @@ service cloud.firestore {
         && isValidId(data.studentId)
         && data.uid is string && data.uid == request.auth.uid && isValidId(data.uid)
         && (!('hand' in data) || data.hand == null || data.hand in ['ROCK', 'PAPER', 'SCISSORS'])
-        && (!('cardNumber' in data) || data.cardNumber == null || (data.cardNumber is int && data.cardNumber >= 1 && data.cardNumber <= 6))
+        && (!('cardNumber' in data) || data.cardNumber == null || (data.cardNumber is int && data.cardNumber >= 1 && data.cardNumber <= 8))
         && (!('elapsedMs' in data) || data.elapsedMs == null || (data.elapsedMs is int && data.elapsedMs >= 50 && data.elapsedMs <= 60000))
         && (!('memoryScore' in data) || data.memoryScore == null || (data.memoryScore is int && data.memoryScore >= 0 && data.memoryScore <= 5))
         && (!('chickenTenths' in data) || data.chickenTenths == null || (data.chickenTenths is int && data.chickenTenths >= 0 && data.chickenTenths <= 1300))
@@ -296,6 +305,22 @@ service cloud.firestore {
           ('chickenTenths' in data && data.chickenTenths != null)
         )
         && data.submittedAt is timestamp;
+    }
+
+    function isValidBattleCheer(data) {
+      return data.keys().hasAll([
+          'battleId', 'round', 'studentId', 'uid', 'cheerType', 'cheerCount', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'battleId', 'round', 'studentId', 'uid', 'cheerType', 'cheerCount', 'updatedAt'
+        ])
+        && isValidId(data.battleId) && data.battleId.size() <= 64
+        && data.round is int && data.round >= 1 && data.round <= 5
+        && isValidId(data.studentId)
+        && data.uid is string && data.uid == request.auth.uid && isValidId(data.uid)
+        && data.cheerType in ['CLAP', 'FIRE', 'HEART', 'WOW']
+        && data.cheerCount is int && data.cheerCount >= 1 && data.cheerCount <= 20
+        && data.updatedAt is timestamp;
     }
 
     function isValidAssignment(data) {
@@ -499,6 +524,8 @@ service cloud.firestore {
               && incoming().hasSubmittedRound1 == false
               && incoming().hasSubmittedRound2 == false
               && (!('hasSubmittedRound3' in incoming()) || incoming().hasSubmittedRound3 == false)
+              && (!('hasSubmittedRound4' in incoming()) || incoming().hasSubmittedRound4 == false)
+              && (!('hasSubmittedRound5' in incoming()) || incoming().hasSubmittedRound5 == false)
             )
           );
 
@@ -524,7 +551,8 @@ service cloud.firestore {
               && incoming().attendance == existing().attendance
               && incoming().diff(existing()).affectedKeys().hasOnly([
                 'uid', 'participantStatus', 'reconnectRequestedUid',
-                'hasSubmittedRound1', 'hasSubmittedRound2', 'hasSubmittedRound3', 'updatedAt'
+                'hasSubmittedRound1', 'hasSubmittedRound2', 'hasSubmittedRound3',
+                'hasSubmittedRound4', 'hasSubmittedRound5', 'updatedAt'
               ])
             ) ||
             // Tier 2a: Student initial join
@@ -558,7 +586,8 @@ service cloud.firestore {
               && incoming().attendance == existing().attendance
               && incoming().uid == existing().uid
               && incoming().diff(existing()).affectedKeys().hasOnly([
-                'hasSubmittedRound1', 'hasSubmittedRound2', 'hasSubmittedRound3', 'updatedAt'
+                'hasSubmittedRound1', 'hasSubmittedRound2', 'hasSubmittedRound3',
+                'hasSubmittedRound4', 'hasSubmittedRound5', 'updatedAt'
               ])
             )
           );
@@ -640,7 +669,9 @@ service cloud.firestore {
           && (
             (incoming().round == 1 && getEvent(eventId).data.status == 'PREFERENCE_1') ||
             (incoming().round == 2 && getEvent(eventId).data.status == 'PREFERENCE_2') ||
-            (incoming().round == 3 && getEvent(eventId).data.status == 'PREFERENCE_3')
+            (incoming().round == 3 && getEvent(eventId).data.status == 'PREFERENCE_3') ||
+            (incoming().round == 4 && getEvent(eventId).data.status == 'PREFERENCE_4') ||
+            (incoming().round == 5 && getEvent(eventId).data.status == 'PREFERENCE_5')
           )
           && exists(/databases/$(database)/documents/events/$(eventId)/participants/$(incoming().studentId))
           && get(/databases/$(database)/documents/events/$(eventId)/participants/$(incoming().studentId)).data.uid == request.auth.uid
@@ -666,7 +697,9 @@ service cloud.firestore {
           && (
             (existing().round == 1 && getEvent(eventId).data.status == 'PREFERENCE_1') ||
             (existing().round == 2 && getEvent(eventId).data.status == 'PREFERENCE_2') ||
-            (existing().round == 3 && getEvent(eventId).data.status == 'PREFERENCE_3')
+            (existing().round == 3 && getEvent(eventId).data.status == 'PREFERENCE_3') ||
+            (existing().round == 4 && getEvent(eventId).data.status == 'PREFERENCE_4') ||
+            (existing().round == 5 && getEvent(eventId).data.status == 'PREFERENCE_5')
           );
 
         allow delete: if false;
@@ -724,7 +757,7 @@ service cloud.firestore {
             && isValidBattleChoice(incoming())
             && incoming().battleId == battleId
             && incoming().submittedAt == request.time
-            && getEvent(eventId).data.status in ['BATTLE_1', 'BATTLE_2', 'BATTLE_3']
+            && getEvent(eventId).data.status in ['BATTLE_1', 'BATTLE_2', 'BATTLE_3', 'BATTLE_4', 'BATTLE_5']
             && exists(/databases/$(database)/documents/events/$(eventId)/battles/$(battleId))
             && get(/databases/$(database)/documents/events/$(eventId)/battles/$(battleId)).data.status != 'COMPLETED'
             && exists(/databases/$(database)/documents/events/$(eventId)/participants/$(incoming().studentId))
@@ -767,6 +800,50 @@ service cloud.firestore {
           && isValidId(studentId)
           && isEventHost(eventId)
           && getEvent(eventId).data.status == 'FINAL_REVIEW';
+      }
+
+      // -----------------------------------------------------------------------
+      // 3g. Battle Cheers (Live Positive Spectator Reactions; No Predictions)
+      // -----------------------------------------------------------------------
+      match /cheers/{cheerId} {
+        allow get: if isSignedIn() && isValidId(eventId) && isValidId(cheerId);
+        allow list: if isSignedIn() && isValidId(eventId);
+
+        allow create: if isSignedIn()
+          && isValidId(eventId)
+          && isValidId(cheerId)
+          && isValidBattleCheer(incoming())
+          && cheerId == (incoming().battleId + '_' + incoming().studentId)
+          && incoming().cheerCount == 1
+          && incoming().updatedAt == request.time
+          && getEvent(eventId).data.status in ['BATTLE_1', 'BATTLE_2', 'BATTLE_3', 'BATTLE_4', 'BATTLE_5']
+          && exists(/databases/$(database)/documents/events/$(eventId)/battles/$(incoming().battleId))
+          && get(/databases/$(database)/documents/events/$(eventId)/battles/$(incoming().battleId)).data.status != 'COMPLETED'
+          && exists(/databases/$(database)/documents/events/$(eventId)/participants/$(incoming().studentId))
+          && get(/databases/$(database)/documents/events/$(eventId)/participants/$(incoming().studentId)).data.uid == request.auth.uid
+          && get(/databases/$(database)/documents/events/$(eventId)/participants/$(incoming().studentId)).data.attendance == 'PRESENT';
+
+        allow update: if isSignedIn()
+          && isValidId(eventId)
+          && isValidId(cheerId)
+          && isValidBattleCheer(incoming())
+          && cheerId == (incoming().battleId + '_' + incoming().studentId)
+          && incoming().battleId == existing().battleId
+          && incoming().round == existing().round
+          && incoming().studentId == existing().studentId
+          && incoming().cheerCount == existing().cheerCount + 1
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'cheerType', 'cheerCount', 'uid', 'updatedAt'
+          ])
+          && getEvent(eventId).data.status in ['BATTLE_1', 'BATTLE_2', 'BATTLE_3', 'BATTLE_4', 'BATTLE_5']
+          && exists(/databases/$(database)/documents/events/$(eventId)/battles/$(incoming().battleId))
+          && get(/databases/$(database)/documents/events/$(eventId)/battles/$(incoming().battleId)).data.status != 'COMPLETED'
+          && exists(/databases/$(database)/documents/events/$(eventId)/participants/$(incoming().studentId))
+          && get(/databases/$(database)/documents/events/$(eventId)/participants/$(incoming().studentId)).data.uid == request.auth.uid
+          && get(/databases/$(database)/documents/events/$(eventId)/participants/$(incoming().studentId)).data.attendance == 'PRESENT';
+
+        allow delete: if false;
       }
     }
   }

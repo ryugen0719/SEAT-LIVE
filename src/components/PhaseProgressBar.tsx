@@ -1,35 +1,56 @@
 import { Check } from 'lucide-react';
-import { EVENT_STATUS_LABELS, EventStatus, RoundNumber } from '../engine/types';
+import {
+  EVENT_STATUS_LABELS,
+  EventStatus,
+  getCurrentRoundNumber,
+  isBattleStatus,
+  isPreferenceStatus,
+  RoundNumber,
+} from '../engine/types';
 
 export interface PhaseStepDef {
   status: EventStatus;
   shortLabel: string;
 }
 
-export function getPhaseSteps(maxRounds: RoundNumber = 3, currentStatus?: EventStatus): PhaseStepDef[] {
-  const effectiveRounds: RoundNumber =
-    currentStatus === EventStatus.PREFERENCE_3 || currentStatus === EventStatus.BATTLE_3
-      ? 3
-      : currentStatus === EventStatus.PREFERENCE_2 || currentStatus === EventStatus.BATTLE_2
-        ? (Math.max(2, maxRounds) as RoundNumber)
-        : maxRounds;
+export function getPhaseSteps(
+  maxRounds: RoundNumber = 3,
+  currentStatus?: EventStatus,
+): PhaseStepDef[] {
+  const activeRound: RoundNumber =
+    currentStatus && (isPreferenceStatus(currentStatus) || isBattleStatus(currentStatus))
+      ? getCurrentRoundNumber(currentStatus)
+      : 1;
+  const effectiveRounds = Math.max(maxRounds, activeRound) as RoundNumber;
 
   const steps: PhaseStepDef[] = [
     { status: EventStatus.SETUP, shortLabel: '準備' },
-    { status: EventStatus.CHECK_IN, shortLabel: '参加受付' },
+    { status: EventStatus.CHECK_IN, shortLabel: '受付' },
     { status: EventStatus.PREFERENCE_1, shortLabel: '第1希望' },
-    { status: EventStatus.BATTLE_1, shortLabel: '争奪戦1' },
+    { status: EventStatus.BATTLE_1, shortLabel: '争奪1' },
   ];
   if (effectiveRounds >= 2) {
     steps.push(
       { status: EventStatus.PREFERENCE_2, shortLabel: '第2希望' },
-      { status: EventStatus.BATTLE_2, shortLabel: '争奪戦2' },
+      { status: EventStatus.BATTLE_2, shortLabel: '争奪2' },
     );
   }
   if (effectiveRounds >= 3) {
     steps.push(
       { status: EventStatus.PREFERENCE_3, shortLabel: '第3希望' },
-      { status: EventStatus.BATTLE_3, shortLabel: '争奪戦3' },
+      { status: EventStatus.BATTLE_3, shortLabel: '争奪3' },
+    );
+  }
+  if (effectiveRounds >= 4) {
+    steps.push(
+      { status: EventStatus.PREFERENCE_4, shortLabel: '第4希望' },
+      { status: EventStatus.BATTLE_4, shortLabel: '争奪4' },
+    );
+  }
+  if (effectiveRounds >= 5) {
+    steps.push(
+      { status: EventStatus.PREFERENCE_5, shortLabel: '第5希望' },
+      { status: EventStatus.BATTLE_5, shortLabel: '争奪5' },
     );
   }
   steps.push(
@@ -51,12 +72,6 @@ export function getPhaseStepIndex(
   );
 }
 
-function getGridColsClass(count: number): string {
-  if (count === 6) return 'grid-cols-6';
-  if (count === 8) return 'grid-cols-8';
-  return 'grid-cols-10';
-}
-
 interface Props {
   status: EventStatus;
   maxRounds?: RoundNumber;
@@ -75,20 +90,23 @@ export function PhaseProgressBar({ status, maxRounds = 3, variant = 'default' }:
   const steps = getPhaseSteps(maxRounds, status);
   const currentIdx = getPhaseStepIndex(status, steps);
   const progressPct = Math.round(((currentIdx + 1) / steps.length) * 100);
-  const gridColsClass = getGridColsClass(steps.length);
+  const gridStyle = { gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` };
 
   if (variant === 'mobile') {
     return (
-      <div className="w-full space-y-1.5" aria-label={`現在の進行状況: ${EVENT_STATUS_LABELS[status]}`}>
+      <div
+        className="w-full space-y-1.5"
+        aria-label={`現在の進行状況: ${EVENT_STATUS_LABELS[status]}`}
+      >
         <div className="flex items-center justify-between text-xs">
-          <span className="font-bold text-[#00B894]">
+          <span className="font-bold text-[#007D63]">
             ステップ {currentIdx + 1}/{steps.length}：{EVENT_STATUS_LABELS[status]}
           </span>
-          <span className="font-mono tabular-nums text-[11px] font-semibold text-[#7A90A6]">
+          <span className="font-mono tabular-nums text-[11px] font-semibold text-[#576E85]">
             {progressPct}%
           </span>
         </div>
-        <div className={`grid ${gridColsClass} gap-1`} aria-hidden="true">
+        <div className="grid gap-1" style={gridStyle} aria-hidden="true">
           {steps.map((step, idx) => {
             const isPast = idx < currentIdx;
             const isCurrent = idx === currentIdx;
@@ -97,9 +115,9 @@ export function PhaseProgressBar({ status, maxRounds = 3, variant = 'default' }:
                 key={step.status}
                 className={`h-2 rounded-full transition-colors ${
                   isCurrent
-                    ? 'bg-[#00B894]'
+                    ? 'bg-[#007D63]'
                     : isPast
-                      ? 'bg-[#00B894]/45'
+                      ? 'bg-[#007D63]/45'
                       : 'bg-[#D6F0FF]'
                 }`}
               />
@@ -116,7 +134,7 @@ export function PhaseProgressBar({ status, maxRounds = 3, variant = 'default' }:
         className="w-full flex items-center gap-3"
         aria-label={`現在の進行状況: ${EVENT_STATUS_LABELS[status]}`}
       >
-        <div className={`grid ${gridColsClass} gap-1.5 flex-1 min-w-0`}>
+        <div className="grid gap-1.5 flex-1 min-w-0" style={gridStyle}>
           {steps.map((step, idx) => {
             const isPast = idx < currentIdx;
             const isCurrent = idx === currentIdx;
@@ -125,19 +143,19 @@ export function PhaseProgressBar({ status, maxRounds = 3, variant = 'default' }:
                 <div
                   className={`h-2 rounded-full transition-colors ${
                     isCurrent
-                      ? 'bg-[#00B894]'
+                      ? 'bg-[#007D63]'
                       : isPast
-                        ? 'bg-[#00B894]/45'
+                        ? 'bg-[#007D63]/45'
                         : 'bg-[#D6F0FF]'
                   }`}
                 />
                 <span
-                  className={`text-[10px] sm:text-[11px] text-center truncate leading-none ${
+                  className={`text-[11px] text-center truncate leading-none ${
                     isCurrent
-                      ? 'font-extrabold text-[#00B894]'
+                      ? 'font-extrabold text-[#007D63]'
                       : isPast
                         ? 'font-medium text-[#4A627A]'
-                        : 'text-[#7A90A6]'
+                        : 'text-[#576E85]'
                   }`}
                 >
                   {step.shortLabel}
@@ -146,7 +164,7 @@ export function PhaseProgressBar({ status, maxRounds = 3, variant = 'default' }:
             );
           })}
         </div>
-        <span className="font-mono tabular-nums text-xs font-bold text-[#7A90A6] shrink-0">
+        <span className="font-mono tabular-nums text-xs font-bold text-[#576E85] shrink-0">
           {currentIdx + 1}/{steps.length}
         </span>
       </div>
@@ -162,13 +180,13 @@ export function PhaseProgressBar({ status, maxRounds = 3, variant = 'default' }:
           <span className="font-bold text-[#10243E]">
             進行フェーズ：{EVENT_STATUS_LABELS[status]}
           </span>
-          <span className="font-mono tabular-nums font-semibold text-[#7A90A6]">
-            STEP {currentIdx + 1} / {steps.length}
+          <span className="font-mono tabular-nums font-semibold text-[#576E85] whitespace-nowrap">
+            ステップ {currentIdx + 1} / {steps.length}
           </span>
         </div>
       )}
 
-      <div className={`grid ${gridColsClass} gap-1 sm:gap-1.5`}>
+      <div className="grid gap-1 sm:gap-1.5" style={gridStyle}>
         {steps.map((step, idx) => {
           const isPast = idx < currentIdx;
           const isCurrent = idx === currentIdx;
@@ -177,21 +195,21 @@ export function PhaseProgressBar({ status, maxRounds = 3, variant = 'default' }:
               <div
                 className={`rounded-full transition-colors ${isCompact ? 'h-2' : 'h-2.5'} ${
                   isCurrent
-                    ? 'bg-[#00B894]'
+                    ? 'bg-[#007D63]'
                     : isPast
-                      ? 'bg-[#00B894]/45'
+                      ? 'bg-[#007D63]/45'
                       : 'bg-[#D6F0FF]'
                 }`}
               />
               <div
                 className={`flex items-center justify-center gap-0.5 truncate text-center ${
-                  isCompact ? 'text-[10px]' : 'text-[10px] sm:text-xs'
+                  isCompact ? 'text-[11px]' : 'text-[11px] sm:text-xs'
                 } ${
                   isCurrent
-                    ? 'font-bold text-[#00B894]'
+                    ? 'font-bold text-[#007D63]'
                     : isPast
                       ? 'font-medium text-[#4A627A]'
-                      : 'text-[#7A90A6]'
+                      : 'text-[#576E85]'
                 }`}
               >
                 {isPast && <Check className="w-3 h-3 shrink-0 hidden md:inline" />}

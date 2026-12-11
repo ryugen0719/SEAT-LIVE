@@ -19,6 +19,7 @@ interface Props {
   battle: SeatBattle;
   myStudentId: string;
   myChoices: BattleChoice[];
+  participantNames?: Record<string, string>;
   onSubmitChoice: (
     matchId: string,
     subRound: number,
@@ -26,7 +27,13 @@ interface Props {
   ) => Promise<void>;
 }
 
-export function StudentBattleArena({ battle, myStudentId, myChoices, onSubmitChoice }: Props) {
+export function StudentBattleArena({
+  battle,
+  myStudentId,
+  myChoices,
+  participantNames,
+  onSubmitChoice,
+}: Props) {
   const gameType = battle.gameType ?? MiniGameType.UNIQUE_CARD;
   const submittedKeysRef = useRef<Set<string>>(new Set());
 
@@ -50,6 +57,7 @@ export function StudentBattleArena({ battle, myStudentId, myChoices, onSubmitCho
         battle={battle}
         myStudentId={myStudentId}
         myChoices={myChoices}
+        participantNames={participantNames}
         onSubmitChicken={(matchId, subRound, chickenTenths) =>
           safeSubmit(matchId, subRound, { chickenTenths })
         }
@@ -63,6 +71,7 @@ export function StudentBattleArena({ battle, myStudentId, myChoices, onSubmitCho
         battle={battle}
         myStudentId={myStudentId}
         myChoices={myChoices}
+        participantNames={participantNames}
         onSubmitCard={(matchId, subRound, cardNumber) =>
           safeSubmit(matchId, subRound, { cardNumber })
         }
@@ -76,6 +85,7 @@ export function StudentBattleArena({ battle, myStudentId, myChoices, onSubmitCho
         battle={battle}
         myStudentId={myStudentId}
         myChoices={myChoices}
+        participantNames={participantNames}
         onSubmitTime={(matchId, subRound, elapsedMs) =>
           safeSubmit(matchId, subRound, { elapsedMs })
         }
@@ -89,6 +99,7 @@ export function StudentBattleArena({ battle, myStudentId, myChoices, onSubmitCho
         battle={battle}
         myStudentId={myStudentId}
         myChoices={myChoices}
+        participantNames={participantNames}
         onSubmitReaction={(matchId, subRound, elapsedMs) =>
           safeSubmit(matchId, subRound, { elapsedMs })
         }
@@ -102,6 +113,7 @@ export function StudentBattleArena({ battle, myStudentId, myChoices, onSubmitCho
         battle={battle}
         myStudentId={myStudentId}
         myChoices={myChoices}
+        participantNames={participantNames}
         onSubmitOddOneOut={(matchId, subRound, memoryScore, elapsedMs) =>
           safeSubmit(matchId, subRound, { memoryScore, elapsedMs })
         }

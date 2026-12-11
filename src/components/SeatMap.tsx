@@ -79,35 +79,20 @@ function getCellDimensions(size: SeatMapSize, rows: number): string {
   switch (size) {
     case 'projector-full':
       if (rows >= 7) {
-        return 'min-h-[70px] lg:min-h-[76px] xl:min-h-[82px] px-2 pt-4 pb-1.5 rounded-2xl';
+        return 'min-h-[70px] lg:min-h-[76px] xl:min-h-[82px] px-2.5 pt-6 pb-2';
       }
       if (rows === 6) {
-        return 'min-h-[80px] lg:min-h-[88px] xl:min-h-[96px] px-2 pt-4 pb-1.5 rounded-2xl';
+        return 'min-h-[80px] lg:min-h-[88px] xl:min-h-[96px] px-2.5 pt-6 pb-2';
       }
-      return 'min-h-[86px] sm:min-h-[96px] lg:min-h-[106px] xl:min-h-[114px] px-2 pt-5 pb-2 rounded-2xl';
+      return 'min-h-[86px] sm:min-h-[96px] lg:min-h-[106px] xl:min-h-[114px] px-3 pt-7 pb-2.5';
     case 'projector':
-      return 'min-h-[76px] lg:min-h-[84px] xl:min-h-[92px] px-2 pt-4 pb-1.5 rounded-2xl';
+      return 'min-h-[76px] lg:min-h-[84px] xl:min-h-[92px] px-2.5 pt-6 pb-2';
     case 'teacher-large':
-      return 'min-h-[74px] sm:min-h-[86px] lg:min-h-[96px] xl:min-h-[104px] px-2 pt-5 pb-2 rounded-2xl';
+      return 'min-h-[74px] sm:min-h-[86px] lg:min-h-[96px] xl:min-h-[104px] px-2.5 pt-6 pb-2';
     case 'mobile-touch':
-      return 'min-h-[62px] sm:min-h-[72px] px-1 pt-4 pb-1.5 rounded-2xl';
+      return 'min-h-[62px] sm:min-h-[72px] px-2 pt-5 pb-2';
     default:
-      return 'min-h-[52px] sm:min-h-[66px] px-1.5 pt-4 pb-1.5 rounded-xl';
-  }
-}
-
-function getGridGap(size: SeatMapSize, rows: number): string {
-  switch (size) {
-    case 'projector-full':
-      return rows >= 7 ? 'gap-2 lg:gap-2.5' : 'gap-2.5 lg:gap-3.5';
-    case 'projector':
-      return 'gap-2.5 xl:gap-3';
-    case 'teacher-large':
-      return 'gap-2.5 sm:gap-3 lg:gap-3.5';
-    case 'mobile-touch':
-      return 'gap-2 sm:gap-2.5';
-    default:
-      return 'gap-2 sm:gap-2.5';
+      return 'min-h-[54px] sm:min-h-[68px] px-2 pt-5 pb-2';
   }
 }
 
@@ -146,7 +131,6 @@ export function SeatMap({
 
   const nameTypography = getNameTypography(size, cols, rows);
   const cellDimensions = getCellDimensions(size, rows);
-  const gridGap = getGridGap(size, rows);
 
   const hasAnyActiveBattle =
     (contestedSeatIds != null && contestedSeatIds.size > 0) ||
@@ -154,449 +138,435 @@ export function SeatMap({
       Object.values(battleInfoBySeat).some((b) => b.status === 'active'));
 
   const blackboardBlock = (
-    <div className={`${flipView ? 'mt-4' : 'mb-4'} flex flex-col items-center`}>
-      {flipView && (
-        <div
-          className={`mb-1.5 rounded-lg bg-[#F3E6CE] flex items-center justify-center ${
-            isProjector ? 'w-28 h-6' : 'w-22 h-5'
-          }`}
-        >
-          <span className="text-[11px] font-bold text-[#785A34]">教 卓</span>
-        </div>
-      )}
-      <div
-        className={`w-full bg-[#0E5A52] text-white rounded-2xl text-center shadow-[0_4px_14px_rgba(15,76,70,0.22)] ${
-          size === 'projector-full'
-            ? 'max-w-2xl py-2.5 px-6'
-            : isProjector
-              ? 'max-w-xl py-2.5 px-5'
-              : 'max-w-md py-2 px-4'
+    <div
+      className={`w-full rounded-xl bg-[#0E5A52] text-white px-4 flex items-center justify-between gap-3 ${
+        flipView ? 'mt-3' : 'mb-3'
+      } ${isProjector ? 'py-2.5' : 'py-2'}`}
+    >
+      <span
+        className={`font-display font-bold tracking-[0.2em] whitespace-nowrap ${
+          isProjector ? 'text-sm sm:text-base' : 'text-xs'
         }`}
       >
-        <span
-          className={`font-display font-bold tracking-[0.28em] ${
-            isProjector ? 'text-sm sm:text-base' : 'text-xs sm:text-sm'
-          }`}
-        >
-          黒 板{flipView ? '（教卓側から見た配置）' : ''}
-        </span>
-      </div>
-      {!flipView && (
-        <div
-          className={`mt-1.5 rounded-lg bg-[#F3E6CE] flex items-center justify-center ${
-            isProjector ? 'w-28 h-6' : 'w-22 h-5'
-          }`}
-        >
-          <span className="text-[11px] font-bold text-[#785A34]">教 卓</span>
-        </div>
-      )}
+        黒板{flipView ? '（教卓側からの視点）' : '（教室前方）'}
+      </span>
+      <span className="text-[11px] font-medium text-white/80 tabular-nums whitespace-nowrap">
+        教卓 · {cols}列×{rows}行
+      </span>
     </div>
   );
 
+  const needsMobileScroll = !isProjector && cols >= 7;
+  const gridMinWidthStyle = needsMobileScroll ? { minWidth: `${cols * 58}px` } : undefined;
+
   return (
     <div className="w-full" data-testid="classroom-seat-map">
-      <div className="rounded-3xl bg-[#EAF7FF] p-3 sm:p-4 lg:p-5">
-        {/* Blackboard & Lectern at top (student view) */}
+      <div className="rounded-2xl bg-[#E9F3FA] border border-[#10243E]/[0.07] p-2.5 sm:p-4">
+        {/* Blackboard at top (student view) */}
         {!flipView && blackboardBlock}
 
-        {/* Optional subtle column guides */}
-        {showColumnGuides && (
-          <div
-            className={`grid w-full mb-1.5 ${gridGap}`}
-            style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
-            aria-hidden="true"
-          >
-            {colIndices.map((c) => (
+        <div className={needsMobileScroll ? 'overflow-x-auto pb-1 -mx-1 px-1' : ''}>
+          <div style={gridMinWidthStyle}>
+            {/* Optional column guides */}
+            {showColumnGuides && (
               <div
-                key={`col-guide-${c}`}
-                className="text-center font-mono tabular-nums text-[11px] font-bold text-[#7A90A6]"
+                className="grid w-full mb-1.5 gap-1.5 sm:gap-2"
+                style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
+                aria-hidden="true"
               >
-                {c + 1}列
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* Seat Grid — High-Contrast Classroom Desks with Unmistakable Battle Spotlights */}
-        <div
-          className={`grid w-full ${gridGap}`}
-          style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
-          role="grid"
-          aria-label="教室座席表"
-        >
-          {rowIndices.map((r, rOrder) =>
-            colIndices.map((c, cOrder) => {
-              const seat = seatByCoord.get(`${r}_${c}`);
-              if (!seat) {
-                return (
+                {colIndices.map((c) => (
                   <div
-                    key={`${r}_${c}`}
-                    className={isLargeView ? 'min-h-[76px]' : 'min-h-[52px]'}
-                  />
-                );
-              }
-
-              const isMyAssignedSeat =
-                myStudentId != null && seat.assignedStudentId === myStudentId;
-              const isAssigned = seat.assignedStudentId !== null;
-              const isSelected = selectedSeatId === seat.seatId;
-              const isSubmitted = submittedSeatId === seat.seatId;
-              const battleOverlay = battleInfoBySeat?.[seat.seatId];
-              const isActiveBattle =
-                battleOverlay?.status === 'active' ||
-                (!isAssigned && (contestedSeatIds?.has(seat.seatId) ?? false));
-              const isCompletedBattle = battleOverlay?.status === 'completed' && isAssigned;
-              const isFocused = focusedSeatId === seat.seatId;
-              const prefCount = preferenceCountBySeat?.[seat.seatId] ?? 0;
-
-              let canClick = false;
-              let clickHandler: (() => void) | undefined;
-
-              if (!disabled && onSelectSeat) {
-                if (mode === 'teacher-setup') {
-                  canClick = true;
-                  clickHandler = () => onSelectSeat(seat);
-                } else if (mode === 'student-select') {
-                  if (seat.enabled && !isAssigned) {
-                    canClick = true;
-                    clickHandler = () => onSelectSeat(seat);
-                  }
-                } else if (mode === 'teacher-adjust') {
-                  if (seat.enabled && !isAssigned) {
-                    canClick = true;
-                    clickHandler = () => onSelectSeat(seat);
-                  }
-                }
-              }
-
-              // Allow clicking battling or recently decided battle seats to focus/inspect them on projector/teacher map
-              if (!canClick && !disabled && onFocusSeat && (isActiveBattle || isCompletedBattle)) {
-                canClick = true;
-                clickHandler = () => onFocusSeat(seat.seatId);
-              }
-
-              // Soda Pop Toy Party tactile desk tiles (color + bottom lip + icon/text dual coding)
-              let cellStyle =
-                'bg-white text-[#10243E] shadow-[0_3px_0_#CFE3F2,0_2px_6px_rgba(16,36,62,0.05)] hover:bg-[#F4FAFF]';
-              let statusText = '空き';
-
-              if (!seat.enabled) {
-                cellStyle = 'bg-[#E4EEF5] text-[#7A90A6]';
-                statusText = '使用不可';
-              } else if (isMyAssignedSeat) {
-                cellStyle =
-                  'bg-[#00B894] text-white shadow-[0_4px_0_#008A6E,0_8px_18px_rgba(0,184,148,0.28)]';
-                statusText = '自分の席';
-              } else if (isActiveBattle) {
-                cellStyle = isFocused
-                  ? 'bg-[#FF6B00] text-white ring-4 ring-[#FFD000] shadow-[0_5px_0_#CC5200,0_10px_24px_rgba(255,107,0,0.42)] z-10'
-                  : 'bg-[#FFF4BF] text-[#9A3D00] ring-2 ring-[#FF6B00] shadow-[0_4px_0_#FF6B00,0_6px_14px_rgba(255,107,0,0.18)] hover:bg-[#FFE875]';
-                statusText = battleOverlay
-                  ? `バトル中 ${battleOverlay.contenderCount}名`
-                  : 'バトル中';
-              } else if (isAssigned) {
-                cellStyle =
-                  mode === 'student-select'
-                    ? 'bg-[#E4EEF5] text-[#7A90A6]'
-                    : isFocused
-                      ? 'bg-[#00B894] text-white ring-4 ring-[#6FF5D8] shadow-[0_4px_0_#008A6E,0_8px_20px_rgba(0,184,148,0.34)] z-10'
-                      : isCompletedBattle
-                        ? 'bg-[#D2FAEE] text-[#10243E] ring-2 ring-[#00B894] shadow-[0_3px_0_#7AEAD0]'
-                        : 'bg-[#D2FAEE] text-[#10243E] shadow-[0_2px_0_#A3EEDB]';
-                statusText = isCompletedBattle ? 'バトル勝利で確定' : '確定済み';
-              } else if (isSelected) {
-                cellStyle =
-                  'bg-[#0095FF] text-white shadow-[0_4px_0_#006BC2,0_8px_18px_rgba(0,149,255,0.32)]';
-                statusText = '選択中';
-              } else if (isSubmitted) {
-                cellStyle =
-                  'bg-[#D6F0FF] text-[#005EA8] ring-2 ring-[#0095FF] shadow-[0_3px_0_#7CC8FF]';
-                statusText = '希望提出済み';
-              }
-
-              const ariaParts = [`座席 ${seat.label}`, statusText];
-              if (isAssigned && seat.assignedStudentName && mode !== 'student-select') {
-                ariaParts.push(seat.assignedStudentName);
-              }
-              if (isActiveBattle && battleOverlay) {
-                ariaParts.push(
-                  MINI_GAME_SHORT_LABELS[battleOverlay.gameType],
-                  `${battleOverlay.submittedCount}/${battleOverlay.totalCount}完了`,
-                );
-              }
-              if (mode === 'teacher-setup') {
-                ariaParts.push(
-                  seat.enabled ? 'クリックで使用不可にする' : 'クリックで使用可能にする',
-                );
-              }
-
-              const showStudentName =
-                seat.enabled &&
-                (isMyAssignedSeat || (isAssigned && mode !== 'student-select'));
-
-              const nameLines = showStudentName
-                ? splitStudentName(seat.assignedStudentName ?? (isMyAssignedSeat ? '自分の席' : ''))
-                : null;
-
-              const shouldAnimateReveal =
-                revealAnimation && !prefersReducedMotion && showStudentName;
-              const staggerDelay = Math.min(0.45, (rOrder * cols + cOrder) * 0.012);
-
-              const cellContent = (
-                <>
-                  {/* Top-left coordinate label */}
-                  <span
-                    className={`absolute top-1.5 left-2 font-mono tabular-nums font-bold leading-none ${
-                      size === 'projector-full'
-                        ? 'text-[11px] sm:text-xs'
-                        : isLargeView
-                          ? 'text-[10px] sm:text-[11px]'
-                          : 'text-[9px] sm:text-[10px]'
-                    } ${
-                      isMyAssignedSeat || isSelected || (isFocused && (isActiveBattle || isAssigned))
-                        ? 'text-white/85'
-                        : isSubmitted
-                          ? 'text-[#005EA8]'
-                          : isActiveBattle
-                            ? 'text-[#9A3D00]'
-                            : isAssigned && mode !== 'student-select'
-                              ? 'text-[#006B56]/80'
-                              : 'text-[#7A90A6]'
-                    }`}
+                    key={`col-guide-${c}`}
+                    className="text-left px-2 tabular-nums text-[11px] font-bold text-[#4A627A]"
                   >
-                    {seat.label}
-                  </span>
+                    {c + 1}列
+                  </div>
+                ))}
+              </div>
+            )}
 
-                  {/* Top-right contextual cue */}
-                  {mode === 'teacher-live' && prefCount > 0 && !isAssigned && !isActiveBattle && (
-                    <span
-                      className={`absolute top-1.5 right-2 font-mono tabular-nums font-extrabold text-[#0095FF] leading-none ${
-                        isLargeView ? 'text-xs' : 'text-[10px]'
-                      }`}
-                    >
-                      {prefCount}名
-                    </span>
-                  )}
+            {/* Classroom Seat Grid */}
+            <div
+              className="grid w-full gap-1.5 sm:gap-2"
+              style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}
+              role="grid"
+              aria-label="教室座席表"
+            >
+              {rowIndices.map((r, rOrder) =>
+                colIndices.map((c, cOrder) => {
+                  const seat = seatByCoord.get(`${r}_${c}`);
+                  if (!seat) {
+                    return (
+                      <div
+                        key={`${r}_${c}`}
+                        className={`rounded-xl bg-[#DCE8F2]/60 ${isLargeView ? 'min-h-[76px]' : 'min-h-[54px]'}`}
+                      />
+                    );
+                  }
 
-                  {isActiveBattle && battleOverlay && (
-                    <span
-                      className={`absolute top-1.5 right-1.5 font-mono tabular-nums font-extrabold leading-none rounded-md px-1 py-0.5 ${
-                        isLargeView ? 'text-[10px] sm:text-[11px]' : 'text-[9px]'
-                      } ${
-                        isFocused
-                          ? 'bg-white/20 text-white'
-                          : 'bg-[#FF6B00] text-white'
-                      }`}
-                    >
-                      {battleOverlay.submittedCount}/{battleOverlay.totalCount}
-                    </span>
-                  )}
+                  const isMyAssignedSeat =
+                    myStudentId != null && seat.assignedStudentId === myStudentId;
+                  const isAssigned = seat.assignedStudentId !== null;
+                  const isSelected = selectedSeatId === seat.seatId;
+                  const isSubmitted = submittedSeatId === seat.seatId;
+                  const battleOverlay = battleInfoBySeat?.[seat.seatId];
+                  const isActiveBattle =
+                    battleOverlay?.status === 'active' ||
+                    (!isAssigned && (contestedSeatIds?.has(seat.seatId) ?? false));
+                  const isCompletedBattle = battleOverlay?.status === 'completed' && isAssigned;
+                  const isFocused = focusedSeatId === seat.seatId;
+                  const prefCount = preferenceCountBySeat?.[seat.seatId] ?? 0;
 
-                  {isCompletedBattle && !isFocused && mode !== 'student-select' && (
-                    <span
-                      className="absolute top-1.5 right-1.5 text-[#00B894]"
-                      title="バトルで決定"
-                      aria-hidden="true"
-                    >
-                      <Trophy className={isLargeView ? 'w-3.5 h-3.5' : 'w-3 h-3'} />
-                    </span>
-                  )}
+                  let canClick = false;
+                  let clickHandler: (() => void) | undefined;
 
-                  {isSelected && (
-                    <span className="absolute top-1.5 right-2 text-white" aria-hidden="true">
-                      <Check className="w-3.5 h-3.5 stroke-[3]" />
-                    </span>
-                  )}
+                  if (!disabled && onSelectSeat) {
+                    if (mode === 'teacher-setup') {
+                      canClick = true;
+                      clickHandler = () => onSelectSeat(seat);
+                    } else if (mode === 'student-select') {
+                      if (seat.enabled && !isAssigned) {
+                        canClick = true;
+                        clickHandler = () => onSelectSeat(seat);
+                      }
+                    } else if (mode === 'teacher-adjust') {
+                      if (seat.enabled && !isAssigned) {
+                        canClick = true;
+                        clickHandler = () => onSelectSeat(seat);
+                      }
+                    }
+                  }
 
-                  {isMyAssignedSeat && mode === 'student-result' && (
-                    <span className="absolute top-1.5 right-2 text-[9px] font-bold text-[#FFD000] leading-none">
-                      自分
-                    </span>
-                  )}
+                  if (!canClick && !disabled && onFocusSeat && (isActiveBattle || isCompletedBattle)) {
+                    canClick = true;
+                    clickHandler = () => onFocusSeat(seat.seatId);
+                  }
 
-                  {/* Centerpiece: Huge Student Name OR High-Visibility Battle Callout */}
-                  <div className="w-full flex flex-col items-center justify-center text-center">
-                    {!seat.enabled ? (
+                  // Vivid Pop Classroom Seat States
+                  let cellStyle =
+                    'bg-white text-[#10243E] hover:bg-[#EAF7FF] shadow-[0_1px_4px_rgba(16,36,62,0.06)]';
+                  let statusText = '空き';
+
+                  if (!seat.enabled) {
+                    cellStyle = 'bg-[#DCE7F0]/75 text-[#576E85] border border-dashed border-[#A5BCD0]';
+                    statusText = '使用不可';
+                  } else if (isMyAssignedSeat) {
+                    cellStyle =
+                      'bg-[#007D63] text-white shadow-[0_6px_16px_rgba(0,125,99,0.26)]';
+                    statusText = '自分の席';
+                  } else if (isActiveBattle) {
+                    cellStyle = isFocused
+                      ? 'bg-[#C94A00] text-white shadow-[0_6px_16px_rgba(201,74,0,0.28)] z-10'
+                      : 'bg-[#FFE985] text-[#9A3D00] hover:bg-[#FFD95A] shadow-[0_3px_10px_rgba(201,74,0,0.14)]';
+                    statusText = battleOverlay
+                      ? `バトル中 ${battleOverlay.contenderCount}名`
+                      : 'バトル中';
+                  } else if (isAssigned) {
+                    cellStyle =
+                      mode === 'student-select'
+                        ? 'bg-[#DFF8F0]/70 text-[#4A627A]'
+                        : isFocused
+                          ? 'bg-[#0070C9] text-white shadow-[0_6px_16px_rgba(0,112,201,0.25)] z-10'
+                          : isCompletedBattle
+                            ? 'bg-[#DFF8F0] text-[#10243E] ring-1 ring-inset ring-[#007D63]/35'
+                            : 'bg-[#DFF8F0] text-[#10243E]';
+                    statusText = isCompletedBattle ? 'バトル勝利で確定' : '確定済み';
+                  } else if (isSelected) {
+                    cellStyle =
+                      'bg-[#0070C9] text-white shadow-[0_6px_16px_rgba(0,112,201,0.25)]';
+                    statusText = '選択中';
+                  } else if (isSubmitted) {
+                    cellStyle =
+                      'bg-[#EAF7FF] text-[#005EA8] ring-1.5 ring-inset ring-[#0070C9]';
+                    statusText = '希望提出済み';
+                  }
+
+                  const ariaParts = [`座席 ${seat.label}`, statusText];
+                  if (isAssigned && seat.assignedStudentName && mode !== 'student-select') {
+                    ariaParts.push(seat.assignedStudentName);
+                  }
+                  if (isActiveBattle && battleOverlay) {
+                    ariaParts.push(
+                      MINI_GAME_SHORT_LABELS[battleOverlay.gameType],
+                      `${battleOverlay.submittedCount}/${battleOverlay.totalCount}完了`,
+                    );
+                  }
+                  if (mode === 'teacher-setup') {
+                    ariaParts.push(
+                      seat.enabled ? 'クリックで使用不可にする' : 'クリックで使用可能にする',
+                    );
+                  }
+
+                  const showStudentName =
+                    seat.enabled &&
+                    (isMyAssignedSeat || (isAssigned && mode !== 'student-select'));
+
+                  const nameLines = showStudentName
+                    ? splitStudentName(seat.assignedStudentName ?? (isMyAssignedSeat ? '自分の席' : ''))
+                    : null;
+
+                  const shouldAnimateReveal =
+                    revealAnimation && !prefersReducedMotion && showStudentName;
+                  const staggerDelay = Math.min(0.42, (rOrder * cols + cOrder) * 0.011);
+
+                  const isDarkCell =
+                    isMyAssignedSeat ||
+                    isSelected ||
+                    (isActiveBattle && isFocused) ||
+                    (isFocused && isAssigned);
+
+                  const cellContent = (
+                    <>
+                      {/* Top-left tabular coordinate */}
                       <span
-                        className={`font-semibold text-[#7A90A6] ${
-                          isLargeView ? 'text-xs sm:text-sm' : 'text-[10px]'
+                        className={`absolute top-1.5 left-2 font-mono tabular-nums font-bold leading-none ${
+                          size === 'projector-full' ? 'text-[11px] sm:text-xs' : 'text-[11px]'
+                        } ${
+                          isDarkCell
+                            ? 'text-white/80'
+                            : isActiveBattle
+                              ? 'text-[#9A3D00]/80'
+                              : isSubmitted
+                                ? 'text-[#0070C9]'
+                                : isAssigned
+                                  ? 'text-[#006B56]/80'
+                                  : 'text-[#576E85]'
                         }`}
                       >
-                        使用不可
+                        {seat.label}
                       </span>
-                    ) : isActiveBattle ? (
-                      <div className="w-full flex flex-col items-center justify-center gap-0.5">
+
+                      {/* Top-right contextual indicator */}
+                      {mode === 'teacher-live' && prefCount > 0 && !isAssigned && !isActiveBattle && (
                         <span
-                          className={`inline-flex items-center justify-center gap-1 font-extrabold leading-tight ${
-                            isFocused ? 'text-white' : 'text-[#9A3D00]'
-                          } ${
-                            size === 'projector-full'
-                              ? 'text-sm sm:text-base xl:text-lg'
-                              : isLargeView
-                                ? 'text-xs sm:text-sm xl:text-base'
-                                : 'text-[10px] sm:text-xs'
+                          className={`absolute top-1.5 right-2 font-mono tabular-nums font-bold text-[#0070C9] leading-none ${
+                            isLargeView ? 'text-xs' : 'text-[11px]'
                           }`}
                         >
-                          <Swords
-                            className={
-                              isLargeView ? 'w-4 h-4 shrink-0' : 'w-3 h-3 shrink-0'
-                            }
-                          />
-                          <span className="whitespace-nowrap">
-                            {battleOverlay
-                              ? `${battleOverlay.contenderCount}名バトル`
-                              : 'バトル中'}
-                          </span>
+                          {prefCount}名
                         </span>
-                        {battleOverlay && isLargeView && (
+                      )}
+
+                      {isActiveBattle && battleOverlay && (
+                        <span
+                          className={`absolute top-1.5 right-1.5 font-mono tabular-nums font-bold leading-none px-1.5 py-0.5 rounded-md text-[11px] ${
+                            isFocused
+                              ? 'bg-white/20 text-white'
+                              : 'bg-white/90 text-[#9A3D00]'
+                          }`}
+                        >
+                          {battleOverlay.submittedCount}/{battleOverlay.totalCount}
+                        </span>
+                      )}
+
+                      {isCompletedBattle && !isFocused && mode !== 'student-select' && (
+                        <span
+                          className="absolute top-1.5 right-2 text-[#006B56]"
+                          title="バトルで決定"
+                          aria-hidden="true"
+                        >
+                          <Trophy className={isLargeView ? 'w-3.5 h-3.5' : 'w-3 h-3'} />
+                        </span>
+                      )}
+
+                      {isSelected && (
+                        <span className="absolute top-1.5 right-2 text-white" aria-hidden="true">
+                          <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                        </span>
+                      )}
+
+                      {isMyAssignedSeat && mode === 'student-result' && (
+                        <span className="absolute top-1.5 right-2 text-[11px] font-bold text-[#FFF4BF] leading-none">
+                          自分
+                        </span>
+                      )}
+
+                      {/* Left-aligned content */}
+                      <div className="w-full flex flex-col items-start justify-end text-left">
+                        {!seat.enabled ? (
                           <span
-                            className={`text-[10px] sm:text-[11px] font-bold truncate max-w-full leading-tight ${
-                              isFocused ? 'text-white/90' : 'text-[#D95800]'
+                            className={`font-medium text-[#576E85] whitespace-nowrap ${
+                              isLargeView ? 'text-xs sm:text-sm' : 'text-[11px]'
                             }`}
                           >
-                            {MINI_GAME_SHORT_LABELS[battleOverlay.gameType]}
+                            使用不可
+                          </span>
+                        ) : isActiveBattle ? (
+                          <div className="w-full flex flex-col items-start gap-0.5">
+                            <span
+                              className={`inline-flex items-center gap-1 font-bold leading-tight ${
+                                isFocused ? 'text-white' : 'text-[#9A3D00]'
+                              } ${
+                                size === 'projector-full'
+                                  ? 'text-sm sm:text-base xl:text-lg'
+                                  : isLargeView
+                                    ? 'text-xs sm:text-sm xl:text-base'
+                                    : 'text-[11px] sm:text-xs'
+                              }`}
+                            >
+                              <Swords
+                                className={
+                                  isLargeView ? 'w-4 h-4 shrink-0' : 'w-3 h-3 shrink-0'
+                                }
+                              />
+                              <span className="whitespace-nowrap">
+                                {battleOverlay
+                                  ? `${battleOverlay.contenderCount}名`
+                                  : '争奪'}
+                              </span>
+                            </span>
+                            {battleOverlay && isLargeView && (
+                              <span
+                                className={`text-[11px] font-semibold truncate max-w-full leading-tight ${
+                                  isFocused ? 'text-white/85' : 'text-[#9A3D00]/80'
+                                }`}
+                              >
+                                {MINI_GAME_SHORT_LABELS[battleOverlay.gameType]}
+                              </span>
+                            )}
+                          </div>
+                        ) : showStudentName && nameLines ? (
+                          <span
+                            className={`block w-full font-bold tracking-tight ${nameTypography} ${
+                              isDarkCell ? 'text-white' : 'text-[#10243E]'
+                            }`}
+                          >
+                            <span className="block truncate">{nameLines.primary}</span>
+                            {nameLines.secondary && (
+                              <span className="block truncate">{nameLines.secondary}</span>
+                            )}
+                          </span>
+                        ) : isAssigned && mode === 'student-select' ? (
+                          <span className="text-[11px] sm:text-xs font-medium text-[#4A627A] whitespace-nowrap">
+                            確定済
+                          </span>
+                        ) : isSelected ? (
+                          <span className="text-xs sm:text-sm font-bold tracking-tight whitespace-nowrap">
+                            選択中
+                          </span>
+                        ) : isSubmitted ? (
+                          <span className="text-[11px] sm:text-xs font-bold text-[#005EA8] whitespace-nowrap">
+                            希望済
+                          </span>
+                        ) : (
+                          <span
+                            className={`font-medium text-[#576E85] whitespace-nowrap ${
+                              isLargeView
+                                ? 'text-xs sm:text-sm'
+                                : isMobileTouch
+                                  ? 'text-[11px]'
+                                  : 'text-[11px] sm:text-xs'
+                            }`}
+                          >
+                            {mode === 'teacher-setup'
+                              ? '有効'
+                              : isMobileTouch && mode === 'student-select'
+                                ? '選択可'
+                                : isLargeView
+                                  ? '空席'
+                                  : '選択可'}
                           </span>
                         )}
                       </div>
-                    ) : showStudentName && nameLines ? (
-                      <span
-                        className={`block w-full font-extrabold tracking-tight ${nameTypography} ${
-                          isMyAssignedSeat || isFocused ? 'text-white' : 'text-[#10243E]'
-                        }`}
-                      >
-                        <span className="block truncate">{nameLines.primary}</span>
-                        {nameLines.secondary && (
-                          <span className="block truncate">{nameLines.secondary}</span>
+
+                      {mode !== 'student-select' &&
+                        isAssigned &&
+                        seat.assignmentType === AssignmentType.TEACHER_ADJUST && (
+                          <span className="sr-only">先生による調整</span>
                         )}
-                      </span>
-                    ) : isAssigned && mode === 'student-select' ? (
-                      <span className="text-[10px] sm:text-xs font-semibold text-[#7A90A6]">
-                        確定済
-                      </span>
-                    ) : isSelected ? (
-                      <span className="text-xs sm:text-sm font-extrabold tracking-tight">
-                        選択中
-                      </span>
-                    ) : isSubmitted ? (
-                      <span className="text-[11px] sm:text-xs font-extrabold text-[#005EA8]">
-                        希望済
-                      </span>
-                    ) : (
-                      <span
-                        className={`font-medium text-[#7A90A6] ${
-                          isLargeView
-                            ? 'text-xs sm:text-sm'
-                            : isMobileTouch
-                              ? 'text-[11px] text-[#4A627A]'
-                              : 'text-[10px] sm:text-xs'
-                        }`}
+                    </>
+                  );
+
+                  const sharedClassName = `relative rounded-xl flex items-end justify-start transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#0070C9] ${cellStyle} ${cellDimensions} ${
+                    canClick ? 'pressable cursor-pointer' : 'cursor-default'
+                  }`;
+
+                  if (shouldAnimateReveal) {
+                    return (
+                      <motion.button
+                        key={seat.seatId}
+                        type="button"
+                        disabled={!canClick}
+                        onClick={() => canClick && clickHandler?.()}
+                        aria-label={ariaParts.join(' ')}
+                        aria-pressed={isSelected || isFocused || undefined}
+                        initial={{ opacity: 0, transform: 'scale(0.95) translateY(5px)' }}
+                        animate={{ opacity: 1, transform: 'scale(1) translateY(0px)' }}
+                        transition={{
+                          type: 'spring',
+                          duration: 0.42,
+                          bounce: 0.22,
+                          delay: staggerDelay,
+                        }}
+                        className={sharedClassName}
                       >
-                        {mode === 'teacher-setup'
-                          ? '有効'
-                          : isMobileTouch && mode === 'student-select'
-                            ? '選択可'
-                            : isLargeView
-                              ? '空席'
-                              : '選択可'}
-                      </span>
-                    )}
-                  </div>
+                        {cellContent}
+                      </motion.button>
+                    );
+                  }
 
-                  {mode !== 'student-select' &&
-                    isAssigned &&
-                    seat.assignmentType === AssignmentType.TEACHER_ADJUST && (
-                      <span className="sr-only">先生による調整</span>
-                    )}
-                </>
-              );
-
-              const sharedClassName = `relative flex items-center justify-center transition-all focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0095FF] ${cellStyle} ${cellDimensions} ${
-                canClick ? 'cursor-pointer active:scale-[0.96]' : 'cursor-default'
-              }`;
-
-              if (shouldAnimateReveal) {
-                return (
-                  <motion.button
-                    key={seat.seatId}
-                    type="button"
-                    disabled={!canClick}
-                    onClick={() => canClick && clickHandler?.()}
-                    aria-label={ariaParts.join(' ')}
-                    aria-pressed={isSelected || isFocused || undefined}
-                    initial={{ opacity: 0, scale: 0.92, y: 6 }}
-                    animate={{ opacity: 1, scale: 1, y: 0 }}
-                    transition={{
-                      duration: 0.28,
-                      delay: staggerDelay,
-                      ease: [0.22, 1, 0.36, 1],
-                    }}
-                    className={sharedClassName}
-                  >
-                    {cellContent}
-                  </motion.button>
-                );
-              }
-
-              return (
-                <button
-                  key={seat.seatId}
-                  type="button"
-                  disabled={!canClick}
-                  onClick={() => canClick && clickHandler?.()}
-                  aria-label={ariaParts.join(' ')}
-                  aria-pressed={isSelected || isFocused || undefined}
-                  className={sharedClassName}
-                >
-                  {cellContent}
-                </button>
-              );
-            }),
-          )}
+                  return (
+                    <button
+                      key={seat.seatId}
+                      type="button"
+                      disabled={!canClick}
+                      onClick={() => canClick && clickHandler?.()}
+                      aria-label={ariaParts.join(' ')}
+                      aria-pressed={isSelected || isFocused || undefined}
+                      className={sharedClassName}
+                    >
+                      {cellContent}
+                    </button>
+                  );
+                }),
+              )}
+            </div>
+          </div>
         </div>
 
-        {/* Blackboard & Lectern at bottom (teacher lectern view) */}
+        {/* Blackboard at bottom (teacher lectern view) */}
         {flipView && blackboardBlock}
       </div>
 
-      {/* Legend (high-contrast swatches + explicit text labels) */}
+      {/* Classroom Legend */}
       <div
-        className={`mt-3.5 flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-[#4A627A] ${
-          isProjector ? 'text-xs sm:text-sm font-semibold' : 'text-xs font-medium'
+        className={`mt-3 flex flex-wrap items-center justify-start gap-x-5 gap-y-1.5 text-[#4A627A] ${
+          isProjector ? 'text-xs sm:text-sm font-medium' : 'text-xs font-medium'
         }`}
       >
-        <span className="inline-flex items-center gap-1.5">
-          <span className="w-3.5 h-3.5 rounded-md bg-white shadow-[0_1px_3px_rgba(16,36,62,0.18)] inline-block" />
+        <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+          <span className="w-3 h-3 rounded-xs bg-white border border-[#10243E]/15 inline-block" />
           {isLargeView ? '空席' : '選択可能'}
         </span>
         {mode === 'student-select' && (
           <>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-3.5 h-3.5 rounded-md bg-[#0095FF] inline-block" />
+            <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+              <span className="w-3 h-3 rounded-xs bg-[#0070C9] inline-block" />
               選択中
             </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-3.5 h-3.5 rounded-md bg-[#D6F0FF] ring-1 ring-[#0095FF]/60 inline-block" />
+            <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+              <span className="w-3 h-3 rounded-xs bg-[#EAF7FF] border border-[#0070C9] inline-block" />
               希望提出済
             </span>
           </>
         )}
-        <span className="inline-flex items-center gap-1.5">
-          <span className="w-3.5 h-3.5 rounded-md bg-[#D2FAEE] inline-block" />
+        <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+          <span className="w-3 h-3 rounded-xs bg-[#DFF8F0] border border-[#007D63]/20 inline-block" />
           確定済み
         </span>
         {hasAnyActiveBattle && (
-          <span className="inline-flex items-center gap-1.5 text-[#9A3D00] font-bold">
-            <span className="w-3.5 h-3.5 rounded-md bg-[#FFF4BF] ring-2 ring-[#FF6B00] inline-block" />
+          <span className="inline-flex items-center gap-1.5 text-[#9A3D00] font-bold whitespace-nowrap">
+            <span className="w-3 h-3 rounded-xs bg-[#FFE985] border border-[#C94A00]/30 inline-block" />
             バトル中（タップで注目）
           </span>
         )}
-        <span className="inline-flex items-center gap-1.5">
-          <span className="w-3.5 h-3.5 rounded-md bg-[#E4EEF5] inline-block" />
+        <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+          <span className="w-3 h-3 rounded-xs bg-[#DCE7F0] border border-dashed border-[#A5BCD0] inline-block" />
           使用不可
         </span>
         {(mode === 'student-select' || mode === 'student-result') && (
-          <span className="inline-flex items-center gap-1.5">
-            <span className="w-3.5 h-3.5 rounded-md bg-[#00B894] inline-block" />
+          <span className="inline-flex items-center gap-1.5 text-[#006B56] font-bold whitespace-nowrap">
+            <span className="w-3 h-3 rounded-xs bg-[#007D63] inline-block" />
             自分の確定席
           </span>
         )}

@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { CheckCircle2, Eye, Play, Sparkles, Trophy, XCircle } from 'lucide-react';
+import { CheckCircle2, Eye, Play, Trophy, XCircle } from 'lucide-react';
 import {
   BattleChoice,
   BattleStatus,
@@ -9,6 +9,7 @@ import {
   SCHEMA_LIMITS,
   SeatBattle,
 } from '../../engine/types';
+import { useReadyAutoStart } from '../../hooks/useReadyAutoStart';
 import { computeCloseMarginCallout, getGodRecordBadge } from '../../utils/battleReveal';
 import {
   playConfirmSound,
@@ -17,9 +18,10 @@ import {
   playWrongBuzzSound,
 } from '../../utils/sound';
 import { CountdownTimer } from '../CountdownTimer';
-import { MemoryIconGlyph } from '../MemoryIconBadge';
+import { MEMORY_ICON_META, MemoryIconGlyph } from '../MemoryIconBadge';
 import {
   BattleRevealCurtain,
+  BattleRivalStrip,
   GodRecordBadgeChip,
   useBattleRevealDrama,
 } from './BattleRevealOverlay';
@@ -28,6 +30,7 @@ interface Props {
   battle: SeatBattle;
   myStudentId: string;
   myChoices: BattleChoice[];
+  participantNames?: Record<string, string>;
   onSubmitOddOneOut: (
     matchId: string,
     subRound: number,
@@ -38,22 +41,26 @@ interface Props {
 
 type QuizPhase = 'READY' | 'QUIZ' | 'SUBMITTED';
 
-const STAGE_BADGES = [
-  '第1問・ウォーミングアップ',
-  '第2問・スピード本番',
-  '第3問・決勝ステージ！',
+const STAGE_META = [
+  { title: '第1問・カラー導入', hint: '色も形も違う1つをタップ' },
+  { title: '第2問・スピード', hint: '広がった盤面から違う1つをタップ' },
+  { title: '第3問・シルエット', hint: '同色の中から違う形をタップ' },
+  { title: '第4問・5×5探索', hint: '25マスから違う形を見つけよう' },
+  { title: '第5問・決勝', hint: '反転・そっくり25マスの最終決戦' },
 ] as const;
 
 export function StudentOddOneOutBattle({
   battle,
   myStudentId,
   myChoices,
+  participantNames,
   onSubmitOddOneOut,
 }: Props) {
   const prefersReducedMotion = useReducedMotion();
   const [phase, setPhase] = useState<QuizPhase>('READY');
   const [questionIdx, setQuestionIdx] = useState(0);
   const [mistakeCount, setMistakeCount] = useState(0);
+  const [liveElapsedMs, setLiveElapsedMs] = useState(0);
   const [wrongFlash, setWrongFlash] = useState<{ index: number; key: number } | null>(null);
   const [correctFlashIndex, setCorrectFlashIndex] = useState<number | null>(null);
   const [localRawMs, setLocalRawMs] = useState<number | null>(null);
@@ -61,7 +68,6 @@ export function StudentOddOneOutBattle({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Lock puzzle, start time, and mistake count into refs so Firestore snapshots NEVER reset progress
   const lockedPuzzleRef = useRef<OddOneOutPuzzle | null>(null);
   const startPerfRef = useRef<number | null>(null);
   const mistakeCountRef = useRef(0);
@@ -97,6 +103,7 @@ export function StudentOddOneOutBattle({
     setPhase('READY');
     setQuestionIdx(0);
     setMistakeCount(0);
+    setLiveElapsedMs(0);
     setWrongFlash(null);
     setCorrectFlashIndex(null);
     setLocalRawMs(null);
@@ -117,13 +124,24 @@ export function StudentOddOneOutBattle({
   }, [battle.battleId, activeMatchId, activeSubRound]);
 
   useEffect(() => {
+    if (phase !== 'QUIZ') return;
+    const id = window.setInterval(() => {
+      if (startPerfRef.current !== null) {
+        const penalty = mistakeCountRef.current * SCHEMA_LIMITS.ODD_ONE_OUT_PENALTY_MS;
+        setLiveElapsedMs(Math.round(performance.now() - startPerfRef.current) + penalty);
+      }
+    }, 50);
+    return () => window.clearInterval(id);
+  }, [phase]);
+
+  useEffect(() => {
     return () => {
       if (advanceTimerRef.current !== null) window.clearTimeout(advanceTimerRef.current);
       if (wrongTimerRef.current !== null) window.clearTimeout(wrongTimerRef.current);
     };
   }, []);
 
-  const handleStart = () => {
+  const handleStart = useCallback(() => {
     if (!incomingPuzzle || phase !== 'READY' || mySubmittedChoice) return;
     playTapSound();
     lockedPuzzleRef.current = incomingPuzzle;
@@ -131,12 +149,27 @@ export function StudentOddOneOutBattle({
     mistakeCountRef.current = 0;
     advancingRef.current = false;
     setMistakeCount(0);
+    setLiveElapsedMs(0);
     setQuestionIdx(0);
     setWrongFlash(null);
     setCorrectFlashIndex(null);
     setError(null);
     setPhase('QUIZ');
-  };
+  }, [incomingPuzzle, phase, mySubmittedChoice]);
+
+  const readyActive =
+    battle.status === BattleStatus.IN_PROGRESS &&
+    Boolean(activeMatch) &&
+    Boolean(incomingPuzzle) &&
+    phase === 'READY' &&
+    !mySubmittedChoice &&
+    !submitting;
+
+  const autoStartSec = useReadyAutoStart({
+    active: readyActive,
+    resetKey: `${battle.battleId}_${activeMatchId ?? ''}_${activeSubRound}`,
+    onAutoStart: handleStart,
+  });
 
   const handleTileTap = async (cellIdx: number) => {
     const puzzle = lockedPuzzleRef.current ?? incomingPuzzle;
@@ -145,7 +178,6 @@ export function StudentOddOneOutBattle({
     const currentQ = puzzle.questions[questionIdx];
     if (!currentQ) return;
 
-    // WRONG TILE => +0.5s penalty & stay on current question until real odd tile is found!
     if (cellIdx !== currentQ.oddIndex) {
       playWrongBuzzSound();
       mistakeCountRef.current += 1;
@@ -160,7 +192,6 @@ export function StudentOddOneOutBattle({
       return;
     }
 
-    // CORRECT TILE!
     advancingRef.current = true;
     setWrongFlash(null);
     setCorrectFlashIndex(cellIdx);
@@ -172,11 +203,10 @@ export function StudentOddOneOutBattle({
         setCorrectFlashIndex(null);
         setQuestionIdx((prev) => prev + 1);
         advancingRef.current = false;
-      }, 190);
+      }, 170);
       return;
     }
 
-    // Finished all 3 questions! Submit score = 3 and effective time = rawMs + mistakes * 500ms
     const rawElapsedMs =
       startPerfRef.current !== null
         ? Math.max(SCHEMA_LIMITS.TIMER_MIN_MS, Math.round(performance.now() - startPerfRef.current))
@@ -204,7 +234,7 @@ export function StudentOddOneOutBattle({
       } finally {
         setSubmitting(false);
       }
-    }, 200);
+    }, 180);
   };
 
   if (battle.status === BattleStatus.COMPLETED) {
@@ -212,116 +242,111 @@ export function StudentOddOneOutBattle({
       return (
         <BattleRevealCurtain
           seatLabel={battle.targetSeatLabel}
-          subtitle="違うものをさがせ！ 全員のクリアタイムを集計中…"
+          subtitle="全員のクリアタイムを集計中"
           onSkip={skipReveal}
         />
       );
     }
 
     const results = activeMatch?.revealedGroupResults ?? [];
+    const completedTotalQ =
+      activeMatch?.oddOneOutPuzzle?.questions.length ?? SCHEMA_LIMITS.ODD_ONE_OUT_QUESTION_COUNT;
     const marginCallout = computeCloseMarginCallout(MiniGameType.ODD_ONE_OUT, results);
     const myEntry = results.find((r) => r.studentId === myStudentId);
     const myBadge = myEntry
       ? getGodRecordBadge(MiniGameType.ODD_ONE_OUT, myEntry, {
           localMistakeCount: localTotalMs !== null ? mistakeCount : undefined,
+          totalQuestions: completedTotalQ,
         })
       : null;
 
     return (
       <motion.div
-        initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.96 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ type: 'spring', stiffness: 320, damping: 24 }}
-        className={`rounded-3xl border-2 p-6 text-center space-y-4 ${
-          iWon
-            ? 'bg-[#E3FCF4] border-[#00B894] shadow-[0_8px_24px_rgba(0,184,148,0.18)]'
-            : 'bg-white border-[#CFE3F2] shadow-[0_6px_20px_rgba(16,36,62,0.08)]'
-        }`}
+        initial={prefersReducedMotion ? false : { opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.2 }}
+        className="surface-card rounded-2xl p-4 sm:p-5 text-center space-y-4 overflow-x-hidden"
       >
         <div
-          className={`w-14 h-14 mx-auto rounded-2xl flex items-center justify-center ${
-            iWon
-              ? 'bg-[#00B894] text-white shadow-[0_4px_0_#00896E]'
-              : 'bg-[#EAF7FF] text-[#4A627A]'
+          className={`w-11 h-11 mx-auto rounded-xl flex items-center justify-center ${
+            iWon ? 'bg-[#007D63] text-white' : 'bg-[#E9F3FA] text-[#4A627A]'
           }`}
         >
-          <Trophy className="w-7 h-7" />
+          <Trophy className="w-5 h-5" />
         </div>
-        <div className="space-y-1.5">
-          <h3 className="font-display text-2xl font-extrabold text-[#10243E]">
+
+        <div className="space-y-1">
+          <h3 className="font-display text-lg sm:text-xl font-extrabold text-[#10243E]">
             {iWon
-              ? `やった！座席 ${battle.targetSeatLabel} を獲得！`
+              ? `座席 ${battle.targetSeatLabel} を獲得！`
               : battle.winnerStudentId === null
                 ? '今回は勝者なし（空席へ返却）'
-                : 'おしい！今回はあと一歩！'}
+                : 'おしい！今回はあと一歩'}
           </h3>
-          {marginCallout && (
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FFF4BF] text-[#9A3D00] text-xs font-extrabold">
-              <Sparkles className="w-3.5 h-3.5" />
-              {marginCallout}
+          {(marginCallout || myBadge) && (
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-0.5 text-xs font-bold">
+              {marginCallout && <span className="text-[#9A3D00]">{marginCallout}</span>}
+              {myBadge && <GodRecordBadgeChip badge={myBadge} />}
             </div>
           )}
-          {myBadge && (
-            <div className="pt-1 flex justify-center">
-              <GodRecordBadgeChip badge={myBadge} />
-            </div>
-          )}
-          <p className="text-xs font-semibold text-[#4A627A]">
-            全3問を最速タイムでクリアした1名が勝利しました！
+          <p className="text-xs text-[#4A627A]">
+            全{completedTotalQ}問を最速タイムでクリアした1名が勝利。
           </p>
         </div>
 
         {results.length > 0 && (
-          <div className="bg-white/95 rounded-2xl border border-[#DCEBF7] p-3 text-left space-y-1.5">
-            <div className="text-[11px] font-extrabold text-[#7A90A6] px-1">
-              クリアタイム順位（座席 {battle.targetSeatLabel}）
+          <div className="pt-2 text-left space-y-2">
+            <div className="text-[11px] font-bold text-[#576E85]">
+              クリアタイム順位 · 座席 {battle.targetSeatLabel}
             </div>
-            {results.map((entry) => {
-              const isMe = entry.studentId === myStudentId;
-              const isWinnerRow = entry.studentId === battle.winnerStudentId;
-              const entryBadge = getGodRecordBadge(MiniGameType.ODD_ONE_OUT, entry, {
-                localMistakeCount: isMe && localTotalMs !== null ? mistakeCount : undefined,
-              });
-              return (
-                <div
-                  key={entry.studentId}
-                  className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-sm ${
-                    isWinnerRow
-                      ? 'bg-[#E3FCF4] font-extrabold text-[#006B56] ring-1 ring-[#00B894]/40'
-                      : isMe
-                        ? 'bg-[#EAF7FF] font-bold text-[#10243E]'
-                        : 'text-[#4A627A]'
-                  }`}
-                >
-                  <div className="flex items-center gap-2 min-w-0 flex-wrap">
-                    <span className="w-6 text-center text-xs font-mono font-extrabold">
-                      {entry.submitted ? `${entry.rank}位` : '未'}
-                    </span>
-                    <span className="truncate">
-                      {entry.displayName}
-                      {isMe ? '（あなた）' : ''}
-                    </span>
-                    {entryBadge && <GodRecordBadgeChip badge={entryBadge} />}
+            <div className="space-y-1.5">
+              {results.map((entry) => {
+                const isMe = entry.studentId === myStudentId;
+                const isWinnerRow = entry.studentId === battle.winnerStudentId;
+                const entryBadge = getGodRecordBadge(MiniGameType.ODD_ONE_OUT, entry, {
+                  localMistakeCount: isMe && localTotalMs !== null ? mistakeCount : undefined,
+                  totalQuestions: completedTotalQ,
+                });
+                return (
+                  <div
+                    key={entry.studentId}
+                    className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-xs sm:text-sm ${
+                      isWinnerRow
+                        ? 'bg-[#DFF8F0] font-bold text-[#006B56]'
+                        : isMe
+                          ? 'bg-[#E9F3FA] font-bold text-[#10243E]'
+                          : 'bg-[#F5F9FC] text-[#4A627A]'
+                    }`}
+                  >
+                    <div className="flex items-center gap-1.5 min-w-0 flex-1 flex-wrap">
+                      <span className="w-6 shrink-0 text-xs font-mono font-bold tabular-nums">
+                        {entry.submitted ? `${entry.rank}位` : '未'}
+                      </span>
+                      <span className="truncate text-[#10243E]">
+                        {entry.displayName}
+                        {isMe ? '（自分）' : ''}
+                      </span>
+                      {entryBadge && <GodRecordBadgeChip badge={entryBadge} />}
+                    </div>
+                    <div className="text-xs font-mono font-extrabold shrink-0 whitespace-nowrap tabular-nums">
+                      {entry.submitted ? (
+                        <>
+                          {entry.elapsedMs != null
+                            ? `${(entry.elapsedMs / 1000).toFixed(2)}秒`
+                            : `${entry.memoryScore ?? 0}/${completedTotalQ}問`}
+                          {entry.memoryScore != null && entry.memoryScore < completedTotalQ
+                            ? ` (${entry.memoryScore}問)`
+                            : ''}
+                          {entry.wonByTiebreak ? ' · 抽選' : ''}
+                        </>
+                      ) : (
+                        '未提出'
+                      )}
+                    </div>
                   </div>
-                  <div className="text-xs font-mono font-extrabold shrink-0">
-                    {entry.submitted ? (
-                      <>
-                        {entry.elapsedMs != null
-                          ? `${(entry.elapsedMs / 1000).toFixed(2)}秒`
-                          : `${entry.memoryScore ?? 0}/${SCHEMA_LIMITS.ODD_ONE_OUT_QUESTION_COUNT}問`}
-                        {entry.memoryScore != null &&
-                        entry.memoryScore < SCHEMA_LIMITS.ODD_ONE_OUT_QUESTION_COUNT
-                          ? ` (${entry.memoryScore}問)`
-                          : ''}
-                        {entry.wonByTiebreak ? ' · 抽選勝' : ''}
-                      </>
-                    ) : (
-                      '未提出'
-                    )}
-                  </div>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
         )}
       </motion.div>
@@ -331,58 +356,74 @@ export function StudentOddOneOutBattle({
   const puzzle = lockedPuzzleRef.current ?? incomingPuzzle;
   if (!activeMatch || !puzzle || puzzle.questions.length === 0) {
     return (
-      <div className="bg-white rounded-3xl border border-[#DCEBF7] p-6 text-center text-sm font-bold text-[#4A627A]">
+      <div className="surface-card rounded-2xl p-6 text-center text-sm font-bold text-[#4A627A]">
         問題を準備しています...
       </div>
     );
   }
 
-  const contenderCount = activeMatch.groupParticipantIds?.length ?? battle.participantIds.length;
+  const groupIds = activeMatch.groupParticipantIds ?? battle.participantIds;
+  const contenderCount = groupIds.length;
   const totalQ = puzzle.questions.length;
   const currentQ = puzzle.questions[Math.min(questionIdx, totalQ - 1)];
   const gridCols = currentQ.gridCols ?? 4;
   const cellCount = gridCols * gridCols;
+  const variant =
+    currentQ.variant ??
+    (questionIdx <= 1
+      ? 'COLOR_CONTRAST'
+      : questionIdx <= 3
+        ? 'SAME_TONE_SHAPE'
+        : 'ROTATED_FINALE');
+  const stageMeta = STAGE_META[questionIdx] ?? STAGE_META[STAGE_META.length - 1];
   const isSubmitted = Boolean(mySubmittedChoice) || phase === 'SUBMITTED';
   const displayElapsedMs = mySubmittedChoice?.elapsedMs ?? localTotalMs;
 
   return (
-    <div className="bg-white rounded-3xl border-2 border-[#00B894]/40 p-5 sm:p-6 space-y-5 shadow-[0_8px_24px_rgba(0,184,148,0.12)]">
+    <div className="surface-card rounded-2xl p-4 sm:p-5 space-y-3.5 overflow-x-hidden">
       {/* Header */}
       <div className="flex items-start justify-between gap-2">
-        <div>
-          <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#006B56] bg-[#D2FAEE] px-3 py-1 rounded-full">
-            <Eye className="w-3.5 h-3.5" />
-            違うものをさがせ！（{contenderCount}名一斉）
-          </span>
-          <h3 className="font-display text-xl font-extrabold text-[#10243E] mt-2">
-            座席 {battle.targetSeatLabel} 争奪戦
+        <div className="min-w-0">
+          <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#4A627A]">
+            <Eye className="w-3.5 h-3.5 text-[#10243E] shrink-0" aria-hidden="true" />
+            <span>違い探し · {contenderCount}名一斉</span>
+          </div>
+          <h3 className="font-display text-lg sm:text-xl font-bold text-[#10243E] mt-0.5 truncate">
+            座席 {battle.targetSeatLabel}
           </h3>
         </div>
-        {phase === 'QUIZ' && (
-          <div className="text-right space-y-0.5">
-            <div className="text-xs font-extrabold text-[#006B56]">
-              第 {questionIdx + 1} / {totalQ} 問
+        {phase === 'QUIZ' ? (
+          <div className="text-right shrink-0">
+            <div className="font-mono text-base sm:text-lg font-extrabold text-[#10243E] tabular-nums leading-none">
+              {(liveElapsedMs / 1000).toFixed(2)}s
             </div>
-            {mistakeCount > 0 && (
-              <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#FFE5EC] text-[#D92350] text-[10px] font-extrabold font-mono">
-                誤タップ +{((mistakeCount * SCHEMA_LIMITS.ODD_ONE_OUT_PENALTY_MS) / 1000).toFixed(1)}s
-              </div>
-            )}
+            <div className="text-[11px] font-bold text-[#007D63] mt-0.5 tabular-nums">
+              {questionIdx + 1} / {totalQ} 問
+            </div>
           </div>
+        ) : (
+          activeMatch.deadlineMs &&
+          !isSubmitted && <CountdownTimer deadlineMs={activeMatch.deadlineMs} label="制限" />
         )}
       </div>
 
-      {/* Informative pacing guide only during READY */}
-      {phase === 'READY' && activeMatch.deadlineMs && !isSubmitted && (
-        <div className="flex justify-center">
-          <CountdownTimer deadlineMs={activeMatch.deadlineMs} label="目安時間" />
+      {phase !== 'QUIZ' && (
+        <div className="space-y-1">
+          <p className="text-xs font-medium text-[#4A627A]">
+            3×3から5×5へ進化する<strong className="text-[#10243E]">全{totalQ}問</strong>で仲間外れを最速タップ（誤タップ +0.5秒）。
+          </p>
+          <BattleRivalStrip
+            participantIds={groupIds}
+            myStudentId={myStudentId}
+            participantNames={participantNames}
+          />
         </div>
       )}
 
       {isSubmitted ? (
-        <div className="rounded-2xl bg-[#E3FCF4] border-2 border-[#00B894]/45 p-5 text-center space-y-2">
-          <div className="inline-flex items-center gap-1.5 text-sm font-extrabold text-[#006B56]">
-            <CheckCircle2 className="w-5 h-5" />
+        <div className="rounded-xl bg-[#DFF8F0] px-4 py-4 text-center space-y-1.5">
+          <div className="inline-flex items-center gap-1.5 text-sm font-bold text-[#006B56]">
+            <CheckCircle2 className="w-4 h-4" />
             全{totalQ}問クリア！記録を送信しました
           </div>
           {displayElapsedMs != null && (
@@ -391,27 +432,16 @@ export function StudentOddOneOutBattle({
             </div>
           )}
           {localRawMs !== null && (
-            <div className="text-xs font-bold text-[#4A627A] font-mono">
+            <div className="text-xs font-mono text-[#4A627A] tabular-nums">
               {mistakeCount === 0
-                ? 'ミスなしクリア！'
+                ? 'ミスなしクリア'
                 : `実測 ${(localRawMs / 1000).toFixed(2)}秒 ＋ 誤タップ${mistakeCount}回 (+${((mistakeCount * SCHEMA_LIMITS.ODD_ONE_OUT_PENALTY_MS) / 1000).toFixed(1)}秒)`}
             </div>
           )}
-          <p className="text-xs font-semibold text-[#4A627A]">
-            他の挑戦者がクリアすると自動で勝者が発表されます！
-          </p>
+          <p className="text-xs text-[#4A627A]">他の挑戦者がクリアすると結果が表示されます。</p>
         </div>
       ) : phase === 'READY' ? (
-        <div className="space-y-4">
-          <div className="rounded-2xl bg-[#E3FCF4] px-4 py-3.5 text-center space-y-1">
-            <div className="text-sm font-extrabold text-[#10243E]">
-              1つだけ違うイラストを3問連続で最速タップ！
-            </div>
-            <div className="text-[11px] font-bold text-[#006B56]">
-              3×3 → 4×4 → 4×4決勝へ進化！間違えると +0.5秒 ペナルティ
-            </div>
-          </div>
-
+        <div className="space-y-2">
           <button
             type="button"
             onPointerDown={(e) => {
@@ -424,41 +454,72 @@ export function StudentOddOneOutBattle({
                 handleStart();
               }
             }}
-            className="toy-btn-mint w-full min-h-[70px] px-6 py-4 rounded-2xl font-display text-xl font-extrabold flex items-center justify-center gap-2.5 touch-manipulation select-none"
+            className="w-full min-h-[56px] sm:min-h-[62px] px-5 py-3.5 rounded-xl bg-[#007D63] hover:bg-[#00A282] text-white font-display text-base sm:text-lg font-extrabold flex items-center justify-center gap-2 transition-colors active:scale-[0.99] touch-manipulation select-none"
           >
-            <Play className="w-6 h-6 fill-current" />
-            スタート！（3問連続）
+            <Play className="w-5 h-5 fill-current" />
+            スタート（全{totalQ}問）
           </button>
+          <p
+            className={`text-center text-xs font-mono font-bold tabular-nums ${
+              autoStartSec <= 3 ? 'text-[#C24B00]' : 'text-[#576E85]'
+            }`}
+          >
+            あと {autoStartSec}秒 で自動スタート
+          </p>
         </div>
       ) : (
         <div className="space-y-3">
-          {/* Stage progress bar + penalty flash */}
-          <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#EAF7FF] text-[#005EA8] text-xs font-extrabold">
-              {STAGE_BADGES[questionIdx] ?? `第${questionIdx + 1}問`}（{gridCols}×{gridCols}）
-            </span>
-            {wrongFlash && (
-              <motion.span
-                key={wrongFlash.key}
-                initial={prefersReducedMotion ? false : { scale: 0.7, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#FF3B6B] text-white text-xs font-extrabold"
-              >
-                <XCircle className="w-3.5 h-3.5" />
-                おっと！ +0.5秒
-              </motion.span>
-            )}
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div>
+              <div className="text-xs font-bold text-[#005EA8]">
+                {stageMeta.title}（{gridCols}×{gridCols}）
+              </div>
+              <div className="text-[11px] text-[#4A627A]">{stageMeta.hint}</div>
+            </div>
+            <div className="flex items-center gap-2">
+              {activeMatch.deadlineMs && (
+                <CountdownTimer deadlineMs={activeMatch.deadlineMs} label="残り" />
+              )}
+              {mistakeCount > 0 && !wrongFlash && (
+                <span className="text-[11px] font-mono font-bold text-[#D92350] tabular-nums">
+                  +{((mistakeCount * SCHEMA_LIMITS.ODD_ONE_OUT_PENALTY_MS) / 1000).toFixed(1)}s
+                </span>
+              )}
+              {wrongFlash && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#D1204E] text-white text-xs font-bold">
+                  <XCircle className="w-3.5 h-3.5" />
+                  +0.5秒
+                </span>
+              )}
+            </div>
           </div>
 
           <div
-            className={`grid gap-2 sm:gap-2.5 mx-auto ${
-              gridCols === 3 ? 'grid-cols-3 max-w-[300px]' : 'grid-cols-4 max-w-[360px]'
+            className={`w-full grid mx-auto ${
+              gridCols === 3
+                ? 'grid-cols-3 gap-2 max-w-[276px] sm:max-w-[300px]'
+                : gridCols === 5
+                  ? 'grid-cols-5 gap-1.5 max-w-[344px] sm:max-w-[392px]'
+                  : 'grid-cols-4 gap-2 max-w-[320px] sm:max-w-[360px]'
             }`}
           >
             {Array.from({ length: cellCount }, (_, idx) => {
-              const iconId = idx === currentQ.oddIndex ? currentQ.oddIcon : currentQ.baseIcon;
+              const isOdd = idx === currentQ.oddIndex;
+              const iconId = isOdd ? currentQ.oddIcon : currentQ.baseIcon;
               const isCorrectHit = correctFlashIndex === idx;
               const isWrongHit = wrongFlash?.index === idx;
+              const iconMeta = MEMORY_ICON_META[iconId];
+              const rotateOdd =
+                isOdd && variant === 'ROTATED_FINALE' && currentQ.oddRotationDeg === 180;
+
+              let tileToneClass = 'bg-[#E9F3FA] text-[#10243E] hover:bg-[#D6ECFB]';
+              if (variant === 'COLOR_CONTRAST') {
+                tileToneClass = `${iconMeta.bg} ${iconMeta.text} hover:brightness-95`;
+              } else if (variant === 'SAME_TONE_SHAPE') {
+                tileToneClass = 'bg-[#E9F3FA] text-[#005EA8] hover:bg-[#D6ECFB]';
+              } else {
+                tileToneClass = 'bg-[#EDF3F8] text-[#10243E] hover:bg-[#DCEAF5]';
+              }
 
               return (
                 <motion.button
@@ -466,12 +527,10 @@ export function StudentOddOneOutBattle({
                   type="button"
                   animate={
                     isWrongHit && !prefersReducedMotion
-                      ? { x: [-5, 5, -4, 4, 0] }
-                      : isCorrectHit && !prefersReducedMotion
-                        ? { scale: [1, 1.14, 1] }
-                        : { x: 0, scale: 1 }
+                      ? { x: [-4, 4, -3, 3, 0] }
+                      : { x: 0 }
                   }
-                  transition={{ duration: 0.22 }}
+                  transition={{ duration: 0.2 }}
                   onPointerDown={(e) => {
                     e.preventDefault();
                     void handleTileTap(idx);
@@ -484,17 +543,23 @@ export function StudentOddOneOutBattle({
                   }}
                   disabled={submitting || correctFlashIndex !== null}
                   aria-label={`マス ${idx + 1}`}
-                  className={`aspect-square rounded-2xl border-2 flex items-center justify-center transition-colors touch-manipulation select-none ${
+                  className={`aspect-square min-h-[48px] rounded-xl flex items-center justify-center transition-colors touch-manipulation select-none active:scale-95 ${
                     isCorrectHit
-                      ? 'bg-[#00B894] border-[#00896E] text-white shadow-[0_4px_0_#00896E]'
+                      ? 'bg-[#007D63] text-white'
                       : isWrongHit
-                        ? 'bg-[#FFE5EC] border-[#FF3B6B] text-[#D92350]'
-                        : 'bg-[#FAFDFE] border-[#CFE3F2] text-[#10243E] shadow-[0_3px_0_#CFE3F2] hover:border-[#0095FF] hover:bg-[#EAF7FF] active:translate-y-0.5'
+                        ? 'bg-[#FFE0E9] text-[#D92350]'
+                        : tileToneClass
                   }`}
                 >
                   <MemoryIconGlyph
                     iconId={iconId}
-                    className={gridCols === 3 ? 'w-10 h-10 sm:w-11 sm:h-11' : 'w-8 h-8 sm:w-9 sm:h-9'}
+                    className={`${
+                      gridCols === 3
+                        ? 'w-9 h-9 sm:w-11 sm:h-11'
+                        : gridCols === 5
+                          ? 'w-5 h-5 sm:w-7 sm:h-7'
+                          : 'w-7 h-7 sm:w-9 sm:h-9'
+                    } ${rotateOdd ? 'rotate-180' : ''}`}
                   />
                 </motion.button>
               );
@@ -504,7 +569,7 @@ export function StudentOddOneOutBattle({
       )}
 
       {error && (
-        <div className="rounded-xl bg-[#FFE5EC] border border-[#FF3B6B]/40 px-3 py-2 text-xs font-bold text-[#A6143C] text-center">
+        <div className="rounded-xl bg-[#FFE0E9] px-3 py-2 text-xs font-bold text-[#A6143C] text-center">
           {error}
         </div>
       )}

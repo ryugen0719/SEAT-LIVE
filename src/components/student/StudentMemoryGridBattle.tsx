@@ -74,7 +74,6 @@ export function StudentMemoryGridBattle({
   const activeSubRound = activeMatch?.subRound ?? 1;
   const memorizeEndTimeRef = useRef<number | null>(null);
 
-  // Clean up any pending advance timer on unmount
   useEffect(() => {
     return () => {
       if (feedbackTimerRef.current !== null) {
@@ -83,7 +82,6 @@ export function StudentMemoryGridBattle({
     };
   }, []);
 
-  // 8-second memorize countdown anchored to primitive IDs (never rolls back on Firestore snapshots)
   useEffect(() => {
     if (phase !== 'MEMORIZE') {
       memorizeEndTimeRef.current = null;
@@ -178,18 +176,18 @@ export function StudentMemoryGridBattle({
   const podium = activeMatch?.revealedGroupResults ?? [];
 
   return (
-    <div className="surface-card rounded-3xl p-5 sm:p-6 space-y-5">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#FF6B00]">
-            <Brain className="w-4 h-4" />
+    <div className="bg-[#FFFFFF] border border-[#E4E4E7] p-5 sm:p-6 space-y-5">
+      <div className="flex items-start justify-between gap-3 border-b border-[#E4E4E7] pb-4">
+        <div className="space-y-1">
+          <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#52525B]">
+            <Brain className="w-3.5 h-3.5 text-[#111111]" />
             記憶力対決（12マス位置記憶・全5問）
           </div>
-          <h2 className="font-display text-xl font-bold text-[#10243E] mt-0.5">
+          <h2 className="text-xl font-bold text-[#111111] tracking-[-0.02em]">
             座席 {battle.targetSeatLabel} 争奪戦
           </h2>
-          <p className="text-xs text-[#7A90A6] mt-0.5 tabular-nums">
-            希望者 {battle.participantIds.length}名で同時挑戦・最高得点（同点は回答速度）で決定！
+          <p className="text-xs text-[#52525B] tabular-nums">
+            希望者 {battle.participantIds.length}名で同時挑戦・最高得点（同点は回答速度）で決定
           </p>
         </div>
 
@@ -199,35 +197,37 @@ export function StudentMemoryGridBattle({
       </div>
 
       {error && (
-        <div className="surface-clay rounded-2xl px-4 py-3 text-sm font-medium">{error}</div>
+        <div className="surface-clay px-4 py-3 text-sm font-medium">{error}</div>
       )}
 
-      {/* COMPLETED: Winner Banner + Score Ranking */}
       {battle.status === BattleStatus.COMPLETED && (
         <div className="space-y-4">
           {wonBattle ? (
             <motion.div
-              initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.96 }}
-              animate={{ opacity: 1, scale: 1 }}
-              className="rounded-3xl bg-[#00B894] text-white p-6 text-center space-y-2 shadow-[0_8px_24px_rgba(0,184,148,0.2)]"
+              initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="bg-[#002FA7] text-white p-6 space-y-2"
             >
-              <Trophy className="w-10 h-10 mx-auto text-[#FFF4BF]" />
-              <div className="font-display text-xl font-bold">
+              <div className="inline-flex items-center gap-2 text-xs font-bold text-white/80">
+                <Trophy className="w-4 h-4 text-white" />
+                獲得決定
+              </div>
+              <div className="text-xl font-bold tracking-[-0.02em]">
                 1位！座席 {battle.targetSeatLabel} を獲得しました
               </div>
               {displayScore != null && (
-                <div className="font-mono tabular-nums text-sm text-[#FFF4BF] font-bold">
+                <div className="tabular-nums text-sm text-white/90 font-bold">
                   あなたの成績：{displayScore} / {SCHEMA_LIMITS.MEMORY_QUESTION_COUNT} 問正解
                   {displayElapsedMs != null ? `（${(displayElapsedMs / 1000).toFixed(1)}秒）` : ''}
                 </div>
               )}
             </motion.div>
           ) : lostBattle ? (
-            <div className="rounded-3xl bg-[#FAFDFE] p-5 text-center space-y-1.5">
-              <div className="font-display text-lg font-bold text-[#10243E]">
+            <div className="bg-[#F7F7F8] border border-[#E4E4E7] p-5 space-y-1.5">
+              <div className="text-lg font-bold text-[#111111]">
                 今回は座席 {battle.targetSeatLabel} を獲得できませんでした
               </div>
-              <p className="text-xs sm:text-sm text-[#4A627A]">
+              <p className="text-xs sm:text-sm text-[#52525B]">
                 次の希望受付（または最終ランダム割り当て）で新しい席が決まります。
               </p>
             </div>
@@ -235,24 +235,24 @@ export function StudentMemoryGridBattle({
 
           {podium.length > 0 && (
             <div className="space-y-2">
-              <div className="text-xs font-bold text-[#7A90A6]">全員の記憶力スコアランキング（全5問）</div>
-              <div className="space-y-1.5">
+              <div className="text-xs font-bold text-[#52525B]">全員の記憶力スコアランキング（全5問）</div>
+              <div className="divide-y divide-[#E4E4E7] border border-[#E4E4E7] bg-[#FFFFFF]">
                 {podium.map((entry) => {
                   const isMe = entry.studentId === myStudentId;
                   const isWinner = entry.studentId === battle.winnerStudentId;
                   return (
                     <div
                       key={entry.studentId}
-                      className={`rounded-2xl px-4 py-3 flex items-center justify-between gap-2 text-sm ${
+                      className={`px-4 py-3 flex items-center justify-between gap-2 text-sm ${
                         isWinner
-                          ? 'bg-[#D2FAEE] font-extrabold text-[#006B56]'
+                          ? 'bg-[#EEF2FB] font-bold text-[#002FA7]'
                           : isMe
-                            ? 'bg-[#D6F0FF] font-bold text-[#005EA8]'
-                            : 'bg-[#FAFDFE] text-[#4A627A]'
+                            ? 'bg-[#F7F7F8] font-bold text-[#111111]'
+                            : 'bg-[#FFFFFF] text-[#111111]'
                       }`}
                     >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="font-mono tabular-nums text-xs font-extrabold w-7 shrink-0">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="tabular-nums text-xs font-bold w-8 shrink-0 text-[#52525B]">
                           {entry.submitted ? `${entry.rank}位` : '未'}
                         </span>
                         <span className="truncate">
@@ -260,18 +260,18 @@ export function StudentMemoryGridBattle({
                           {isMe ? '（あなた）' : ''}
                         </span>
                       </div>
-                      <div className="font-mono tabular-nums text-xs sm:text-sm shrink-0 text-right">
+                      <div className="tabular-nums text-xs sm:text-sm shrink-0 text-right whitespace-nowrap">
                         {entry.submitted && entry.memoryScore != null ? (
                           <span>
                             <strong>{entry.memoryScore} / 5 問正解</strong>
                             {entry.elapsedMs != null && (
-                              <span className="text-xs opacity-75 ml-1.5">
+                              <span className="text-xs text-[#52525B] ml-1.5">
                                 ({(entry.elapsedMs / 1000).toFixed(1)}秒)
                               </span>
                             )}
                           </span>
                         ) : (
-                          <span className="text-[#7A90A6]">未提出</span>
+                          <span className="text-[#52525B]">未提出</span>
                         )}
                       </div>
                     </div>
@@ -283,82 +283,79 @@ export function StudentMemoryGridBattle({
         </div>
       )}
 
-      {/* IN PROGRESS */}
       {battle.status !== BattleStatus.COMPLETED && puzzle && (
         <>
           {mySubmittedChoice || phase === 'SUBMITTED' ? (
             <motion.div
               initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
-              className="surface-notice rounded-3xl p-6 text-center space-y-3"
+              className="border border-[#002FA7] bg-[#EEF2FB] p-6 space-y-3"
             >
-              <div className="inline-flex items-center gap-1.5 text-sm font-extrabold text-[#006B56]">
-                <CheckCircle2 className="w-5 h-5" />
-                {submitting ? 'スコアを送信中...' : '全5問完了！結果を送信しました'}
+              <div className="inline-flex items-center gap-1.5 text-sm font-bold text-[#002FA7]">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                {submitting ? 'スコアを送信中...' : '全5問完了・結果を送信しました'}
               </div>
               {displayScore != null && (
                 <div className="space-y-1">
-                  <div className="font-mono tabular-nums text-4xl sm:text-5xl font-black text-[#10243E]">
+                  <div className="tabular-nums text-4xl font-bold text-[#111111]">
                     {displayScore}
-                    <span className="text-2xl font-bold text-[#4A627A]"> / 5 問正解</span>
+                    <span className="text-xl font-bold text-[#52525B]"> / 5 問正解</span>
                   </div>
                   {displayElapsedMs != null && (
-                    <div className="font-mono tabular-nums text-xs font-bold text-[#00B894]">
+                    <div className="tabular-nums text-xs font-bold text-[#002FA7]">
                       回答時間：{(displayElapsedMs / 1000).toFixed(1)}秒
                     </div>
                   )}
                 </div>
               )}
-              <p className="text-xs text-[#006B56]/80 leading-relaxed">
+              <p className="text-xs text-[#111111] leading-relaxed">
                 他の参加者が回答し終わると、全員の順位と座席獲得者が発表されます。
               </p>
             </motion.div>
           ) : phase === 'READY' ? (
             <div className="space-y-4">
-              <div className="rounded-3xl bg-[#FAFDFE] p-5 space-y-2.5 text-sm text-[#4A627A]">
-                <div className="font-display font-bold text-[#10243E] text-base">
+              <div className="bg-[#F7F7F8] border border-[#E4E4E7] p-5 space-y-2.5 text-sm text-[#52525B]">
+                <div className="font-bold text-[#111111] text-base">
                   遊び方（12マス位置記憶）
                 </div>
                 <ol className="list-decimal list-inside space-y-1 text-xs sm:text-sm leading-relaxed">
                   <li>
-                    座席状の<strong className="text-[#10243E]">12個のイラスト</strong>が
-                    <strong className="text-[#10243E]">8秒間</strong>表示されます。
+                    座席状の<strong className="text-[#111111]">12個のイラスト</strong>が
+                    <strong className="text-[#111111]">8秒間</strong>表示されます。
                   </li>
                   <li>8秒後にすべてのイラストが隠れます。</li>
                   <li>
-                    指定されたイラストがどこにあったかを<strong className="text-[#10243E]">全5問</strong>回答します。
+                    指定されたイラストがどこにあったかを<strong className="text-[#111111]">全5問</strong>回答します。
                   </li>
-                  <li>最も正解数が多い人（同点は回答が早い人）が席を獲得します！</li>
+                  <li>最も正解数が多い人（同点は回答が早い人）が席を獲得します。</li>
                 </ol>
               </div>
               <button
                 type="button"
                 onClick={handleStartMemorize}
-                className="w-full min-h-[68px] rounded-2xl bg-[#00B894] text-white text-lg font-bold hover:bg-[#009E7E] active:scale-[0.98] transition-all flex items-center justify-center gap-2.5 shadow-[0_6px_18px_rgba(0,184,148,0.2)]"
+                className="toy-btn-primary w-full min-h-[56px] text-base px-5 flex items-center justify-center gap-2.5"
               >
-                <Play className="w-6 h-6 fill-current" />
+                <Play className="w-5 h-5 fill-current" />
                 記憶タイムを開始（8秒間表示）
               </button>
             </div>
           ) : phase === 'MEMORIZE' ? (
             <div className="space-y-3.5">
-              {/* 8-second Memorize Countdown Banner */}
-              <div className="rounded-2xl bg-[#00B894] text-white px-4 py-3 flex items-center justify-between gap-2">
+              <div className="bg-[#111111] text-white px-4 py-3 flex items-center justify-between gap-2">
                 <div className="text-sm font-bold">
-                  12個の配置を暗記しよう！
+                  12個の配置を暗記してください
                 </div>
-                <div className="font-mono tabular-nums text-xl sm:text-2xl font-black text-[#FFF4BF] whitespace-nowrap shrink-0">
+                <div className="tabular-nums text-xl sm:text-2xl font-bold text-white whitespace-nowrap shrink-0">
                   残り {memorizeLeftSec}秒
                 </div>
               </div>
 
-              {/* Classroom-style 3x4 Seat Grid with 12 Illustrations */}
               <div className="space-y-1.5">
-                <div className="text-center text-[11px] font-bold text-[#7A90A6] tracking-widest">
-                  ─── 前（黒板側）───
+                <div className="bg-[#111111] text-white px-3 py-1 text-xs font-bold tracking-[0.06em]">
+                  前（黒板側）
                 </div>
                 <div
-                  className="grid grid-cols-4 gap-2 sm:gap-2.5"
+                  className="grid grid-cols-4 gap-px bg-[#E4E4E7] border border-[#E4E4E7]"
                   data-testid="memory-grid-memorize"
                 >
                   {puzzle.boardIcons.map((iconId, idx) => {
@@ -366,10 +363,10 @@ export function StudentMemoryGridBattle({
                     return (
                       <div
                         key={`${iconId}-${idx}`}
-                        className={`rounded-2xl p-2 sm:p-3 min-h-[76px] sm:min-h-[88px] flex flex-col items-center justify-center gap-1 ${meta.bg}`}
+                        className={`p-2 sm:p-3 min-h-[76px] sm:min-h-[88px] flex flex-col items-center justify-center gap-1 ${meta.bg}`}
                       >
                         <MemoryIconGlyph iconId={iconId} className={`w-7 h-7 sm:w-8 sm:h-8 ${meta.text}`} />
-                        <span className="text-[11px] sm:text-xs font-extrabold text-[#10243E] leading-none">
+                        <span className="text-xs font-bold text-[#111111] leading-none whitespace-nowrap">
                           {meta.label}
                         </span>
                       </div>
@@ -379,13 +376,12 @@ export function StudentMemoryGridBattle({
               </div>
             </div>
           ) : (
-            /* QUIZ PHASE: 5 sequential location questions */
             <div className="space-y-3.5">
               {currentQuestionIcon && (
-                <div className="rounded-2xl bg-[#D6F0FF] p-3.5 sm:p-4 flex items-center justify-between gap-3">
+                <div className="border border-[#111111] bg-[#F7F7F8] p-3.5 sm:p-4 flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
                     <div
-                      className={`w-12 h-12 sm:w-14 sm:h-14 rounded-2xl flex items-center justify-center shrink-0 ${MEMORY_ICON_META[currentQuestionIcon].bg}`}
+                      className={`w-12 h-12 sm:w-14 sm:h-14 border border-[#E4E4E7] flex items-center justify-center shrink-0 ${MEMORY_ICON_META[currentQuestionIcon].bg}`}
                     >
                       <MemoryIconGlyph
                         iconId={currentQuestionIcon}
@@ -393,10 +389,10 @@ export function StudentMemoryGridBattle({
                       />
                     </div>
                     <div className="min-w-0">
-                      <div className="text-xs font-extrabold text-[#0095FF] tabular-nums">
+                      <div className="text-xs font-bold text-[#002FA7] tabular-nums">
                         第 {questionIdx + 1} / {puzzle.questionIconIds.length} 問 · 現在 {correctCount} 問正解
                       </div>
-                      <div className="font-display text-base sm:text-lg font-bold text-[#10243E] leading-snug">
+                      <div className="text-base sm:text-lg font-bold text-[#111111] leading-snug">
                         「{MEMORY_ICON_META[currentQuestionIcon].label}」はどこ？
                       </div>
                     </div>
@@ -404,13 +400,12 @@ export function StudentMemoryGridBattle({
                 </div>
               )}
 
-              {/* Hidden 3x4 Classroom Desk Grid */}
               <div className="space-y-1.5">
-                <div className="text-center text-[11px] font-bold text-[#7A90A6] tracking-widest">
-                  ─── 前（黒板側）───
+                <div className="bg-[#111111] text-white px-3 py-1 text-xs font-bold tracking-[0.06em]">
+                  前（黒板側）
                 </div>
                 <div
-                  className="grid grid-cols-4 gap-2 sm:gap-2.5"
+                  className="grid grid-cols-4 gap-px bg-[#E4E4E7] border border-[#E4E4E7]"
                   data-testid="memory-grid-quiz"
                 >
                   {puzzle.boardIcons.map((iconId, idx) => {
@@ -426,33 +421,33 @@ export function StudentMemoryGridBattle({
                         disabled={feedback !== null}
                         onClick={() => handleAnswerTile(idx)}
                         aria-label={`マス ${idx + 1} を選択`}
-                        className={`rounded-2xl min-h-[76px] sm:min-h-[88px] p-2 flex flex-col items-center justify-center gap-1 transition-all active:scale-[0.95] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0095FF] ${
+                        className={`min-h-[76px] sm:min-h-[88px] p-2 flex flex-col items-center justify-center gap-1 transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#002FA7] ${
                           isCorrectReveal
-                            ? 'bg-[#D2FAEE] text-[#006B56]'
+                            ? 'bg-[#EEF2FB] text-[#002FA7]'
                             : isTapped && !feedback?.isCorrect
-                              ? 'surface-clay'
-                              : 'bg-[#FAFDFE] hover:bg-[#D6F0FF] text-[#7A90A6]'
+                              ? 'bg-[#FEF2F2] text-[#B91C1C]'
+                              : 'bg-[#FFFFFF] hover:bg-[#F7F7F8] text-[#52525B]'
                         }`}
                       >
                         {showIcon ? (
                           <>
                             <MemoryIconGlyph iconId={iconId} className={`w-7 h-7 ${meta.text}`} />
-                            <span className="inline-flex items-center gap-0.5 text-[10px] font-extrabold">
+                            <span className="inline-flex items-center gap-0.5 text-xs font-bold whitespace-nowrap">
                               {isCorrectReveal ? (
                                 <>
-                                  <CheckCircle2 className="w-3.5 h-3.5 text-[#00B894]" />
+                                  <CheckCircle2 className="w-3.5 h-3.5 text-[#002FA7]" />
                                   正解
                                 </>
                               ) : (
                                 <>
-                                  <XCircle className="w-3.5 h-3.5 text-[#A6143C]" />
+                                  <XCircle className="w-3.5 h-3.5 text-[#B91C1C]" />
                                   {meta.label}
                                 </>
                               )}
                             </span>
                           </>
                         ) : (
-                          <span className="font-mono tabular-nums text-lg font-extrabold text-[#7A90A6]">
+                          <span className="tabular-nums text-lg font-bold text-[#52525B]">
                             {idx + 1}
                           </span>
                         )}

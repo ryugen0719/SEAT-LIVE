@@ -41,13 +41,13 @@ export function CountdownTimer({ deadlineMs, label = '残り時間', onExpire, c
 
   return (
     <div
-      className={`inline-flex items-center gap-1.5 font-mono tabular-nums whitespace-nowrap shrink-0 ${
+      className={`inline-flex items-center gap-1.5 tabular-nums whitespace-nowrap shrink-0 ${
         compact ? 'text-sm' : 'text-base'
-      } ${urgent ? 'text-[#FF6B00] font-bold' : 'text-[#10243E] font-semibold'}`}
+      } ${urgent ? 'text-[#B91C1C] font-bold' : 'text-[#111111] font-bold'}`}
       aria-live="polite"
     >
       <Clock className="w-4 h-4 shrink-0" aria-hidden="true" />
-      <span className="text-xs font-sans font-medium text-[#7A90A6] whitespace-nowrap">{label}</span>
+      <span className="text-xs font-medium text-[#52525B] whitespace-nowrap">{label}</span>
       <span className="whitespace-nowrap">{remainingSec === 0 ? '時間終了' : formatted}</span>
     </div>
   );

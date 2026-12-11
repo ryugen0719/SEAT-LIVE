@@ -144,3 +144,35 @@ export function playDrumrollRevealSound() {
     playTone(pitch, 0.05, 'triangle', 0.045 + idx * 0.003, delay);
   });
 }
+
+/** Crisp 1-second metronome tick for Timer Stop's 0-2s visible pacing phase */
+export function playMetronomeTick(step = 1) {
+  const freq = step >= 2 ? 740 : 620;
+  playTone(freq, 0.06, 'sine', 0.075, 0, freq * 1.05);
+}
+
+/** Playful descending wobble for Quick Draw decoy feint ("おっと…まだ！") */
+export function playFeintSound() {
+  playTone(540, 0.08, 'triangle', 0.07, 0, 390);
+  playTone(460, 0.11, 'sine', 0.06, 0.07, 320);
+}
+
+/** Light joyful bubble pop when sending a live spectator cheer */
+export function playCheerPopSound() {
+  playTone(660, 0.065, 'sine', 0.065, 0, 980);
+}
+
+/** Crisp 3-2-1-GO countdown beep */
+export function playCountdownBeep(isGo = false) {
+  if (isGo) {
+    playTone(880, 0.14, 'triangle', 0.095, 0, 1174.66);
+  } else {
+    playTone(523.25, 0.07, 'triangle', 0.07, 0);
+  }
+}
+
+/** Slot-machine tick for Final Random Assignment roulette reveal */
+export function playRouletteTickSound(step = 0) {
+  const freq = 420 + (step % 6) * 55;
+  playTone(freq, 0.045, 'triangle', 0.055, 0, freq * 1.1);
+}

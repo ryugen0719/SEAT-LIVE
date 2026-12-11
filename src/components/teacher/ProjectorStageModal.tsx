@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
 import { QRCodeSVG } from 'qrcode.react';
+import { useModalDialog } from '../../hooks/useModalDialog';
 import {
   ArrowRight,
   ArrowUpDown,
@@ -14,6 +15,7 @@ import {
   Eye,
   EyeOff,
   Flame,
+  Heart,
   Layers,
   LayoutGrid,
   Lock,
@@ -33,24 +35,32 @@ import { isGiantKilling } from '../../engine/rps';
 import {
   AttendanceStatus,
   BattleStatus,
+  CHEER_OPTIONS,
   EventStatus,
   getCurrentRoundNumber,
+  getMatchTimerTargetMs,
   GroupMatchResultEntry,
+  isBattleStatus,
   isGroupMiniGame,
+  isPreferenceStatus,
   MINI_GAME_SHORT_LABELS,
   MiniGameType,
+  BattleMatch,
   ParticipantStatus,
   RegistrationMode,
   RPS_HAND_LABELS,
   SCHEMA_LIMITS,
 } from '../../engine/types';
 import { EventBundle } from '../../services/storeTypes';
+import { computeClassAwards, getGodRecordBadge } from '../../utils/battleReveal';
+import { ClassAwardsPanel } from '../ClassAwardsPanel';
 import { CountdownTimer } from '../CountdownTimer';
+import { ClipSlideTabs } from '../MotionPrimitives';
 import { PhaseProgressBar } from '../PhaseProgressBar';
 import { RpsHandIcon } from '../RpsHandIcon';
 import { SeatBattleOverlay, SeatMap } from '../SeatMap';
 import { copyTextToClipboard } from '../../utils/clipboard';
-import { playTapSound } from '../../utils/sound';
+import { playTapSound, playWinSound } from '../../utils/sound';
 
 function MiniGameBadgeIcon({ gameType, className = 'w-4 h-4' }: { gameType: MiniGameType; className?: string }) {
   switch (gameType) {
@@ -73,7 +83,11 @@ function MiniGameBadgeIcon({ gameType, className = 'w-4 h-4' }: { gameType: Mini
   }
 }
 
-function formatProjectorGroupScore(gameType: MiniGameType, entry: GroupMatchResultEntry): string {
+function formatProjectorGroupScore(
+  gameType: MiniGameType,
+  entry: GroupMatchResultEntry,
+  match?: BattleMatch | null,
+): string {
   if (!entry.submitted) return '未提出';
   if (gameType === MiniGameType.CHICKEN_STOP && entry.chickenTenths != null) {
     const pct = `${(entry.chickenTenths / 10).toFixed(1)}%`;
@@ -90,8 +104,9 @@ function formatProjectorGroupScore(gameType: MiniGameType, entry: GroupMatchResu
     return `[${entry.cardNumber}] ${tag}`;
   }
   if (gameType === MiniGameType.TIMER_STOP && entry.elapsedMs != null) {
-    const sign = entry.elapsedMs >= SCHEMA_LIMITS.TIMER_TARGET_MS ? '+' : '-';
-    const diff = (Math.abs(entry.elapsedMs - SCHEMA_LIMITS.TIMER_TARGET_MS) / 1000).toFixed(2);
+    const targetMs = getMatchTimerTargetMs(match);
+    const sign = entry.elapsedMs >= targetMs ? '+' : '-';
+    const diff = (Math.abs(entry.elapsedMs - targetMs) / 1000).toFixed(2);
     return `${(entry.elapsedMs / 1000).toFixed(2)}秒 (${sign}${diff}s)`;
   }
   if (gameType === MiniGameType.QUICK_DRAW && entry.elapsedMs != null) {
@@ -101,7 +116,9 @@ function formatProjectorGroupScore(gameType: MiniGameType, entry: GroupMatchResu
     return `${(entry.elapsedMs / 1000).toFixed(3)}秒`;
   }
   if (gameType === MiniGameType.ODD_ONE_OUT) {
-    return `${entry.memoryScore ?? 0}/${SCHEMA_LIMITS.ODD_ONE_OUT_QUESTION_COUNT}問${
+    const totalQ =
+      match?.oddOneOutPuzzle?.questions.length ?? SCHEMA_LIMITS.ODD_ONE_OUT_QUESTION_COUNT;
+    return `${entry.memoryScore ?? 0}/${totalQ}問${
       entry.elapsedMs != null ? ` (${(entry.elapsedMs / 1000).toFixed(2)}s)` : ''
     }`;
   }
@@ -110,18 +127,24 @@ function formatProjectorGroupScore(gameType: MiniGameType, entry: GroupMatchResu
   }`;
 }
 
-function getGroupStatusSubtitle(gameType: MiniGameType, subRound: number): string {
+function getGroupStatusSubtitle(
+  gameType: MiniGameType,
+  subRound: number,
+  match?: BattleMatch | null,
+): string {
   switch (gameType) {
     case MiniGameType.CHICKEN_STOP:
       return 'ギリギリ止めろ！ 全員一斉挑戦中！';
     case MiniGameType.UNIQUE_CARD:
       return `かぶるな！数字勝負（第${subRound}戦・結果非公開）`;
-    case MiniGameType.TIMER_STOP:
-      return '5秒ピッタリ止め！ 全員一斉計測中';
+    case MiniGameType.TIMER_STOP: {
+      const targetSec = Math.round(getMatchTimerTargetMs(match) / 1000);
+      return `${targetSec}秒ピッタリ止め！ 全員一斉計測中`;
+    }
     case MiniGameType.QUICK_DRAW:
       return '反射神経勝負！ 全員一斉挑戦中！';
     case MiniGameType.ODD_ONE_OUT:
-      return '違うものをさがせ！ 全員一斉挑戦中！';
+      return '違うものをさがせ！（全5問）全員一斉挑戦中！';
     default:
       return '12マス位置記憶（8秒暗記→全5問）全員一斉挑戦中';
   }
@@ -181,23 +204,39 @@ export function ProjectorStageModal({
   const [focusedSeatId, setFocusedSeatId] = useState<string | null>(null);
   const [showActiveOnly, setShowActiveOnly] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
+  const [completedTab, setCompletedTab] = useState<'seatmap' | 'awards'>('seatmap');
+  const [highlightToast, setHighlightToast] = useState<{
+    battleId: string;
+    seatLabel: string;
+    winnerName: string;
+    gameLabel: string;
+    badgeLabel?: string;
+  } | null>(null);
   const stageScrollRef = useRef<HTMLDivElement | null>(null);
   const battleCardRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const seenCompletedIdsRef = useRef<Set<string> | null>(null);
 
   useEffect(() => {
     stageScrollRef.current?.scrollTo({ top: 0 });
     setFocusedSeatId(null);
     setShowActiveOnly(false);
+    setCompletedTab('seatmap');
   }, [bundle.event?.status, battleLayout]);
+
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalDialog({
+    open: true,
+    canClose: !isFullscreen,
+    onClose,
+    containerRef: dialogRef,
+  });
 
   useEffect(() => {
     const onFsChange = () => {
       setIsFullscreen(Boolean(document.fullscreenElement));
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !document.fullscreenElement) {
-        onClose();
-      } else if ((e.key === 'q' || e.key === 'Q') && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      if ((e.key === 'q' || e.key === 'Q') && !e.metaKey && !e.ctrlKey && !e.altKey) {
         onOpenQrSpotlight();
       }
     };
@@ -207,7 +246,7 @@ export function ProjectorStageModal({
       document.removeEventListener('fullscreenchange', onFsChange);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [onClose, onOpenQrSpotlight]);
+  }, [onOpenQrSpotlight]);
 
   const toggleFullscreen = async () => {
     try {
@@ -279,6 +318,92 @@ export function ProjectorStageModal({
     return map;
   }, [currentRoundBattles, bundle.choices, participantNameById]);
 
+  const currentRoundBattleById = useMemo(
+    () => new Map(currentRoundBattles.map((b) => [b.battleId, b])),
+    [currentRoundBattles],
+  );
+
+  // Live spectator cheer aggregation for the current round
+  const { cheerTotalsByBattle, totalRoundCheers, recentCheers } = useMemo(() => {
+    const totals: Record<string, number> = {};
+    let totalAll = 0;
+    const roundCheers = bundle.cheers
+      .filter((c) => currentRoundBattleById.has(c.battleId))
+      .sort((a, b) => b.updatedAtMs - a.updatedAtMs);
+
+    for (const c of roundCheers) {
+      totals[c.battleId] = (totals[c.battleId] ?? 0) + c.cheerCount;
+      totalAll += c.cheerCount;
+    }
+
+    const recent = roundCheers.slice(0, 3).map((c) => {
+      const battle = currentRoundBattleById.get(c.battleId);
+      const cheerOption = CHEER_OPTIONS.find((opt) => opt.type === c.cheerType);
+      return {
+        id: `${c.battleId}_${c.studentId}_${c.cheerCount}`,
+        cheererName: participantNameById[c.studentId] ?? '観戦メンバー',
+        seatLabel: battle?.targetSeatLabel ?? '',
+        cheerLabel: cheerOption?.label ?? 'おうえん！',
+      };
+    });
+
+    return {
+      cheerTotalsByBattle: totals,
+      totalRoundCheers: totalAll,
+      recentCheers: recent,
+    };
+  }, [bundle.cheers, currentRoundBattleById, participantNameById]);
+
+  // Detect live battle completion transitions to show a celebratory spotlight toast
+  useEffect(() => {
+    const completedIds = new Set(
+      bundle.battles.filter((b) => b.status === BattleStatus.COMPLETED).map((b) => b.battleId),
+    );
+    if (seenCompletedIdsRef.current === null) {
+      seenCompletedIdsRef.current = completedIds;
+      return;
+    }
+    const newlyCompleted = bundle.battles.find(
+      (b) => b.status === BattleStatus.COMPLETED && !seenCompletedIdsRef.current!.has(b.battleId),
+    );
+    seenCompletedIdsRef.current = completedIds;
+
+    if (!newlyCompleted) return;
+    const winnerName = newlyCompleted.winnerStudentId
+      ? participantNameById[newlyCompleted.winnerStudentId] ?? '勝者確定'
+      : '空席へ返却';
+    const lastMatch = newlyCompleted.matches[newlyCompleted.matches.length - 1];
+    const winnerEntry = lastMatch?.revealedGroupResults?.find(
+      (r) => r.studentId === newlyCompleted.winnerStudentId,
+    );
+    const godBadge = winnerEntry ? getGodRecordBadge(newlyCompleted.gameType, winnerEntry) : null;
+
+    setHighlightToast({
+      battleId: newlyCompleted.battleId,
+      seatLabel: newlyCompleted.targetSeatLabel,
+      winnerName,
+      gameLabel: MINI_GAME_SHORT_LABELS[newlyCompleted.gameType],
+      badgeLabel: godBadge?.label,
+    });
+    playWinSound();
+  }, [bundle.battles, participantNameById]);
+
+  useEffect(() => {
+    if (!highlightToast) return;
+    const timer = window.setTimeout(() => setHighlightToast(null), 4600);
+    return () => window.clearTimeout(timer);
+  }, [highlightToast]);
+
+  const classAwards = useMemo(() => {
+    if (!event || event.status !== EventStatus.COMPLETED) return [];
+    return computeClassAwards({
+      battles: bundle.battles,
+      assignments: bundle.assignments,
+      cheers: bundle.cheers,
+      participants: presentParticipants,
+    });
+  }, [event, bundle.battles, bundle.assignments, bundle.cheers, presentParticipants]);
+
   if (!event) return null;
 
   const joinedParticipants = presentParticipants.filter(
@@ -294,7 +419,7 @@ export function ProjectorStageModal({
   }
 
   const roundTargetCount =
-    event.status === EventStatus.PREFERENCE_2 || event.status === EventStatus.PREFERENCE_3
+    currentRound >= 2
       ? Math.max(unassignedPresent.length, currentRoundPrefs.length)
       : presentParticipants.length;
 
@@ -350,32 +475,36 @@ export function ProjectorStageModal({
       ? Math.min(100, Math.round((bundle.assignments.length / presentParticipants.length) * 100))
       : 0;
 
-  const isPreferencePhase =
-    event.status === EventStatus.PREFERENCE_1 ||
-    event.status === EventStatus.PREFERENCE_2 ||
-    event.status === EventStatus.PREFERENCE_3;
-  const isBattlePhase =
-    event.status === EventStatus.BATTLE_1 ||
-    event.status === EventStatus.BATTLE_2 ||
-    event.status === EventStatus.BATTLE_3;
+  const isPreferencePhase = isPreferenceStatus(event.status);
+  const isBattlePhase = isBattleStatus(event.status);
   const isFinalOrDone =
     event.status === EventStatus.FINAL_REVIEW || event.status === EventStatus.COMPLETED;
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#FAFDFE] text-[#10243E] flex flex-col overflow-hidden"
+      ref={dialogRef}
+      tabIndex={-1}
+      className="fixed inset-0 z-50 bg-[#F3F8FC] text-[#10243E] flex flex-col overflow-hidden pb-[env(safe-area-inset-bottom)]"
       role="dialog"
       aria-modal="true"
       aria-label="教室プロジェクター投影モード"
       data-testid="projector-stage-modal"
     >
       {/* Ultra-Slim Projector Top Bar + Integrated Step Rail */}
-      <header className="bg-white/95 backdrop-blur-md shadow-[0_2px_14px_rgba(16,36,62,0.06)] shrink-0">
-        <div className="max-w-[1760px] mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+      <header className="bg-white/95 backdrop-blur-md shadow-[0_2px_14px_rgba(16,36,62,0.06)] shrink-0 pt-[env(safe-area-inset-top)]">
+        <div className="max-w-[1760px] mx-auto px-[max(1rem,env(safe-area-inset-left))] sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
           {/* Left: Classroom Identity & Live Tally */}
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="font-display text-sm sm:text-base font-bold tracking-tight text-[#00B894] whitespace-nowrap shrink-0">
-              SEAT LIVE
+            <span className="inline-flex items-center gap-1.5 font-display text-sm sm:text-base font-bold tracking-tight text-[#007D63] whitespace-nowrap shrink-0">
+              <img
+                src="/assets/aistudio/Gemini_Generated_Image_nz6krcnz6krcnz6k_cb77a30f.png"
+                alt=""
+                width={26}
+                height={26}
+                referrerPolicy="no-referrer"
+                className="w-6 h-6 sm:w-7 sm:h-7 object-contain shrink-0"
+              />
+              <span>SEAT LIVE</span>
             </span>
             <span className="w-1 h-1 rounded-full bg-[#A5BCD0] shrink-0" aria-hidden="true" />
             <div className="min-w-0 flex items-baseline gap-2.5 flex-wrap">
@@ -384,9 +513,9 @@ export function ProjectorStageModal({
                   ? event.title
                   : `${event.className} · ${event.title}`}
               </span>
-              <span className="text-xs text-[#7A90A6] tabular-nums whitespace-nowrap">
+              <span className="text-xs text-[#576E85] tabular-nums whitespace-nowrap">
                 コード <strong className="font-mono text-[#10243E]">{event.joinCode}</strong> · 確定{' '}
-                <strong className="font-mono text-[#00B894]">
+                <strong className="font-mono text-[#007D63]">
                   {bundle.assignments.length}/{presentParticipants.length}名
                 </strong>
               </span>
@@ -400,7 +529,7 @@ export function ProjectorStageModal({
                 type="button"
                 disabled={busyAction !== null}
                 onClick={demoAction.onClick}
-                className="px-3 py-1.5 rounded-xl bg-[#EAF7FF] text-xs font-semibold text-[#10243E] hover:bg-[#D6F0FF] transition-colors whitespace-nowrap"
+                className="min-h-[44px] lg:min-h-[40px] px-3 rounded-xl bg-[#E9F3FA] text-xs font-semibold text-[#10243E] hover:bg-[#D6F0FF] transition-colors whitespace-nowrap"
               >
                 {demoAction.label}
               </button>
@@ -410,16 +539,16 @@ export function ProjectorStageModal({
               <button
                 type="button"
                 onClick={() => setShowLivePrefCounts((v) => !v)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#EAF7FF] text-xs font-semibold text-[#10243E] hover:bg-[#D6F0FF] transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-[40px] px-3 rounded-xl bg-[#E9F3FA] text-xs font-semibold text-[#10243E] hover:bg-[#D6F0FF] transition-colors whitespace-nowrap"
               >
                 {showLivePrefCounts ? (
                   <>
-                    <Eye className="w-3.5 h-3.5 text-[#0095FF]" />
+                    <Eye className="w-3.5 h-3.5 text-[#10243E]" aria-hidden="true" />
                     希望数表示中
                   </>
                 ) : (
                   <>
-                    <EyeOff className="w-3.5 h-3.5 text-[#7A90A6]" />
+                    <EyeOff className="w-3.5 h-3.5 text-[#4A627A]" aria-hidden="true" />
                     希望数非表示
                   </>
                 )}
@@ -430,9 +559,9 @@ export function ProjectorStageModal({
               <button
                 type="button"
                 onClick={onToggleFlipView}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#EAF7FF] text-xs font-semibold text-[#10243E] hover:bg-[#D6F0FF] transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-[40px] px-3 rounded-xl bg-[#E9F3FA] text-xs font-semibold text-[#10243E] hover:bg-[#D6F0FF] transition-colors whitespace-nowrap"
               >
-                <ArrowUpDown className="w-3.5 h-3.5" />
+                <ArrowUpDown className="w-3.5 h-3.5" aria-hidden="true" />
                 {flipView ? '黒板を上へ' : '黒板を反転'}
               </button>
             )}
@@ -440,19 +569,23 @@ export function ProjectorStageModal({
             <button
               type="button"
               onClick={onOpenQrSpotlight}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#D2FAEE] text-xs font-bold text-[#006B56] hover:bg-[#B5F5E3] transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-[40px] px-3 rounded-xl bg-[#DFF8F0] text-xs font-bold text-[#006B56] hover:bg-[#C2F2E3] transition-colors whitespace-nowrap"
             >
-              <QrCode className="w-3.5 h-3.5" />
+              <QrCode className="w-3.5 h-3.5" aria-hidden="true" />
               QRを大きく表示
             </button>
 
             <button
               type="button"
               onClick={() => void toggleFullscreen()}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#EAF7FF] text-xs font-semibold text-[#10243E] hover:bg-[#D6F0FF] transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1 min-h-[44px] lg:min-h-[40px] px-3 rounded-xl bg-[#E9F3FA] text-xs font-semibold text-[#10243E] hover:bg-[#D6F0FF] transition-colors whitespace-nowrap"
               aria-label={isFullscreen ? '全画面表示を終了' : '全画面表示にする'}
             >
-              {isFullscreen ? <Minimize2 className="w-3.5 h-3.5" /> : <Maximize2 className="w-3.5 h-3.5" />}
+              {isFullscreen ? (
+                <Minimize2 className="w-3.5 h-3.5" aria-hidden="true" />
+              ) : (
+                <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
               <span className="hidden sm:inline">{isFullscreen ? '縮小' : '全画面'}</span>
             </button>
 
@@ -461,9 +594,11 @@ export function ProjectorStageModal({
                 type="button"
                 disabled={secondaryControl.disabled}
                 onClick={secondaryControl.onClick}
-                className="toy-btn-blue inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold disabled:opacity-40 whitespace-nowrap"
+                className="toy-btn-blue inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-[40px] px-3.5 rounded-xl text-xs sm:text-sm font-bold disabled:opacity-40 whitespace-nowrap"
               >
-                {secondaryControl.icon === 'shuffle' && <Shuffle className="w-4 h-4" />}
+                {secondaryControl.icon === 'shuffle' && (
+                  <Shuffle className="w-4 h-4" aria-hidden="true" />
+                )}
                 {secondaryControl.label}
               </button>
             )}
@@ -473,28 +608,28 @@ export function ProjectorStageModal({
                 type="button"
                 disabled={primaryControl.disabled}
                 onClick={primaryControl.onClick}
-                className={`inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl text-xs sm:text-sm font-bold disabled:opacity-40 whitespace-nowrap ${
+                className={`inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-[40px] px-4 rounded-xl text-xs sm:text-sm font-bold disabled:opacity-40 whitespace-nowrap ${
                   primaryControl.tone === 'blue' ? 'toy-btn-blue' : 'toy-btn-mint'
                 }`}
               >
                 <span>{primaryControl.label}</span>
-                <ArrowRight className="w-4 h-4" />
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
               </button>
             )}
 
             <button
               type="button"
               onClick={onClose}
-              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#EAF7FF] text-xs font-semibold text-[#4A627A] hover:bg-[#D6F0FF] hover:text-[#10243E] transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1 min-h-[44px] lg:min-h-[40px] px-3 rounded-xl bg-[#E9F3FA] text-xs font-semibold text-[#4A627A] hover:bg-[#D6F0FF] hover:text-[#10243E] transition-colors whitespace-nowrap"
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="w-3.5 h-3.5" aria-hidden="true" />
               管理画面へ戻る
             </button>
           </div>
         </div>
 
         {/* Integrated Ultra-Slim Phase Step Rail */}
-        <div className="bg-[#FAFDFE]/85">
+        <div className="bg-[#F3F8FC]/85">
           <div className="max-w-[1760px] mx-auto px-4 sm:px-6 py-1.5">
             <PhaseProgressBar
               status={event.status}
@@ -514,7 +649,7 @@ export function ProjectorStageModal({
               {/* Giant QR Column */}
               <div className="lg:col-span-5 surface-card rounded-3xl p-6 sm:p-7 flex flex-col items-center justify-center text-center space-y-5">
                 <div className="space-y-1">
-                  <div className="text-sm font-bold text-[#00B894]">
+                  <div className="text-sm font-bold text-[#007D63]">
                     スマートフォンで参加してください
                   </div>
                   <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#10243E]">
@@ -534,7 +669,7 @@ export function ProjectorStageModal({
                 </div>
 
                 <div className="w-full bg-[#EAF7FF] rounded-2xl py-3.5 px-5">
-                  <div className="text-xs font-semibold text-[#7A90A6]">参加コード</div>
+                  <div className="text-xs font-semibold text-[#576E85]">参加コード</div>
                   <div className="text-4xl xl:text-5xl font-extrabold font-mono tracking-[0.22em] text-[#10243E] tabular-nums pl-[0.22em]">
                     {event.joinCode}
                   </div>
@@ -553,7 +688,7 @@ export function ProjectorStageModal({
                   className={`w-full min-h-[46px] px-4 py-2.5 rounded-2xl text-sm font-extrabold inline-flex items-center justify-center gap-2 transition-colors ${
                     copiedUrl
                       ? 'bg-[#D2FAEE] text-[#006B56]'
-                      : 'bg-[#0095FF] text-white hover:bg-[#007DE0]'
+                      : 'bg-[#0070C9] text-white hover:bg-[#005EA8]'
                   }`}
                 >
                   {copiedUrl ? (
@@ -577,9 +712,9 @@ export function ProjectorStageModal({
                     <h3 className="font-display text-xl sm:text-2xl font-bold text-[#10243E]">
                       {isSelfEntry ? '生徒セルフ登録状況' : '参加確認状況'}
                     </h3>
-                    <div className="font-mono tabular-nums text-3xl sm:text-4xl font-extrabold text-[#00B894]">
+                    <div className="font-mono tabular-nums text-3xl sm:text-4xl font-extrabold text-[#007D63]">
                       {isSelfEntry ? presentParticipants.length : joinedParticipants.length}
-                      <span className="text-lg font-semibold text-[#7A90A6]">
+                      <span className="text-lg font-semibold text-[#576E85]">
                         {isSelfEntry
                           ? ` 名登録済み（有効座席 ${event.availableSeatCount}席）`
                           : ` / ${presentParticipants.length} 名（${joinPercent}%）`}
@@ -591,8 +726,8 @@ export function ProjectorStageModal({
                     <div
                       className={`h-full transition-all duration-300 rounded-full ${
                         isSelfEntry && presentParticipants.length > event.availableSeatCount
-                          ? 'bg-[#FF3B6B]'
-                          : 'bg-[#00B894]'
+                          ? 'bg-[#D1204E]'
+                          : 'bg-[#007D63]'
                       }`}
                       style={{
                         width: `${
@@ -614,13 +749,13 @@ export function ProjectorStageModal({
 
                 {/* Live Present Roster Check-in Grid (Absent students completely excluded!) */}
                 <div className="flex-1">
-                  <div className="text-xs font-semibold text-[#7A90A6] mb-3">
+                  <div className="text-xs font-semibold text-[#576E85] mb-3">
                     {isSelfEntry
                       ? 'QRコードから出席番号と氏名を入力すると、ここに名前が表示されます'
                       : '参加済みの生徒がティール色に点灯します（欠席者は表示されません）'}
                   </div>
                   {presentParticipants.length === 0 ? (
-                    <div className="rounded-2xl bg-[#EAF7FF] py-12 px-6 text-center text-sm text-[#7A90A6]">
+                    <div className="rounded-2xl bg-[#EAF7FF] py-12 px-6 text-center text-sm text-[#576E85]">
                       まだ登録者がいません。QRコードを読み取って「出席番号」と「氏名」を入力してください。
                     </div>
                   ) : (
@@ -633,7 +768,7 @@ export function ProjectorStageModal({
                             className={`rounded-xl px-3 py-2.5 text-sm font-bold truncate transition-colors flex items-center gap-1.5 ${
                               joined
                                 ? 'bg-[#D2FAEE] text-[#006B56]'
-                                : 'bg-[#EAF7FF] text-[#7A90A6]'
+                                : 'bg-[#EAF7FF] text-[#576E85]'
                             }`}
                           >
                             <span className="font-mono tabular-nums text-xs opacity-75 shrink-0">
@@ -662,7 +797,7 @@ export function ProjectorStageModal({
                     使用可能な座席 {event.availableSeatCount} 席を確認し、「参加受付を開始する」を押すとQRコード受付が始まります。
                   </p>
                 </div>
-                <div className="font-mono tabular-nums text-lg font-extrabold text-[#00B894]">
+                <div className="font-mono tabular-nums text-lg font-extrabold text-[#007D63]">
                   {isSelfEntry
                     ? `生徒セルフ入力方式 / 有効 ${event.availableSeatCount}席`
                     : `参加対象 ${presentParticipants.length}名 / 有効 ${event.availableSeatCount}席`}
@@ -685,12 +820,10 @@ export function ProjectorStageModal({
             <div className="space-y-3.5">
               <div className="surface-card rounded-2xl px-5 py-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                 <div className="space-y-0.5 flex-1">
-                  <div className="text-xs font-extrabold text-[#0095FF] tracking-wide">
-                    {event.status === EventStatus.PREFERENCE_1
+                  <div className="text-xs font-extrabold text-[#0070C9] tracking-wide">
+                    {currentRound === 1
                       ? '第1希望 受付中'
-                      : event.status === EventStatus.PREFERENCE_2
-                        ? '第2希望（再選択）受付中'
-                        : '第3希望（ラストチャンス）受付中'}
+                      : `第${currentRound}希望（再選択）受付中`}
                   </div>
                   <h2 className="font-display text-xl sm:text-2xl font-bold text-[#10243E]">
                     希望する空席を1つ選んで送信してください
@@ -701,9 +834,9 @@ export function ProjectorStageModal({
                   <div className="min-w-[220px] space-y-1.5">
                     <div className="flex items-baseline justify-between gap-2">
                       <span className="text-xs font-bold text-[#4A627A]">提出状況</span>
-                      <span className="font-mono tabular-nums text-2xl font-extrabold text-[#00B894]">
+                      <span className="font-mono tabular-nums text-2xl font-extrabold text-[#007D63]">
                         {currentRoundPrefs.length}
-                        <span className="text-sm font-semibold text-[#7A90A6]">
+                        <span className="text-sm font-semibold text-[#576E85]">
                           {' '}
                           / {roundTargetCount}名
                         </span>
@@ -711,7 +844,7 @@ export function ProjectorStageModal({
                     </div>
                     <div className="h-3 w-full bg-[#EAF7FF] rounded-full overflow-hidden">
                       <div
-                        className="h-full bg-[#0095FF] transition-all duration-300 rounded-full"
+                        className="h-full bg-[#0070C9] transition-all duration-300 rounded-full"
                         style={{ width: `${prefPercent}%` }}
                       />
                     </div>
@@ -738,13 +871,13 @@ export function ProjectorStageModal({
             </div>
           )}
 
-          {/* STAGE 4: BATTLE_1 / BATTLE_2 / BATTLE_3 — High-Visibility Classroom Battle Map + Synced Arena */}
+          {/* STAGE 4: BATTLE_1..5 — High-Visibility Classroom Battle Map + Synced Arena */}
           {isBattlePhase && (
             <div className="space-y-3">
               {/* Battle Stage Header with 3-Way Layout Switcher */}
               <div className="surface-card rounded-2xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-[#FF6B00] text-white flex items-center justify-center shrink-0 shadow-[0_4px_12px_rgba(255,107,0,0.3)]">
+                  <div className="w-10 h-10 rounded-xl bg-[#C94A00] text-white flex items-center justify-center shrink-0 shadow-[0_4px_12px_rgba(255,107,0,0.3)]">
                     <Swords className="w-5 h-5" />
                   </div>
                   <div>
@@ -754,13 +887,15 @@ export function ProjectorStageModal({
                     <h2 className="font-display text-lg sm:text-2xl font-bold text-[#10243E] leading-tight">
                       {incompleteBattles.length > 0
                         ? `現在 ${incompleteBattles.length} 席でバトル進行中`
-                        : 'すべての争奪戦が決着しました！'}
+                        : currentRoundBattles.length === 0
+                          ? `第${currentRound}希望の集計が完了しました（確定 ${bundle.assignments.length}/${presentParticipants.length}名）`
+                          : 'すべての争奪戦が決着しました！'}
                     </h2>
                   </div>
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3">
-                  <div className="font-mono tabular-nums text-base sm:text-lg font-extrabold text-[#00B894]">
+                  <div className="font-mono tabular-nums text-base sm:text-lg font-extrabold text-[#007D63]">
                     決着 {completedBattles.length} / {currentRoundBattles.length}席
                   </div>
 
@@ -817,8 +952,8 @@ export function ProjectorStageModal({
                   data-testid="projector-battle-seat-strip"
                 >
                   <div className="flex flex-wrap items-center gap-1.5 flex-1 min-w-0">
-                    <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[#4A627A] mr-1 whitespace-nowrap">
-                      <MapPin className="w-3.5 h-3.5 text-[#FF6B00]" />
+                    <span className="inline-flex items-center gap-1 text-xs font-bold text-[#10243E] mr-1 whitespace-nowrap">
+                      <MapPin className="w-3.5 h-3.5 text-[#10243E]" aria-hidden="true" />
                       争奪中の座席
                     </span>
                     {sortedBattles.map((battle) => {
@@ -833,11 +968,11 @@ export function ProjectorStageModal({
                           className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap tabular-nums ${
                             isFocused
                               ? isDone
-                                ? 'bg-[#00B894] text-white ring-2 ring-[#6FF5D8]'
-                                : 'bg-[#FF6B00] text-white ring-2 ring-[#FFD000] shadow-[0_3px_10px_rgba(255,107,0,0.3)]'
+                                ? 'bg-[#007D63] text-white shadow-[0_3px_10px_rgba(0,184,148,0.28)]'
+                                : 'bg-[#C94A00] text-white shadow-[0_3px_10px_rgba(255,107,0,0.3)]'
                               : isDone
-                                ? 'bg-[#D2FAEE] text-[#006B56] hover:bg-[#B5F5E3]'
-                                : 'bg-[#FFF4BF] text-[#9A3D00] ring-1 ring-[#FF6B00]/60 hover:bg-[#FFE58F]'
+                                ? 'bg-[#DFF8F0] text-[#006B56] hover:bg-[#C3F3E4]'
+                                : 'bg-[#FFE985] text-[#9A3D00] hover:bg-[#FFD84D]'
                           }`}
                         >
                           {isDone ? (
@@ -874,7 +1009,7 @@ export function ProjectorStageModal({
                         onClick={() => setShowActiveOnly(true)}
                         className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors whitespace-nowrap ${
                           showActiveOnly
-                            ? 'bg-[#FF6B00] text-white shadow-xs'
+                            ? 'bg-[#C94A00] text-white shadow-xs'
                             : 'text-[#4A627A] hover:text-[#10243E]'
                         }`}
                       >
@@ -885,11 +1020,69 @@ export function ProjectorStageModal({
                 </div>
               )}
 
+              {/* Live Battle Completion Spotlight Toast & Spectator Cheer Ticker */}
+              {(highlightToast || totalRoundCheers > 0) && (
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {highlightToast && (
+                    <motion.div
+                      key={highlightToast.battleId}
+                      initial={prefersReducedMotion ? false : { opacity: 0, y: -8, scale: 0.96 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      transition={{ duration: 0.25 }}
+                      className="flex-1 min-w-[260px] rounded-2xl bg-[#007D63] text-white px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 shadow-[0_6px_20px_rgba(0,184,148,0.28)]"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Trophy className="w-5 h-5 text-[#FFD000] shrink-0" />
+                        <span className="font-mono text-sm font-extrabold bg-white/18 px-2 py-0.5 rounded-lg shrink-0">
+                          座席 {highlightToast.seatLabel}
+                        </span>
+                        <span className="font-display text-base sm:text-lg font-extrabold truncate">
+                          決着！ {highlightToast.winnerName} さんが獲得！
+                        </span>
+                      </div>
+                      {highlightToast.badgeLabel && (
+                        <span className="px-2.5 py-0.5 rounded-lg bg-[#FFD000] text-[#10243E] text-xs font-extrabold shrink-0">
+                          {highlightToast.badgeLabel}
+                        </span>
+                      )}
+                    </motion.div>
+                  )}
+
+                  {totalRoundCheers > 0 && (
+                    <div
+                      className="flex-1 min-w-[260px] rounded-2xl bg-[#FFE0E9] px-4 py-2 flex flex-wrap items-center justify-between gap-2"
+                      data-testid="projector-cheer-ticker"
+                    >
+                      <div className="flex items-center gap-2 min-w-0 flex-wrap">
+                        <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[#A6143C] shrink-0">
+                          <Heart className="w-3.5 h-3.5 fill-[#D1204E] text-[#D1204E]" aria-hidden="true" />
+                          応援ライブ
+                        </span>
+                        {recentCheers.map((c) => (
+                          <span
+                            key={c.id}
+                            className="text-xs font-bold text-[#10243E] bg-white px-2.5 py-1 rounded-xl shadow-[0_1px_4px_rgba(255,59,107,0.12)]"
+                          >
+                            {c.cheererName}「{c.cheerLabel}」
+                            {c.seatLabel ? (
+                              <span className="font-mono text-[#A6143C] ml-1">→{c.seatLabel}</span>
+                            ) : null}
+                          </span>
+                        ))}
+                      </div>
+                      <span className="font-mono text-xs font-extrabold text-[#A6143C] tabular-nums shrink-0">
+                        累計 {totalRoundCheers}回
+                      </span>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Map-Only Mode: Focused Seat Quick Inspection Card right above Full SeatMap */}
               {battleLayout === 'map' && focusedBattle && (
-                <div className="surface-card rounded-2xl px-5 py-3.5 ring-2 ring-[#FF6B00]/70 flex flex-wrap items-center justify-between gap-3">
+                <div className="rounded-2xl bg-[#FFF4BF] px-5 py-3.5 shadow-[0_6px_20px_rgba(255,107,0,0.12)] flex flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-3 min-w-0">
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[#FF6B00] text-white font-mono text-sm font-extrabold">
+                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[#C94A00] text-white font-mono text-sm font-extrabold">
                       <Swords className="w-4 h-4" />
                       座席 {focusedBattle.targetSeatLabel}
                     </span>
@@ -988,11 +1181,11 @@ export function ProjectorStageModal({
                           className={`rounded-3xl p-4 sm:p-5 space-y-3 cursor-pointer transition-all ${
                             isFocused
                               ? isCompleted
-                                ? 'bg-white ring-2 ring-[#00B894] shadow-[0_8px_28px_rgba(0,184,148,0.18)]'
-                                : 'bg-[#FFFBE0] ring-2 ring-[#FF6B00] shadow-[0_8px_28px_rgba(255,107,0,0.22)]'
+                                ? 'bg-[#DFF8F0] shadow-[0_8px_28px_rgba(0,184,148,0.18)]'
+                                : 'bg-[#FFF4BF] shadow-[0_8px_28px_rgba(255,107,0,0.2)]'
                               : isCompleted
-                                ? 'surface-card hover:bg-[#F4FAFF]'
-                                : 'bg-white ring-1 ring-[#FFD000] shadow-[0_4px_18px_rgba(255,107,0,0.10)] hover:ring-[#FF6B00]'
+                                ? 'surface-card hover:bg-[#FAFDFE]'
+                                : 'bg-white shadow-[0_4px_18px_rgba(255,107,0,0.10)] hover:bg-[#FFFDF2]'
                           }`}
                         >
                           {/* Battle Card Header */}
@@ -1003,7 +1196,7 @@ export function ProjectorStageModal({
                                   isCompleted
                                     ? 'bg-[#D2FAEE] text-[#006B56]'
                                     : isFocused
-                                      ? 'bg-[#FF6B00] text-white'
+                                      ? 'bg-[#C94A00] text-white'
                                       : 'bg-[#FFF4BF] text-[#9A3D00]'
                                 }`}
                               >
@@ -1011,12 +1204,18 @@ export function ProjectorStageModal({
                                 座席 {battle.targetSeatLabel}
                               </span>
                               <span className="inline-flex items-center gap-1 text-xs font-bold text-[#4A627A]">
-                                <MiniGameBadgeIcon gameType={battle.gameType} className="w-3.5 h-3.5 text-[#FF6B00]" />
+                                <MiniGameBadgeIcon gameType={battle.gameType} className="w-3.5 h-3.5 text-[#C94A00]" />
                                 {MINI_GAME_SHORT_LABELS[battle.gameType]}
                               </span>
-                              <span className="text-xs font-semibold text-[#7A90A6] tabular-nums">
+                              <span className="text-xs font-semibold text-[#576E85] tabular-nums">
                                 · {battle.participantIds.length}名
                               </span>
+                              {(cheerTotalsByBattle[battle.battleId] ?? 0) > 0 && (
+                                <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[#A6143C] bg-[#FFE0E9] px-2 py-0.5 rounded-lg tabular-nums">
+                                  <Heart className="w-3 h-3 fill-[#D1204E] text-[#D1204E]" aria-hidden="true" />
+                                  {cheerTotalsByBattle[battle.battleId]}
+                                </span>
+                              )}
                             </div>
                             {activeMatch?.deadlineMs && !isCompleted && (
                               <CountdownTimer
@@ -1033,7 +1232,7 @@ export function ProjectorStageModal({
                               initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.96 }}
                               animate={{ opacity: 1, scale: 1 }}
                               transition={{ duration: 0.28 }}
-                              className="rounded-2xl bg-[#00B894] text-white p-4 space-y-3"
+                              className="rounded-2xl bg-[#007D63] text-white p-4 space-y-3"
                             >
                               <div className="flex items-center justify-between gap-3">
                                 <div className="flex items-center gap-2.5 min-w-0">
@@ -1120,7 +1319,7 @@ export function ProjectorStageModal({
                                         {entry.displayName}
                                       </span>
                                       <span className="font-mono tabular-nums shrink-0">
-                                        {formatProjectorGroupScore(battle.gameType, entry)}
+                                        {formatProjectorGroupScore(battle.gameType, entry, lastFinished)}
                                       </span>
                                     </div>
                                   ))}
@@ -1131,11 +1330,11 @@ export function ProjectorStageModal({
                             isGroup ? (
                               /* Simultaneous Group Showdown Progress */
                               <div className="space-y-3">
-                                <div className="rounded-xl bg-[#EAF7FF] px-3.5 py-2 text-xs font-bold text-[#4A627A] flex items-center justify-between gap-2">
+                                <div className="rounded-xl bg-[#E9F3FA] px-3.5 py-2 text-xs font-bold text-[#4A627A] flex items-center justify-between gap-2">
                                   <span className="truncate">
-                                    {getGroupStatusSubtitle(battle.gameType, activeMatch.subRound)}
+                                    {getGroupStatusSubtitle(battle.gameType, activeMatch.subRound, activeMatch)}
                                   </span>
-                                  <span className="font-mono tabular-nums text-[#00B894] shrink-0">
+                                  <span className="font-mono tabular-nums text-[#007D63] shrink-0">
                                     {submittedIds.size}/{groupParticipantIds.length}名完了
                                   </span>
                                 </div>
@@ -1176,7 +1375,7 @@ export function ProjectorStageModal({
                                   })}
                                 </div>
 
-                                <div className="flex items-center justify-between text-xs text-[#7A90A6] pt-0.5">
+                                <div className="flex items-center justify-between text-xs text-[#576E85] pt-0.5">
                                   <span>全員完了で自動決着（自動失格なし）</span>
                                   <button
                                     type="button"
@@ -1255,7 +1454,7 @@ export function ProjectorStageModal({
                                   </div>
 
                                   <div className="col-span-1 flex items-center justify-center">
-                                    <span className="font-display text-sm sm:text-base font-black text-[#FF6B00]">
+                                    <span className="font-display text-sm sm:text-base font-black text-[#C94A00]">
                                       VS
                                     </span>
                                   </div>
@@ -1294,7 +1493,7 @@ export function ProjectorStageModal({
                                   </div>
                                 </div>
 
-                                <div className="flex items-center justify-between text-xs text-[#7A90A6] pt-0.5">
+                                <div className="flex items-center justify-between text-xs text-[#576E85] pt-0.5">
                                   <span className="tabular-nums font-medium">
                                     {activeMatch.bracketRound}回戦 · {activeMatch.subRound}本目
                                     {battle.gameType === MiniGameType.NUMBER_CARD
@@ -1340,7 +1539,7 @@ export function ProjectorStageModal({
                           </span>
                         )}
                       </div>
-                      <span className="font-mono tabular-nums text-xs sm:text-sm font-bold text-[#00B894]">
+                      <span className="font-mono tabular-nums text-xs sm:text-sm font-bold text-[#007D63]">
                         確定 {bundle.assignments.length} / {presentParticipants.length}名（{assignedPercent}%）
                       </span>
                     </div>
@@ -1368,10 +1567,18 @@ export function ProjectorStageModal({
             <div className="space-y-3">
               {event.status === EventStatus.COMPLETED ? (
                 <motion.div
-                  initial={prefersReducedMotion ? false : { opacity: 0, y: -6 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.3 }}
-                  className="bg-[#00B894] text-white rounded-2xl px-5 py-3 flex flex-wrap items-center justify-between gap-3 shadow-[0_6px_22px_rgba(0,184,148,0.25)]"
+                  initial={
+                    prefersReducedMotion
+                      ? { opacity: 0 }
+                      : { opacity: 0, transform: 'scale(0.97) translateY(-6px)' }
+                  }
+                  animate={{ opacity: 1, transform: 'scale(1) translateY(0px)' }}
+                  transition={
+                    prefersReducedMotion
+                      ? { duration: 0.16 }
+                      : { type: 'spring', duration: 0.44, bounce: 0.2 }
+                  }
+                  className="bg-[#007D63] text-white rounded-2xl px-5 py-3 flex flex-wrap items-center justify-between gap-3 shadow-[0_6px_22px_rgba(0,184,148,0.25)]"
                 >
                   <div className="flex items-center gap-2.5">
                     <Sparkles className="w-6 h-6 text-[#FFD000] shrink-0" />
@@ -1384,14 +1591,48 @@ export function ProjectorStageModal({
                       </span>
                     </div>
                   </div>
-                  <div className="font-mono tabular-nums text-lg sm:text-xl font-extrabold text-[#FFE875]">
-                    確定 {bundle.assignments.length} / {presentParticipants.length} 名
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    {classAwards.length > 0 && (
+                      <ClipSlideTabs
+                        ariaLabel="完了画面の表示切替"
+                        value={completedTab}
+                        onChange={(next) => setCompletedTab(next)}
+                        containerClassName="bg-white/18 rounded-xl p-1"
+                        inactiveClassName="text-white/90 hover:text-white"
+                        activeOverlayClassName="bg-white text-[#006B56]"
+                        itemClassName="min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-extrabold"
+                        clipRadiusPx={8}
+                        items={[
+                          {
+                            value: 'seatmap' as const,
+                            label: (
+                              <>
+                                <LayoutGrid className="w-3.5 h-3.5 shrink-0" />
+                                <span>座席表</span>
+                              </>
+                            ),
+                          },
+                          {
+                            value: 'awards' as const,
+                            label: (
+                              <>
+                                <Trophy className="w-3.5 h-3.5 shrink-0" />
+                                <span>クラス表彰式（{classAwards.length}）</span>
+                              </>
+                            ),
+                          },
+                        ]}
+                      />
+                    )}
+                    <div className="font-mono tabular-nums text-lg sm:text-xl font-extrabold text-[#FFE875]">
+                      確定 {bundle.assignments.length} / {presentParticipants.length} 名
+                    </div>
                   </div>
                 </motion.div>
               ) : (
                 <div className="surface-card rounded-2xl px-5 py-3 flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5">
-                    <Lock className="w-5 h-5 text-[#0095FF] shrink-0" />
+                    <Lock className="w-5 h-5 text-[#10243E] shrink-0" aria-hidden="true" />
                     <div>
                       <h2 className="font-display text-lg sm:text-xl font-bold text-[#10243E]">
                         {unassignedPresent.length > 0
@@ -1400,24 +1641,30 @@ export function ProjectorStageModal({
                       </h2>
                     </div>
                   </div>
-                  <div className="font-mono tabular-nums text-lg font-extrabold text-[#00B894]">
+                  <div className="font-mono tabular-nums text-lg font-extrabold text-[#007D63]">
                     {bundle.assignments.length} / {presentParticipants.length} 名
                   </div>
                 </div>
               )}
 
-              <div className="surface-card rounded-3xl p-3 sm:p-4">
-                <SeatMap
-                  rows={event.rows}
-                  cols={event.cols}
-                  seats={bundle.seats}
-                  mode="teacher-live"
-                  size="projector-full"
-                  flipView={flipView}
-                  showColumnGuides
-                  revealAnimation={event.status === EventStatus.COMPLETED}
-                />
-              </div>
+              {event.status === EventStatus.COMPLETED &&
+              completedTab === 'awards' &&
+              classAwards.length > 0 ? (
+                <ClassAwardsPanel awards={classAwards} variant="projector" />
+              ) : (
+                <div className="surface-card rounded-3xl p-3 sm:p-4">
+                  <SeatMap
+                    rows={event.rows}
+                    cols={event.cols}
+                    seats={bundle.seats}
+                    mode="teacher-live"
+                    size="projector-full"
+                    flipView={flipView}
+                    showColumnGuides
+                    revealAnimation={event.status === EventStatus.COMPLETED}
+                  />
+                </div>
+              )}
             </div>
           )}
         </div>

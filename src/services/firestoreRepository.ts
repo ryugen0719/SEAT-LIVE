@@ -32,6 +32,7 @@ import {
   AbsentSeatPolicy,
   AssignmentType,
   AttendanceStatus,
+  BattleCheer,
   BattleChoice,
   BattleStatus,
   Classroom,
@@ -40,10 +41,15 @@ import {
   EventParticipant,
   EventSeat,
   EventStatus,
+  getBattleStatusForRound,
+  getPreferenceStatusForRound,
   getRoundMiniGameMode,
+  isPreferenceStatus,
   makeSeatId,
   makeSeatLabel,
   makeSelfEntryStudentId,
+  MiniGameType,
+  parseCheerType,
   parseMaxConsecutiveDraws,
   parseMaxRounds,
   parseMiniGameMode,
@@ -443,6 +449,7 @@ export const firestoreRepository: SeatLiveRepository = {
       assignments: [],
       preferences: [],
       choices: [],
+      cheers: [],
     };
     let disposed = false;
     let emitQueued = false;
@@ -593,6 +600,8 @@ export const firestoreRepository: SeatLiveRepository = {
                 hasSubmittedRound1: Boolean(data.hasSubmittedRound1),
                 hasSubmittedRound2: Boolean(data.hasSubmittedRound2),
                 hasSubmittedRound3: Boolean(data.hasSubmittedRound3),
+                hasSubmittedRound4: Boolean(data.hasSubmittedRound4),
+                hasSubmittedRound5: Boolean(data.hasSubmittedRound5),
                 updatedAtMs: toMs(data.updatedAt),
               };
             })
@@ -738,6 +747,32 @@ export const firestoreRepository: SeatLiveRepository = {
           emit();
         },
         onErr(OperationType.LIST, `events/${eventId}/battles`),
+      ),
+    );
+
+    // 7. Live Spectator Cheers (bounded single-collection listener)
+    unsubs.push(
+      onSnapshot(
+        query(collection(db, 'events', eventId, 'cheers'), limit(200)),
+        (snap) => {
+          state.cheers = snap.docs
+            .map((d): BattleCheer => {
+              const data = d.data();
+              return {
+                id: d.id,
+                battleId: String(data.battleId ?? ''),
+                round: (Number(data.round ?? 1) as RoundNumber),
+                studentId: String(data.studentId ?? ''),
+                uid: String(data.uid ?? ''),
+                cheerType: parseCheerType(data.cheerType),
+                cheerCount: Number(data.cheerCount ?? 1),
+                updatedAtMs: toMs(data.updatedAt),
+              };
+            })
+            .sort((a, b) => b.updatedAtMs - a.updatedAtMs);
+          emit();
+        },
+        onErr(OperationType.LIST, `events/${eventId}/cheers`),
       ),
     );
 
@@ -948,14 +983,9 @@ export const firestoreRepository: SeatLiveRepository = {
     }
   },
 
-  async startPreferenceRound(eventId, round) {
+  async startPreferenceRound(eventId, round, nextMiniGameMode) {
     const path = `events/${eventId}`;
-    const targetStatus =
-      round === 1
-        ? EventStatus.PREFERENCE_1
-        : round === 2
-          ? EventStatus.PREFERENCE_2
-          : EventStatus.PREFERENCE_3;
+    const targetStatus = getPreferenceStatusForRound(round);
     try {
       const [battlesSnap, participantsSnap, assignmentsSnap] = await Promise.all([
         getDocs(query(collection(db, 'events', eventId, 'battles'), limit(120))),
@@ -981,15 +1011,27 @@ export const firestoreRepository: SeatLiveRepository = {
           unassignedPresentCount: Math.max(0, presentCount - assignmentsSnap.size),
           integrityValid: false,
           registrationMode: evt.registrationMode,
+          currentRound: evt.round,
         });
         if (!check.allowed) throw new Error(check.reason ?? '状態遷移できません。');
 
         const updatePayload: Record<string, unknown> = {
           status: targetStatus,
           round,
+          maxRounds: Math.max(evt.maxRounds, round),
           phaseDeadlineMs: Date.now() + evt.preferenceTimeLimitSec * 1000,
           updatedAt: serverTimestamp(),
         };
+        if (nextMiniGameMode) {
+          const nextMap = {
+            ...evt.roundMiniGames,
+            [`round${round}`]: nextMiniGameMode,
+          };
+          updatePayload.roundMiniGames = nextMap;
+          if (round === 1) {
+            updatePayload.miniGameMode = nextMiniGameMode;
+          }
+        }
         if (evt.status === EventStatus.CHECK_IN) {
           updatePayload.presentCount = presentCount;
         }
@@ -1013,12 +1055,7 @@ export const firestoreRepository: SeatLiveRepository = {
 
       if (!evtSnap.exists()) throw new Error('イベントが見つかりません。');
       const evt = parseSeatEvent(evtSnap.id, evtSnap.data());
-      const expectedStatus =
-        round === 1
-          ? EventStatus.PREFERENCE_1
-          : round === 2
-            ? EventStatus.PREFERENCE_2
-            : EventStatus.PREFERENCE_3;
+      const expectedStatus = getPreferenceStatusForRound(round);
       if (evt.status !== expectedStatus) {
         throw new Error('希望受付中ではないため締め切れません。');
       }
@@ -1034,6 +1071,8 @@ export const firestoreRepository: SeatLiveRepository = {
         hasSubmittedRound1: Boolean(d.data().hasSubmittedRound1),
         hasSubmittedRound2: Boolean(d.data().hasSubmittedRound2),
         hasSubmittedRound3: Boolean(d.data().hasSubmittedRound3),
+        hasSubmittedRound4: Boolean(d.data().hasSubmittedRound4),
+        hasSubmittedRound5: Boolean(d.data().hasSubmittedRound5),
         updatedAtMs: toMs(d.data().updatedAt),
       }));
 
@@ -1087,17 +1126,13 @@ export const firestoreRepository: SeatLiveRepository = {
       const totalAssignedAfter = existingAssignments.length + result.newAssignments.length;
 
       let nextStatus: EventStatus;
-      let nextRound: RoundNumber = round;
+      const nextRound: RoundNumber = round;
       if (result.newBattles.length > 0) {
-        nextStatus =
-          round === 1
-            ? EventStatus.BATTLE_1
-            : round === 2
-              ? EventStatus.BATTLE_2
-              : EventStatus.BATTLE_3;
-      } else if (totalAssignedAfter < presentCount && round < evt.maxRounds) {
-        nextRound = (round + 1) as RoundNumber;
-        nextStatus = nextRound === 2 ? EventStatus.PREFERENCE_2 : EventStatus.PREFERENCE_3;
+        nextStatus = getBattleStatusForRound(round);
+      } else if (totalAssignedAfter < presentCount && round < SCHEMA_LIMITS.MAX_SUPPORTED_ROUNDS) {
+        // Pause on BATTLE_N (0 battles) so the teacher sees live settlement progress
+        // and explicitly decides whether to run another preference round or jump to random assignment.
+        nextStatus = getBattleStatusForRound(round);
       } else {
         nextStatus = EventStatus.FINAL_REVIEW;
       }
@@ -1142,8 +1177,7 @@ export const firestoreRepository: SeatLiveRepository = {
           });
         }
 
-        const isNextPref =
-          nextStatus === EventStatus.PREFERENCE_2 || nextStatus === EventStatus.PREFERENCE_3;
+        const isNextPref = isPreferenceStatus(nextStatus);
         tx.update(evtRef, {
           status: nextStatus,
           round: nextRound,
@@ -1224,7 +1258,11 @@ export const firestoreRepository: SeatLiveRepository = {
         if (!activeMatch) return;
 
         const nowMs = Date.now();
-        const timedOut = forceTimeout;
+        const isUniqueCardExpired =
+          battle.gameType === MiniGameType.UNIQUE_CARD &&
+          activeMatch.deadlineMs != null &&
+          nowMs >= activeMatch.deadlineMs;
+        const timedOut = forceTimeout || isUniqueCardExpired;
         const allSubmitted = areAllActiveMatchChoicesSubmitted(battle, activeMatch, parsedChoices);
         if (!allSubmitted && !timedOut) return;
 
@@ -1851,7 +1889,11 @@ export const firestoreRepository: SeatLiveRepository = {
           ? { hasSubmittedRound1: true }
           : round === 2
             ? { hasSubmittedRound2: true }
-            : { hasSubmittedRound3: true }),
+            : round === 3
+              ? { hasSubmittedRound3: true }
+              : round === 4
+                ? { hasSubmittedRound4: true }
+                : { hasSubmittedRound5: true }),
         updatedAt: serverTimestamp(),
       });
       await batch.commit();
@@ -1877,7 +1919,7 @@ export const firestoreRepository: SeatLiveRepository = {
       if (typeof payload.cardNumber === 'number') {
         docPayload.cardNumber = Math.max(
           SCHEMA_LIMITS.UNIQUE_CARD_MIN,
-          Math.min(SCHEMA_LIMITS.UNIQUE_CARD_MAX, Math.round(payload.cardNumber)),
+          Math.min(SCHEMA_LIMITS.UNIQUE_CARD_MAX_DYNAMIC, Math.round(payload.cardNumber)),
         );
       }
       if (typeof payload.elapsedMs === 'number') {
@@ -1901,6 +1943,38 @@ export const firestoreRepository: SeatLiveRepository = {
       await setDoc(ref, docPayload);
     } catch (error) {
       handleFirestoreError(error, OperationType.CREATE, path);
+    }
+  },
+
+  async submitBattleCheer(eventId, battleId, round, studentId, studentUid, cheerType) {
+    const cheerId = `${battleId}_${studentId}`;
+    const path = `events/${eventId}/cheers/${cheerId}`;
+    try {
+      await runTransaction(db, async (tx) => {
+        const ref = doc(db, 'events', eventId, 'cheers', cheerId);
+        const snap = await tx.get(ref);
+        const prevCount = snap.exists() ? Number(snap.data().cheerCount ?? 0) : 0;
+        if (prevCount >= SCHEMA_LIMITS.CHEER_MAX_COUNT) {
+          return;
+        }
+        const nextCount = Math.min(SCHEMA_LIMITS.CHEER_MAX_COUNT, prevCount + 1);
+        const payload = {
+          battleId,
+          round,
+          studentId,
+          uid: studentUid,
+          cheerType,
+          cheerCount: nextCount,
+          updatedAt: serverTimestamp(),
+        };
+        if (snap.exists()) {
+          tx.update(ref, payload);
+        } else {
+          tx.set(ref, payload);
+        }
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, path);
     }
   },
 };

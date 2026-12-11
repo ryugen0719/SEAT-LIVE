@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'motion/react';
-import { Sparkles, Trophy } from 'lucide-react';
+import { Trophy } from 'lucide-react';
 import {
   playCloseLossSound,
   playDrumrollRevealSound,
@@ -10,12 +10,6 @@ import { GodRecordBadge } from '../../utils/battleReveal';
 
 const REVEAL_DURATION_MS = 1450;
 
-/**
- * Manages the 1.5-second dramatic result reveal beat ("結果発表…！") whenever a live battle
- * finishes, then fires victory fanfare or close-loss chime.
- * Automatically skips animation when prefers-reduced-motion is enabled or if the battle
- * was already completed on initial mount.
- */
 export function useBattleRevealDrama(completedKey: string | null, isWinner: boolean) {
   const prefersReducedMotion = useReducedMotion();
   const initialCompletedRef = useRef<string | null>(completedKey);
@@ -24,7 +18,6 @@ export function useBattleRevealDrama(completedKey: string | null, isWinner: bool
 
   useEffect(() => {
     if (!completedKey) return;
-    // Skip drama if already completed when component first mounted (e.g. page reload/history)
     if (completedKey === initialCompletedRef.current && lastRevealedKeyRef.current === completedKey) {
       return;
     }
@@ -59,78 +52,104 @@ export function useBattleRevealDrama(completedKey: string | null, isWinner: bool
   return { isRevealing, skipReveal };
 }
 
-/**
- * Full-card 1.5s suspense reveal curtain shown right before the winner & podium appear.
- */
 export function BattleRevealCurtain({
   seatLabel,
-  subtitle = '全員の記録が出そろった！',
+  subtitle = '全員の記録が出そろいました',
   onSkip,
 }: {
   seatLabel: string;
   subtitle?: string;
   onSkip?: () => void;
 }) {
+  const prefersReducedMotion = useReducedMotion();
+
   return (
     <motion.div
-      initial={{ opacity: 0, scale: 0.96 }}
-      animate={{ opacity: 1, scale: 1 }}
-      transition={{ duration: 0.2 }}
+      role="status"
+      aria-live="polite"
+      initial={
+        prefersReducedMotion
+          ? { opacity: 0 }
+          : { opacity: 0, transform: 'scale(0.96) translateY(4px)' }
+      }
+      animate={{ opacity: 1, transform: 'scale(1) translateY(0px)' }}
+      transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
       onPointerDown={onSkip}
-      className="rounded-3xl bg-gradient-to-br from-[#10243E] via-[#1B3A63] to-[#005EA8] text-white p-8 text-center space-y-5 shadow-[0_12px_30px_rgba(16,36,62,0.28)] cursor-pointer select-none"
+      className="rounded-3xl bg-[#10243E] text-white p-6 sm:p-8 text-left space-y-5 cursor-pointer select-none overflow-hidden shadow-[0_14px_34px_rgba(16,36,62,0.22)]"
     >
-      <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 text-[#FFD000] text-xs font-extrabold">
-        <Sparkles className="w-3.5 h-3.5" />
-        座席 {seatLabel} 争奪戦
+      <div className="flex items-center justify-between gap-2 text-xs font-bold text-white/75">
+        <span>座席 {seatLabel} 争奪戦</span>
+        <motion.span
+          initial={prefersReducedMotion ? false : { transform: 'scale(0.82) rotate(-8deg)' }}
+          animate={{ transform: 'scale(1) rotate(0deg)' }}
+          transition={
+            prefersReducedMotion
+              ? { duration: 0 }
+              : { type: 'spring', duration: 0.5, bounce: 0.28 }
+          }
+          className="inline-flex items-center justify-center w-7 h-7 rounded-xl bg-[#FFD000] text-[#10243E] shrink-0"
+          aria-hidden="true"
+        >
+          <Trophy className="w-4 h-4" />
+        </motion.span>
       </div>
-
-      <motion.div
-        animate={{ scale: [1, 1.12, 1], rotate: [-4, 4, -4] }}
-        transition={{ duration: 0.45, repeat: Infinity }}
-        className="w-16 h-16 mx-auto rounded-2xl bg-[#FFD000] text-[#10243E] flex items-center justify-center shadow-[0_6px_0_#D99B00]"
-      >
-        <Trophy className="w-9 h-9" />
-      </motion.div>
 
       <div className="space-y-1.5">
-        <div className="font-display text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
-          勝者はだれだ…！？
+        <div className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+          結果発表
         </div>
-        <div className="text-xs sm:text-sm font-bold text-[#B8DDFB]">{subtitle}</div>
+        <div className="text-xs sm:text-sm text-white/80">{subtitle}</div>
       </div>
 
-      {/* Snappy 1.4s progress bar */}
-      <div className="w-full max-w-xs mx-auto h-3 rounded-full bg-white/15 overflow-hidden">
+      <div className="w-full h-2 rounded-full bg-white/15 overflow-hidden">
         <motion.div
-          initial={{ width: '0%' }}
-          animate={{ width: '100%' }}
-          transition={{ duration: 1.35, ease: 'easeInOut' }}
-          className="h-full rounded-full bg-gradient-to-r from-[#FFD000] via-[#FF6B00] to-[#00D6A3]"
+          initial={prefersReducedMotion ? false : { transform: 'scaleX(0)' }}
+          animate={{ transform: 'scaleX(1)' }}
+          transition={{ duration: 1.35, ease: [0.77, 0, 0.175, 1] }}
+          style={{ transformOrigin: '0% 50%' }}
+          className="h-full w-full rounded-full bg-[#FFD000]"
         />
       </div>
     </motion.div>
   );
 }
 
-/**
- * Compact celebratory badge for God Records (神ストップ！ / 神精度！ / 神速！ / 下剋上！ / ミスなし！).
- */
 export function GodRecordBadgeChip({ badge }: { badge: GodRecordBadge }) {
-  const toneClass =
-    badge.tone === 'gold'
-      ? 'bg-[#FFD000] text-[#10243E] shadow-[0_2px_0_#D99B00]'
-      : badge.tone === 'mint'
-        ? 'bg-[#00B894] text-white shadow-[0_2px_0_#00896E]'
-        : badge.tone === 'berry'
-          ? 'bg-[#FF3B6B] text-white shadow-[0_2px_0_#C81D4E]'
-          : 'bg-[#0095FF] text-white shadow-[0_2px_0_#006EC2]';
-
   return (
-    <span
-      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-extrabold tracking-tight shrink-0 ${toneClass}`}
-    >
-      <Sparkles className="w-2.5 h-2.5" />
+    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-[#C94A00]/20 bg-[#FFF4BF] text-[#9A3D00] text-[11px] font-bold tracking-tight shrink-0 whitespace-nowrap">
       {badge.label}
     </span>
+  );
+}
+
+export function BattleRivalStrip({
+  participantIds,
+  myStudentId,
+  participantNames,
+  suffix = '',
+}: {
+  participantIds: string[];
+  myStudentId: string;
+  participantNames?: Record<string, string>;
+  suffix?: string;
+}) {
+  const rivals = participantIds
+    .filter((id) => id !== myStudentId)
+    .map((id) => participantNames?.[id] ?? id);
+
+  if (rivals.length === 0) return null;
+
+  const shown = rivals.slice(0, 4);
+  const rest = rivals.length - shown.length;
+
+  return (
+    <div className="flex items-baseline gap-1.5 text-xs text-[#4A627A] min-w-0 text-left">
+      <span className="font-bold text-[#576E85] shrink-0">対戦：</span>
+      <span className="font-bold text-[#10243E] min-w-0 break-words">
+        {shown.join('・')}
+        {rest > 0 ? ` ほか${rest}名` : ''}
+        {suffix ? <span className="text-[#576E85] font-normal ml-1">{suffix}</span> : null}
+      </span>
+    </div>
   );
 }

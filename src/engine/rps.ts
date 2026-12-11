@@ -4,6 +4,8 @@ import {
   BattleChoice,
   BattleMatch,
   BattleStatus,
+  getMatchTimerTargetMs,
+  getUniqueCardMax,
   GroupMatchResultEntry,
   isGroupMiniGame,
   MatchResolution,
@@ -15,6 +17,7 @@ import {
   MiniGameType,
   OddOneOutPuzzle,
   OddOneOutQuestion,
+  OddOneOutStageVariant,
   RoundNumber,
   RpsHand,
   SCHEMA_LIMITS,
@@ -85,6 +88,7 @@ const ODD_ONE_OUT_TIER_1: ReadonlyArray<[MemoryIconId, MemoryIconId]> = [
   ['BOOK', 'CROWN'],
   ['APPLE', 'FLAME'],
   ['UMBRELLA', 'ROCKET'],
+  ['MUSIC', 'SUN'],
 ];
 
 const ODD_ONE_OUT_TIER_2: ReadonlyArray<[MemoryIconId, MemoryIconId]> = [
@@ -93,6 +97,7 @@ const ODD_ONE_OUT_TIER_2: ReadonlyArray<[MemoryIconId, MemoryIconId]> = [
   ['CLOVER', 'SUN'],
   ['APPLE', 'HEART'],
   ['BOOK', 'BELL'],
+  ['UMBRELLA', 'STAR'],
 ];
 
 const ODD_ONE_OUT_TIER_3: ReadonlyArray<[MemoryIconId, MemoryIconId]> = [
@@ -101,23 +106,43 @@ const ODD_ONE_OUT_TIER_3: ReadonlyArray<[MemoryIconId, MemoryIconId]> = [
   ['UMBRELLA', 'CLOVER'],
   ['SUN', 'CROWN'],
   ['APPLE', 'CLOVER'],
+  ['MUSIC', 'ROCKET'],
 ];
 
 /**
- * Generates 3 fair, shared escalating Odd One Out puzzles (Q1: 3x3, Q2: 4x4, Q3: 4x4 finale)
+ * Generates a shared randomized integer-second target duration (5..10s => 5000..10000ms)
+ * for a TIMER_STOP battle so every contender on the same seat aims for the exact same target.
+ */
+export function generateTimerTargetMs(rng: RandomIntFn = secureRandomInt): number {
+  const minSec = SCHEMA_LIMITS.TIMER_TARGET_MIN_SEC;
+  const maxSec = SCHEMA_LIMITS.TIMER_TARGET_MAX_SEC;
+  const span = maxSec - minSec + 1;
+  return (minSec + rng(span)) * 1000;
+}
+
+/**
+ * Generates 5 fair, shared escalating Odd One Out puzzles
+ * (Q1: 3x3 color -> Q2: 4x4 color -> Q3: 4x4 silhouette -> Q4: 5x5 silhouette -> Q5: 5x5 rotated finale)
  * for all contenders on a contested seat.
  */
 export function generateOddOneOutPuzzle(
   rng: RandomIntFn = secureRandomInt,
 ): OddOneOutPuzzle {
-  const tiers: Array<{ pairs: ReadonlyArray<[MemoryIconId, MemoryIconId]>; gridCols: number }> = [
-    { pairs: ODD_ONE_OUT_TIER_1, gridCols: 3 },
-    { pairs: ODD_ONE_OUT_TIER_2, gridCols: 4 },
-    { pairs: ODD_ONE_OUT_TIER_3, gridCols: 4 },
+  const tiers: Array<{
+    pairs: ReadonlyArray<[MemoryIconId, MemoryIconId]>;
+    gridCols: number;
+    variant: OddOneOutStageVariant;
+    oddRotationDeg?: number;
+  }> = [
+    { pairs: ODD_ONE_OUT_TIER_1, gridCols: 3, variant: 'COLOR_CONTRAST' },
+    { pairs: ODD_ONE_OUT_TIER_1, gridCols: 4, variant: 'COLOR_CONTRAST' },
+    { pairs: ODD_ONE_OUT_TIER_2, gridCols: 4, variant: 'SAME_TONE_SHAPE' },
+    { pairs: ODD_ONE_OUT_TIER_2, gridCols: 5, variant: 'SAME_TONE_SHAPE' },
+    { pairs: ODD_ONE_OUT_TIER_3, gridCols: 5, variant: 'ROTATED_FINALE', oddRotationDeg: 180 },
   ];
 
   const usedKeys = new Set<string>();
-  const questions: OddOneOutQuestion[] = tiers.map(({ pairs, gridCols }) => {
+  const questions: OddOneOutQuestion[] = tiers.map(({ pairs, gridCols, variant, oddRotationDeg }) => {
     const candidates = secureShuffle([...pairs], rng);
     const chosen =
       candidates.find(([a, b]) => !usedKeys.has(`${a}_${b}`) && !usedKeys.has(`${b}_${a}`)) ??
@@ -130,6 +155,8 @@ export function generateOddOneOutPuzzle(
       oddIcon: flip ? chosen[0] : chosen[1],
       oddIndex: rng(cellCount),
       gridCols,
+      variant,
+      ...(oddRotationDeg ? { oddRotationDeg } : {}),
     };
   });
 
@@ -155,14 +182,28 @@ export function generateMemoryGridPuzzle(
 }
 
 /**
- * Visual guide pacing timer in seconds (informational only — NEVER triggers auto-forfeit).
+ * Effective overall match time limit in seconds for each mini-game.
+ * Gives every active mini-game a clean ceiling (10s ready auto-start + play + buffer)
+ * so no idle device can stall the classroom round.
  */
 export function getEffectiveTimeLimitSec(gameType: MiniGameType, configuredSec: number): number {
-  if (gameType === MiniGameType.MEMORY_GRID) {
-    return Math.max(configuredSec, SCHEMA_LIMITS.MEMORY_MIN_TIME_LIMIT_SEC);
+  if (gameType === MiniGameType.UNIQUE_CARD) {
+    return SCHEMA_LIMITS.UNIQUE_CARD_TIME_LIMIT_SEC;
+  }
+  if (gameType === MiniGameType.QUICK_DRAW) {
+    return SCHEMA_LIMITS.QUICK_DRAW_TIME_LIMIT_SEC;
+  }
+  if (gameType === MiniGameType.CHICKEN_STOP) {
+    return SCHEMA_LIMITS.CHICKEN_STOP_TIME_LIMIT_SEC;
+  }
+  if (gameType === MiniGameType.TIMER_STOP) {
+    return SCHEMA_LIMITS.TIMER_STOP_TIME_LIMIT_SEC;
   }
   if (gameType === MiniGameType.ODD_ONE_OUT) {
-    return Math.max(configuredSec, 25);
+    return SCHEMA_LIMITS.ODD_ONE_OUT_TIME_LIMIT_SEC;
+  }
+  if (gameType === MiniGameType.MEMORY_GRID) {
+    return Math.max(configuredSec, SCHEMA_LIMITS.MEMORY_MIN_TIME_LIMIT_SEC);
   }
   return Math.max(configuredSec, 20);
 }
@@ -278,6 +319,8 @@ export function createTournamentBattle(params: {
       gameType === MiniGameType.MEMORY_GRID ? generateMemoryGridPuzzle(rng) : null;
     const oddOneOutPuzzle =
       gameType === MiniGameType.ODD_ONE_OUT ? generateOddOneOutPuzzle(rng) : null;
+    const timerTargetMs =
+      gameType === MiniGameType.TIMER_STOP ? generateTimerTargetMs(rng) : null;
 
     const groupMatch: BattleMatch = {
       matchId,
@@ -299,6 +342,7 @@ export function createTournamentBattle(params: {
       groupParticipantIds: shuffled,
       memoryPuzzle,
       oddOneOutPuzzle,
+      timerTargetMs,
       revealedGroupResults: [],
       deadlineMs: nowMs + effectiveSec * 1000,
     };
@@ -537,13 +581,15 @@ export function resolveUniqueCardGroupMatch(params: {
   }> = [];
   const missingEntries: GroupMatchResultEntry[] = [];
 
+  const cardMax = getUniqueCardMax(participantIds.length);
+
   for (const pid of participantIds) {
     const choice = choicesByStudentId.get(pid);
     const displayName = participantNames[pid] ?? pid;
     if (choice && typeof choice.cardNumber === 'number') {
       const clamped = Math.max(
         SCHEMA_LIMITS.UNIQUE_CARD_MIN,
-        Math.min(SCHEMA_LIMITS.UNIQUE_CARD_MAX, Math.round(choice.cardNumber)),
+        Math.min(cardMax, Math.round(choice.cardNumber)),
       );
       submittedEntries.push({
         studentId: pid,
@@ -828,7 +874,7 @@ export function resolveUniqueCardGroupMatch(params: {
 }
 
 /**
- * 3. TIMER_STOP (5秒ピッタリ止め)
+ * 3. TIMER_STOP (5〜10秒ランダム ピッタリ時間止め)
  * Closest |elapsedMs - 5000| wins; exact ms ties broken via Web Crypto rng.
  */
 export function resolveTimerStopGroupMatch(params: {
@@ -869,6 +915,8 @@ export function resolveTimerStopGroupMatch(params: {
   }> = [];
   const missingEntries: GroupMatchResultEntry[] = [];
 
+  const targetMs = getMatchTimerTargetMs(match);
+
   for (const pid of participantIds) {
     const choice = choicesByStudentId.get(pid);
     const displayName = participantNames[pid] ?? pid;
@@ -878,7 +926,7 @@ export function resolveTimerStopGroupMatch(params: {
         studentId: pid,
         displayName,
         elapsedMs,
-        diffMs: Math.abs(elapsedMs - SCHEMA_LIMITS.TIMER_TARGET_MS),
+        diffMs: Math.abs(elapsedMs - targetMs),
       });
     } else {
       missingEntries.push({
@@ -1559,7 +1607,8 @@ export function resolveActiveBattleMatch(params: {
       participantNames,
       choicesByStudentId,
       timedOut,
-      maxScore: SCHEMA_LIMITS.ODD_ONE_OUT_QUESTION_COUNT,
+      maxScore:
+        match.oddOneOutPuzzle?.questions.length ?? SCHEMA_LIMITS.ODD_ONE_OUT_QUESTION_COUNT,
       winResolution: MatchResolution.ODD_ONE_OUT_WIN,
       rng,
     });

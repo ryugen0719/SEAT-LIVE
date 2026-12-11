@@ -14,16 +14,23 @@ import {
   AbsentSeatPolicy,
   AssignmentType,
   AttendanceStatus,
+  BattleCheer,
   BattleChoice,
   BattleStatus,
+  CHEER_OPTIONS,
   Classroom,
   ClassStudent,
   DEFAULT_ROUND_MINI_GAMES,
   EventParticipant,
   EventSeat,
   EventStatus,
+  getBattleStatusForRound,
+  getMatchTimerTargetMs,
+  getPreferenceStatusForRound,
   getRoundMiniGameMode,
+  getUniqueCardMax,
   isGroupMiniGame,
+  isPreferenceStatus,
   makeSeatId,
   makeSeatLabel,
   makeSelfEntryStudentId,
@@ -66,6 +73,7 @@ interface DemoDbState {
   preferences: Record<string, SeatPreference[]>;
   battles: Record<string, SeatBattle[]>;
   choices: Record<string, BattleChoice[]>;
+  cheers: Record<string, BattleCheer[]>;
   assignments: Record<string, SeatAssignment[]>;
 }
 
@@ -91,6 +99,7 @@ function emptyState(): DemoDbState {
     preferences: {},
     battles: {},
     choices: {},
+    cheers: {},
     assignments: {},
   };
 }
@@ -335,6 +344,7 @@ export const demoRepository: SeatLiveRepository = {
     db.preferences[id] = [];
     db.battles[id] = [];
     db.choices[id] = [];
+    db.cheers[id] = [];
     db.assignments[id] = [];
     saveState(db);
     return event;
@@ -347,6 +357,7 @@ export const demoRepository: SeatLiveRepository = {
       const allParticipants = db.participants[eventId] ?? [];
       const allPrefs = db.preferences[eventId] ?? [];
       const allChoices = db.choices[eventId] ?? [];
+      const allCheers = [...(db.cheers[eventId] ?? [])].sort((a, b) => b.updatedAtMs - a.updatedAtMs);
 
       const normalizedEvent = evt
         ? (() => {
@@ -377,6 +388,7 @@ export const demoRepository: SeatLiveRepository = {
         assignments: db.assignments[eventId] ?? [],
         preferences: role === 'teacher' ? allPrefs : allPrefs.filter((p) => p.uid === viewerUid),
         choices: role === 'teacher' ? allChoices : allChoices.filter((c) => c.uid === viewerUid),
+        cheers: allCheers,
       };
       onData(bundle);
     };
@@ -529,16 +541,11 @@ export const demoRepository: SeatLiveRepository = {
     saveState(db);
   },
 
-  async startPreferenceRound(eventId, round) {
+  async startPreferenceRound(eventId, round, nextMiniGameMode) {
     const db = loadState();
     const evt = db.events[eventId];
     if (!evt) throw new Error('イベントが見つかりません。');
-    const target =
-      round === 1
-        ? EventStatus.PREFERENCE_1
-        : round === 2
-          ? EventStatus.PREFERENCE_2
-          : EventStatus.PREFERENCE_3;
+    const target = getPreferenceStatusForRound(round);
     const incompleteBattles = (db.battles[eventId] ?? []).filter(
       (b) => b.status !== BattleStatus.COMPLETED,
     ).length;
@@ -554,13 +561,20 @@ export const demoRepository: SeatLiveRepository = {
       unassignedPresentCount: Math.max(0, presentCount - assignments.length),
       integrityValid: false,
       registrationMode: regMode,
+      currentRound: evt.round,
     });
     if (!check.allowed) throw new Error(check.reason);
     const now = Date.now();
+    const nextRoundMiniGames = nextMiniGameMode
+      ? { ...evt.roundMiniGames, [`round${round}`]: nextMiniGameMode }
+      : evt.roundMiniGames;
     db.events[eventId] = {
       ...evt,
       status: target,
       round,
+      maxRounds: Math.max(parseMaxRounds(evt.maxRounds), round) as RoundNumber,
+      roundMiniGames: nextRoundMiniGames,
+      miniGameMode: round === 1 && nextMiniGameMode ? nextMiniGameMode : evt.miniGameMode,
       presentCount: evt.status === EventStatus.CHECK_IN ? presentCount : evt.presentCount,
       phaseDeadlineMs: now + evt.preferenceTimeLimitSec * 1000,
       updatedAtMs: now,
@@ -572,12 +586,7 @@ export const demoRepository: SeatLiveRepository = {
     const db = loadState();
     const evt = db.events[eventId];
     if (!evt) throw new Error('イベントが見つかりません。');
-    const expected =
-      round === 1
-        ? EventStatus.PREFERENCE_1
-        : round === 2
-          ? EventStatus.PREFERENCE_2
-          : EventStatus.PREFERENCE_3;
+    const expected = getPreferenceStatusForRound(round);
     if (evt.status !== expected) throw new Error('希望受付中ではありません。');
 
     const now = Date.now();
@@ -585,7 +594,6 @@ export const demoRepository: SeatLiveRepository = {
     const seats = db.seats[eventId] ?? [];
     const preferences = db.preferences[eventId] ?? [];
     const existingAssignments = db.assignments[eventId] ?? [];
-    const maxRounds = parseMaxRounds(evt.maxRounds);
 
     const result = resolvePreferencesRound({
       round,
@@ -615,23 +623,16 @@ export const demoRepository: SeatLiveRepository = {
     db.battles[eventId] = [...(db.battles[eventId] ?? []), ...result.newBattles];
 
     let nextStatus: EventStatus;
-    let nextRound: RoundNumber = round;
+    const nextRound: RoundNumber = round;
     if (result.newBattles.length > 0) {
-      nextStatus =
-        round === 1
-          ? EventStatus.BATTLE_1
-          : round === 2
-            ? EventStatus.BATTLE_2
-            : EventStatus.BATTLE_3;
-    } else if (nextAssignments.length < evt.presentCount && round < maxRounds) {
-      nextRound = (round + 1) as RoundNumber;
-      nextStatus = nextRound === 2 ? EventStatus.PREFERENCE_2 : EventStatus.PREFERENCE_3;
+      nextStatus = getBattleStatusForRound(round);
+    } else if (nextAssignments.length < evt.presentCount && round < SCHEMA_LIMITS.MAX_SUPPORTED_ROUNDS) {
+      nextStatus = getBattleStatusForRound(round);
     } else {
       nextStatus = EventStatus.FINAL_REVIEW;
     }
 
-    const isNextPref =
-      nextStatus === EventStatus.PREFERENCE_2 || nextStatus === EventStatus.PREFERENCE_3;
+    const isNextPref = isPreferenceStatus(nextStatus);
     db.events[eventId] = {
       ...evt,
       status: nextStatus,
@@ -664,8 +665,11 @@ export const demoRepository: SeatLiveRepository = {
 
     const allChoices = db.choices[eventId] ?? [];
     const now = Date.now();
-    // Never auto-forfeit by wall clock! Only resolve when all submit OR teacher clicks forceTimeout.
-    const timedOut = forceTimeout;
+    const isUniqueCardExpired =
+      battle.gameType === MiniGameType.UNIQUE_CARD &&
+      activeMatch.deadlineMs != null &&
+      now >= activeMatch.deadlineMs;
+    const timedOut = forceTimeout || isUniqueCardExpired;
     const allSubmitted = areAllActiveMatchChoicesSubmitted(battle, activeMatch, allChoices);
     if (!allSubmitted && !timedOut) return;
 
@@ -1075,12 +1079,7 @@ export const demoRepository: SeatLiveRepository = {
   async submitPreference(eventId, studentId, studentUid, round, seatId) {
     const db = loadState();
     const evt = db.events[eventId];
-    const expected =
-      round === 1
-        ? EventStatus.PREFERENCE_1
-        : round === 2
-          ? EventStatus.PREFERENCE_2
-          : EventStatus.PREFERENCE_3;
+    const expected = getPreferenceStatusForRound(round);
     if (!evt || evt.status !== expected) {
       throw new Error('希望受付期間外のため送信できません。');
     }
@@ -1103,7 +1102,11 @@ export const demoRepository: SeatLiveRepository = {
               ? { hasSubmittedRound1: true }
               : round === 2
                 ? { hasSubmittedRound2: true }
-                : { hasSubmittedRound3: true }),
+                : round === 3
+                  ? { hasSubmittedRound3: true }
+                  : round === 4
+                    ? { hasSubmittedRound4: true }
+                    : { hasSubmittedRound5: true }),
             updatedAtMs: Date.now(),
           }
         : p,
@@ -1132,7 +1135,7 @@ export const demoRepository: SeatLiveRepository = {
           typeof payload.cardNumber === 'number'
             ? Math.max(
                 SCHEMA_LIMITS.UNIQUE_CARD_MIN,
-                Math.min(SCHEMA_LIMITS.UNIQUE_CARD_MAX, Math.round(payload.cardNumber)),
+                Math.min(SCHEMA_LIMITS.UNIQUE_CARD_MAX_DYNAMIC, Math.round(payload.cardNumber)),
               )
             : null,
         elapsedMs:
@@ -1153,6 +1156,27 @@ export const demoRepository: SeatLiveRepository = {
         submittedAtMs: Date.now(),
       },
     ];
+    saveState(db);
+  },
+
+  async submitBattleCheer(eventId, battleId, round, studentId, studentUid, cheerType) {
+    const db = loadState();
+    const cheerId = `${battleId}_${studentId}`;
+    const list = db.cheers[eventId] ?? [];
+    const existing = list.find((c) => c.id === cheerId);
+    const prevCount = existing?.cheerCount ?? 0;
+    if (prevCount >= SCHEMA_LIMITS.CHEER_MAX_COUNT) return;
+    const nextCheer: BattleCheer = {
+      id: cheerId,
+      battleId,
+      round,
+      studentId,
+      uid: studentUid,
+      cheerType,
+      cheerCount: Math.min(SCHEMA_LIMITS.CHEER_MAX_COUNT, prevCount + 1),
+      updatedAtMs: Date.now(),
+    };
+    db.cheers[eventId] = [...list.filter((c) => c.id !== cheerId), nextCheer];
     saveState(db);
   },
 
@@ -1311,7 +1335,11 @@ export const demoRepository: SeatLiveRepository = {
             ? { hasSubmittedRound1: true }
             : round === 2
               ? { hasSubmittedRound2: true }
-              : { hasSubmittedRound3: true }),
+              : round === 3
+                ? { hasSubmittedRound3: true }
+                : round === 4
+                  ? { hasSubmittedRound4: true }
+                  : { hasSubmittedRound5: true }),
           updatedAtMs: now,
         };
       });
@@ -1354,6 +1382,7 @@ export const demoRepository: SeatLiveRepository = {
               submittedAtMs: now,
             });
           } else if (gameType === MiniGameType.UNIQUE_CARD) {
+            const cardMax = getUniqueCardMax(targetPlayerIds.length);
             existingChoices.push({
               id: choiceId,
               battleId: battle.battleId,
@@ -1361,11 +1390,12 @@ export const demoRepository: SeatLiveRepository = {
               subRound: active.subRound,
               studentId: pid,
               uid: `demo_uid_${pid}`,
-              cardNumber: 1 + secureRandomInt(6),
+              cardNumber: 1 + secureRandomInt(cardMax),
               submittedAtMs: now,
             });
           } else if (gameType === MiniGameType.TIMER_STOP) {
-            const simulatedMs = 4250 + secureRandomInt(1501);
+            const targetMs = getMatchTimerTargetMs(active);
+            const simulatedMs = Math.max(500, targetMs - 750 + secureRandomInt(1501));
             existingChoices.push({
               id: choiceId,
               battleId: battle.battleId,
@@ -1389,8 +1419,10 @@ export const demoRepository: SeatLiveRepository = {
               submittedAtMs: now,
             });
           } else if (gameType === MiniGameType.ODD_ONE_OUT) {
-            const simulatedScore = 2 + secureRandomInt(2); // 2 or 3 out of 3
-            const simulatedMs = 4200 + secureRandomInt(7500);
+            const totalQ =
+              active.oddOneOutPuzzle?.questions.length ?? SCHEMA_LIMITS.ODD_ONE_OUT_QUESTION_COUNT;
+            const simulatedScore = totalQ;
+            const simulatedMs = 6800 + secureRandomInt(11500);
             existingChoices.push({
               id: choiceId,
               battleId: battle.battleId,
@@ -1440,6 +1472,40 @@ export const demoRepository: SeatLiveRepository = {
             });
           }
         }
+      }
+
+      // Also simulate a few spectator cheers from assigned students so Demo Mode showcases live cheer reactions!
+      const activeBattles = battles.filter((b) => b.status !== BattleStatus.COMPLETED);
+      if (activeBattles.length > 0) {
+        const assignedIds = new Set((db.assignments[eventId] ?? []).map((a) => a.studentId));
+        const spectators = (db.participants[eventId] ?? []).filter(
+          (p) =>
+            p.attendance === AttendanceStatus.PRESENT &&
+            p.studentId !== excludeStudentId &&
+            assignedIds.has(p.studentId),
+        );
+        const existingCheers = [...(db.cheers[eventId] ?? [])];
+        spectators.slice(0, 4).forEach((spec, idx) => {
+          const targetBattle = activeBattles[idx % activeBattles.length];
+          const cheerId = `${targetBattle.battleId}_${spec.studentId}`;
+          const prev = existingCheers.find((c) => c.id === cheerId);
+          const nextCount = Math.min(SCHEMA_LIMITS.CHEER_MAX_COUNT, (prev?.cheerCount ?? 0) + 1 + secureRandomInt(2));
+          const picked = CHEER_OPTIONS[secureRandomInt(CHEER_OPTIONS.length)];
+          const updated: BattleCheer = {
+            id: cheerId,
+            battleId: targetBattle.battleId,
+            round: targetBattle.round,
+            studentId: spec.studentId,
+            uid: spec.uid ?? `demo_uid_${spec.studentId}`,
+            cheerType: picked.type,
+            cheerCount: nextCount,
+            updatedAtMs: now + idx * 120,
+          };
+          const idxExisting = existingCheers.findIndex((c) => c.id === cheerId);
+          if (idxExisting >= 0) existingCheers[idxExisting] = updated;
+          else existingCheers.push(updated);
+        });
+        db.cheers[eventId] = existingCheers;
       }
 
       db.choices[eventId] = existingChoices;

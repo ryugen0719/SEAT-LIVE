@@ -1,7 +1,13 @@
 import {
+  BattleCheer,
+  BattleStatus,
+  EventParticipant,
+  getMatchTimerTargetMs,
   GroupMatchResultEntry,
   MiniGameType,
   SCHEMA_LIMITS,
+  SeatAssignment,
+  SeatBattle,
 } from '../engine/types';
 
 export interface ChickenSpeedProfile {
@@ -89,7 +95,7 @@ export interface GodRecordBadge {
 export function getGodRecordBadge(
   gameType: MiniGameType,
   entry: GroupMatchResultEntry,
-  options?: { localMistakeCount?: number },
+  options?: { localMistakeCount?: number; totalQuestions?: number },
 ): GodRecordBadge | null {
   if (!entry.submitted) return null;
 
@@ -128,14 +134,17 @@ export function getGodRecordBadge(
   }
 
   if (gameType === MiniGameType.ODD_ONE_OUT) {
-    if (entry.memoryScore === SCHEMA_LIMITS.ODD_ONE_OUT_QUESTION_COUNT) {
-      if (options?.localMistakeCount === 0 && entry.elapsedMs != null && entry.elapsedMs <= 5000) {
+    const targetQ = options?.totalQuestions ?? SCHEMA_LIMITS.ODD_ONE_OUT_QUESTION_COUNT;
+    const godNoMistakeMs = targetQ >= 5 ? 9500 : 5000;
+    const godSpeedMs = targetQ >= 5 ? 8000 : 4200;
+    if (entry.memoryScore === targetQ) {
+      if (options?.localMistakeCount === 0 && entry.elapsedMs != null && entry.elapsedMs <= godNoMistakeMs) {
         return { label: 'ミスなし神眼！', tone: 'gold' };
       }
       if (options?.localMistakeCount === 0) {
         return { label: 'ミスなし！', tone: 'mint' };
       }
-      if (entry.elapsedMs != null && entry.elapsedMs <= 4200) {
+      if (entry.elapsedMs != null && entry.elapsedMs <= godSpeedMs) {
         return { label: '神スピード！', tone: 'gold' };
       }
     }
@@ -225,4 +234,362 @@ export function computeCloseMarginCallout(
   }
 
   return null;
+}
+
+export interface QuickDrawProfile {
+  /** Whether a playful fake-out warning flashes before the real GO signal */
+  hasFeint: boolean;
+  /** Delay from READY to feint flash (only used when hasFeint is true) */
+  feintDelayMs: number;
+  /** Total delay from READY to real GO signal */
+  goDelayMs: number;
+  /** Playful Japanese decoy callout shown briefly during the feint */
+  feintLabel: string;
+}
+
+const FEINT_LABELS = ['おっと…まだ！', 'フェイント！待って！', 'まだ早いよ！'] as const;
+
+/**
+ * Deterministic Quick Draw timing curve seeded by battle+match+round,
+ * with small anti-peeking local jitter so neighbors cannot simply sync taps.
+ */
+export function computeQuickDrawProfile(seedKey: string, localJitterMs = 0): QuickDrawProfile {
+  const h1 = hashSeed(seedKey);
+  const h2 = hashSeed(`${seedKey}_qd`);
+  const hasFeint = h1 % 3 !== 0; // ~66% of matches include 1 tense decoy flash!
+  const safeJitter = Math.max(-220, Math.min(220, Math.round(localJitterMs)));
+
+  if (hasFeint) {
+    const feintDelayMs = 1350 + (h1 % 1050) + Math.round(safeJitter * 0.5);
+    const gapAfterFeintMs = 1050 + (h2 % 1150);
+    return {
+      hasFeint: true,
+      feintDelayMs,
+      goDelayMs: feintDelayMs + gapAfterFeintMs,
+      feintLabel: FEINT_LABELS[h2 % FEINT_LABELS.length],
+    };
+  }
+
+  return {
+    hasFeint: false,
+    feintDelayMs: 0,
+    goDelayMs: 1750 + (h1 % 2050) + safeJitter,
+    feintLabel: FEINT_LABELS[0],
+  };
+}
+
+export interface SeatZoneInsight {
+  zoneLabel: string;
+  hint: string;
+  badgeTone: 'blue' | 'mint' | 'sun' | 'orange';
+}
+
+/**
+ * Returns an intuitive classroom zone description for a seat so students
+ * can make more strategic seat picks without exposing rivals' live choices.
+ */
+export function getSeatZoneInsight(
+  row: number,
+  col: number,
+  rows: number,
+  cols: number,
+): SeatZoneInsight {
+  const rowBand =
+    row === 0
+      ? '最前列・黒板ちかく'
+      : row >= rows - 1
+        ? '最後列・人気ゾーン'
+        : row < Math.ceil(rows / 2)
+          ? '前方エリア'
+          : '後方エリア';
+
+  const colBand =
+    col === 0 ? '左サイド' : col >= cols - 1 ? '右サイド' : '中央列';
+
+  if (row >= rows - 1) {
+    return {
+      zoneLabel: `${rowBand}・${colBand}`,
+      hint: '人気が集まりやすい激戦エリア！争奪戦の覚悟で狙おう',
+      badgeTone: 'orange',
+    };
+  }
+  if (row === 0) {
+    return {
+      zoneLabel: `${rowBand}・${colBand}`,
+      hint: '黒板が見やすく、ライバルとかぶりにくい狙い目席！',
+      badgeTone: 'mint',
+    };
+  }
+  if (col === 0 || col >= cols - 1) {
+    return {
+      zoneLabel: `${rowBand}・${colBand}`,
+      hint: '端の席は開放感があって人気が出やすいエリア',
+      badgeTone: 'sun',
+    };
+  }
+  return {
+    zoneLabel: `${rowBand}・${colBand}`,
+    hint: 'バランスが良く、一発確定も狙える安定ゾーン',
+    badgeTone: 'blue',
+  };
+}
+
+export interface ClassAward {
+  id: string;
+  title: string;
+  winnerStudentId: string;
+  winnerName: string;
+  metricLabel: string;
+  detail: string;
+  tone: 'gold' | 'mint' | 'blue' | 'berry' | 'orange';
+  icon: 'trophy' | 'flame' | 'clock' | 'zap' | 'eye' | 'crown' | 'sparkles';
+}
+
+/**
+ * Aggregates standout performances across all completed battles and spectator cheers
+ * to produce a joyful Class Awards Ceremony without winner-prediction features.
+ */
+export function computeClassAwards(params: {
+  battles: SeatBattle[];
+  assignments?: SeatAssignment[];
+  cheers?: BattleCheer[];
+  participants: EventParticipant[];
+}): ClassAward[] {
+  const { battles, cheers = [], participants } = params;
+  const nameById = new Map(participants.map((p) => [p.studentId, p.displayName]));
+  const awards: ClassAward[] = [];
+
+  const completedBattles = battles.filter((b) => b.status === BattleStatus.COMPLETED);
+
+  // 1. 伝説のギリギリ王 (CHICKEN_STOP highest safe %)
+  let bestChicken: { studentId: string; name: string; tenths: number; seatLabel: string } | null = null;
+  // 2. 神体内時計マスター (TIMER_STOP smallest diffMs)
+  let bestTimer: { studentId: string; name: string; diffMs: number; elapsedMs: number; targetMs: number; seatLabel: string } | null = null;
+  // 3. 電光石火スプリンター (QUICK_DRAW fastest valid ms)
+  let bestQuickDraw: { studentId: string; name: string; elapsedMs: number; seatLabel: string } | null = null;
+  // 4. 下剋上ヒーロー / 読み勝ち策士賞 (UNIQUE_CARD)
+  let bestGiantKilling: { studentId: string; name: string; seatLabel: string } | null = null;
+  let bestUniqueTactician: { studentId: string; name: string; contenders: number; cardNumber: number; seatLabel: string } | null = null;
+  // 5. 神眼スピード王 (ODD_ONE_OUT fastest full-score clear)
+  let bestOddOneOut: { studentId: string; name: string; elapsedMs: number; totalQ: number; seatLabel: string } | null = null;
+  // 6. 激戦区サバイバー (won battle with largest participantIds >= 3)
+  let bestSurvivor: { studentId: string; name: string; contenders: number; seatLabel: string } | null = null;
+
+  for (const battle of completedBattles) {
+    const finalMatch = battle.matches[battle.matches.length - 1];
+    const results = finalMatch?.revealedGroupResults ?? [];
+
+    if (battle.winnerStudentId && battle.participantIds.length >= 3) {
+      if (!bestSurvivor || battle.participantIds.length > bestSurvivor.contenders) {
+        bestSurvivor = {
+          studentId: battle.winnerStudentId,
+          name: nameById.get(battle.winnerStudentId) ?? battle.winnerStudentId,
+          contenders: battle.participantIds.length,
+          seatLabel: battle.targetSeatLabel,
+        };
+      }
+    }
+
+    for (const r of results) {
+      if (!r.submitted) continue;
+      const displayName = nameById.get(r.studentId) ?? r.displayName;
+
+      if (battle.gameType === MiniGameType.CHICKEN_STOP && !r.isBurst && r.chickenTenths != null) {
+        if (!bestChicken || r.chickenTenths > bestChicken.tenths) {
+          bestChicken = {
+            studentId: r.studentId,
+            name: displayName,
+            tenths: r.chickenTenths,
+            seatLabel: battle.targetSeatLabel,
+          };
+        }
+      }
+
+      if (battle.gameType === MiniGameType.TIMER_STOP && r.diffMs != null && r.elapsedMs != null) {
+        if (!bestTimer || r.diffMs < bestTimer.diffMs) {
+          bestTimer = {
+            studentId: r.studentId,
+            name: displayName,
+            diffMs: r.diffMs,
+            elapsedMs: r.elapsedMs,
+            targetMs: getMatchTimerTargetMs(finalMatch),
+            seatLabel: battle.targetSeatLabel,
+          };
+        }
+      }
+
+      if (
+        battle.gameType === MiniGameType.QUICK_DRAW &&
+        !r.isBurst &&
+        r.elapsedMs != null &&
+        r.elapsedMs < SCHEMA_LIMITS.QUICK_DRAW_FALSE_START_MS
+      ) {
+        if (!bestQuickDraw || r.elapsedMs < bestQuickDraw.elapsedMs) {
+          bestQuickDraw = {
+            studentId: r.studentId,
+            name: displayName,
+            elapsedMs: r.elapsedMs,
+            seatLabel: battle.targetSeatLabel,
+          };
+        }
+      }
+
+      if (battle.gameType === MiniGameType.UNIQUE_CARD) {
+        if (r.isGiantKilling && !bestGiantKilling) {
+          bestGiantKilling = {
+            studentId: r.studentId,
+            name: displayName,
+            seatLabel: battle.targetSeatLabel,
+          };
+        }
+        if (r.rank === 1 && r.isUniqueCard && !r.wonByTiebreak && r.cardNumber != null) {
+          if (
+            !bestUniqueTactician ||
+            battle.participantIds.length > bestUniqueTactician.contenders
+          ) {
+            bestUniqueTactician = {
+              studentId: r.studentId,
+              name: displayName,
+              contenders: battle.participantIds.length,
+              cardNumber: r.cardNumber,
+              seatLabel: battle.targetSeatLabel,
+            };
+          }
+        }
+      }
+
+      const oddTotalQ =
+        finalMatch?.oddOneOutPuzzle?.questions.length ?? SCHEMA_LIMITS.ODD_ONE_OUT_QUESTION_COUNT;
+      if (
+        battle.gameType === MiniGameType.ODD_ONE_OUT &&
+        r.memoryScore === oddTotalQ &&
+        r.elapsedMs != null
+      ) {
+        if (!bestOddOneOut || r.elapsedMs < bestOddOneOut.elapsedMs) {
+          bestOddOneOut = {
+            studentId: r.studentId,
+            name: displayName,
+            elapsedMs: r.elapsedMs,
+            totalQ: oddTotalQ,
+            seatLabel: battle.targetSeatLabel,
+          };
+        }
+      }
+    }
+  }
+
+  if (bestChicken) {
+    awards.push({
+      id: 'award_chicken',
+      title: '伝説のギリギリ王',
+      winnerStudentId: bestChicken.studentId,
+      winnerName: bestChicken.name,
+      metricLabel: `${(bestChicken.tenths / 10).toFixed(1)}%`,
+      detail: `座席 ${bestChicken.seatLabel} のチキン止めで崖ギリギリを記録`,
+      tone: 'orange',
+      icon: 'flame',
+    });
+  }
+
+  if (bestTimer) {
+    awards.push({
+      id: 'award_timer',
+      title: '神体内時計マスター',
+      winnerStudentId: bestTimer.studentId,
+      winnerName: bestTimer.name,
+      metricLabel: `誤差 ±${(bestTimer.diffMs / 1000).toFixed(2)}秒`,
+      detail: `座席 ${bestTimer.seatLabel} で目標 ${(bestTimer.targetMs / 1000).toFixed(0)}秒に ${(bestTimer.elapsedMs / 1000).toFixed(2)}秒ストップ`,
+      tone: 'blue',
+      icon: 'clock',
+    });
+  }
+
+  if (bestQuickDraw) {
+    awards.push({
+      id: 'award_quickdraw',
+      title: '電光石火スプリンター',
+      winnerStudentId: bestQuickDraw.studentId,
+      winnerName: bestQuickDraw.name,
+      metricLabel: `${(bestQuickDraw.elapsedMs / 1000).toFixed(3)}秒`,
+      detail: `座席 ${bestQuickDraw.seatLabel} の反射神経勝負でクラス最速`,
+      tone: 'berry',
+      icon: 'zap',
+    });
+  }
+
+  if (bestGiantKilling) {
+    awards.push({
+      id: 'award_unique_giant',
+      title: '下剋上ヒーロー',
+      winnerStudentId: bestGiantKilling.studentId,
+      winnerName: bestGiantKilling.name,
+      metricLabel: '1 が 6 を撃破！',
+      detail: `座席 ${bestGiantKilling.seatLabel} の数字勝負で大逆転勝利`,
+      tone: 'gold',
+      icon: 'crown',
+    });
+  } else if (bestUniqueTactician) {
+    awards.push({
+      id: 'award_unique_tactician',
+      title: '読み勝ち策士賞',
+      winnerStudentId: bestUniqueTactician.studentId,
+      winnerName: bestUniqueTactician.name,
+      metricLabel: `単独カード [${bestUniqueTactician.cardNumber}]`,
+      detail: `座席 ${bestUniqueTactician.seatLabel}（${bestUniqueTactician.contenders}人勝負）を読み切り勝利`,
+      tone: 'gold',
+      icon: 'crown',
+    });
+  }
+
+  if (bestOddOneOut) {
+    awards.push({
+      id: 'award_oddoneout',
+      title: '神眼スピード王',
+      winnerStudentId: bestOddOneOut.studentId,
+      winnerName: bestOddOneOut.name,
+      metricLabel: `${bestOddOneOut.totalQ}/${bestOddOneOut.totalQ}問 ${(bestOddOneOut.elapsedMs / 1000).toFixed(2)}秒`,
+      detail: `座席 ${bestOddOneOut.seatLabel} の違うもの探しで最速パーフェクト`,
+      tone: 'mint',
+      icon: 'eye',
+    });
+  }
+
+  if (bestSurvivor) {
+    awards.push({
+      id: 'award_survivor',
+      title: '激戦区サバイバー',
+      winnerStudentId: bestSurvivor.studentId,
+      winnerName: bestSurvivor.name,
+      metricLabel: `${bestSurvivor.contenders}人の争奪戦制覇`,
+      detail: `一番人気だった座席 ${bestSurvivor.seatLabel} を勝ち取った！`,
+      tone: 'gold',
+      icon: 'trophy',
+    });
+  }
+
+  // 7. 応援MVP (highest total cheerCount across the event)
+  const cheerTotals = new Map<string, number>();
+  for (const c of cheers) {
+    cheerTotals.set(c.studentId, (cheerTotals.get(c.studentId) ?? 0) + Math.max(0, c.cheerCount));
+  }
+  let topCheerer: { studentId: string; total: number } | null = null;
+  for (const [studentId, total] of cheerTotals.entries()) {
+    if (total > 0 && (!topCheerer || total > topCheerer.total)) {
+      topCheerer = { studentId, total };
+    }
+  }
+  if (topCheerer) {
+    awards.push({
+      id: 'award_cheer_mvp',
+      title: '応援MVP',
+      winnerStudentId: topCheerer.studentId,
+      winnerName: nameById.get(topCheerer.studentId) ?? topCheerer.studentId,
+      metricLabel: `応援 ${topCheerer.total}回`,
+      detail: 'クラスの争奪戦を誰よりも熱く盛り上げてくれた！',
+      tone: 'berry',
+      icon: 'sparkles',
+    });
+  }
+
+  return awards;
 }

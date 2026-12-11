@@ -7,6 +7,10 @@ export enum EventStatus {
   BATTLE_2 = 'BATTLE_2',
   PREFERENCE_3 = 'PREFERENCE_3',
   BATTLE_3 = 'BATTLE_3',
+  PREFERENCE_4 = 'PREFERENCE_4',
+  BATTLE_4 = 'BATTLE_4',
+  PREFERENCE_5 = 'PREFERENCE_5',
+  BATTLE_5 = 'BATTLE_5',
   FINAL_REVIEW = 'FINAL_REVIEW',
   COMPLETED = 'COMPLETED',
   CANCELLED = 'CANCELLED',
@@ -72,18 +76,22 @@ export enum MiniGameMode {
   MEMORY_GRID = 'MEMORY_GRID',
 }
 
-export type RoundNumber = 1 | 2 | 3;
+export type RoundNumber = 1 | 2 | 3 | 4 | 5;
 
 export interface RoundMiniGames {
   round1: MiniGameMode;
   round2: MiniGameMode;
   round3: MiniGameMode;
+  round4?: MiniGameMode;
+  round5?: MiniGameMode;
 }
 
 export const DEFAULT_ROUND_MINI_GAMES: RoundMiniGames = {
   round1: MiniGameMode.UNIQUE_CARD,
   round2: MiniGameMode.CHICKEN_STOP,
   round3: MiniGameMode.QUICK_DRAW,
+  round4: MiniGameMode.TIMER_STOP,
+  round5: MiniGameMode.ODD_ONE_OUT,
 };
 
 export enum BattleStatus {
@@ -174,6 +182,8 @@ export interface MemoryGridPuzzle {
   memorizeSec: number;
 }
 
+export type OddOneOutStageVariant = 'COLOR_CONTRAST' | 'SAME_TONE_SHAPE' | 'ROTATED_FINALE';
+
 export interface OddOneOutQuestion {
   /** Majority icon placed in all cells except oddIndex */
   baseIcon: MemoryIconId;
@@ -183,10 +193,14 @@ export interface OddOneOutQuestion {
   oddIndex: number;
   /** Grid columns & rows (3 for 3x3 warm-up, 4 for 4x4 main/finale; defaults to 4 for legacy puzzles) */
   gridCols?: number;
+  /** Visual challenge stage variant */
+  variant?: OddOneOutStageVariant;
+  /** Optional rotation degrees applied to the odd tile in finale */
+  oddRotationDeg?: number;
 }
 
 export interface OddOneOutPuzzle {
-  /** 3 sequential escalating odd-one-out grids (3x3 -> 4x4 -> 4x4 finale) shared fairly by all contenders */
+  /** 5 sequential escalating odd-one-out grids (3x3 -> 4x4 -> 4x4 -> 5x5 -> 5x5 finale) shared fairly by all contenders */
   questions: OddOneOutQuestion[];
 }
 
@@ -243,7 +257,7 @@ export interface SeatEvent {
   hostUid: string;
   joinCode: string;
   status: EventStatus;
-  round: 0 | 1 | 2 | 3;
+  round: 0 | 1 | 2 | 3 | 4 | 5;
   rows: number;
   cols: number;
   absentSeatPolicy: AbsentSeatPolicy;
@@ -272,6 +286,8 @@ export interface EventParticipant {
   hasSubmittedRound1: boolean;
   hasSubmittedRound2: boolean;
   hasSubmittedRound3?: boolean;
+  hasSubmittedRound4?: boolean;
+  hasSubmittedRound5?: boolean;
   updatedAtMs: number;
 }
 
@@ -315,6 +331,8 @@ export interface BattleMatch {
   groupParticipantIds?: string[];
   memoryPuzzle?: MemoryGridPuzzle | null;
   oddOneOutPuzzle?: OddOneOutPuzzle | null;
+  /** Randomized shared target duration in ms (5000..10000 in 1000ms steps) for TIMER_STOP */
+  timerTargetMs?: number | null;
   revealedGroupResults?: GroupMatchResultEntry[];
   deadlineMs: number | null;
 }
@@ -346,6 +364,32 @@ export interface BattleChoice {
   memoryScore?: number | null;
   chickenTenths?: number | null;
   submittedAtMs: number;
+}
+
+export type CheerType = 'CLAP' | 'FIRE' | 'HEART' | 'WOW';
+
+export const CHEER_OPTIONS: ReadonlyArray<{
+  type: CheerType;
+  label: string;
+  callout: string;
+  tone: 'blue' | 'orange' | 'berry' | 'sun';
+}> = [
+  { type: 'CLAP', label: '拍手', callout: 'ナイス！', tone: 'blue' },
+  { type: 'FIRE', label: 'がんばれ！', callout: 'がんばれ！', tone: 'orange' },
+  { type: 'HEART', label: 'ドキドキ', callout: 'ドキドキ…', tone: 'berry' },
+  { type: 'WOW', label: 'すごい！', callout: 'すごい！', tone: 'sun' },
+] as const;
+
+export interface BattleCheer {
+  /** Deterministic ID `${battleId}_${studentId}` */
+  id: string;
+  battleId: string;
+  round: RoundNumber;
+  studentId: string;
+  uid: string;
+  cheerType: CheerType;
+  cheerCount: number;
+  updatedAtMs: number;
 }
 
 export interface SeatAssignment {
@@ -387,6 +431,10 @@ export const EVENT_STATUS_LABELS: Record<EventStatus, string> = {
   [EventStatus.BATTLE_2]: '争奪戦（第2希望）',
   [EventStatus.PREFERENCE_3]: '第3希望受付中',
   [EventStatus.BATTLE_3]: '争奪戦（第3希望）',
+  [EventStatus.PREFERENCE_4]: '第4希望受付中',
+  [EventStatus.BATTLE_4]: '争奪戦（第4希望）',
+  [EventStatus.PREFERENCE_5]: '第5希望受付中',
+  [EventStatus.BATTLE_5]: '争奪戦（第5希望）',
   [EventStatus.FINAL_REVIEW]: '最終確認・ランダム割り当て',
   [EventStatus.COMPLETED]: '確定済み',
   [EventStatus.CANCELLED]: '中止済み',
@@ -408,7 +456,7 @@ export const RPS_HAND_LABELS: Record<RpsHand, string> = {
 export const MINI_GAME_LABELS: Record<MiniGameType, string> = {
   [MiniGameType.CHICKEN_STOP]: 'ギリギリ止めろ！',
   [MiniGameType.UNIQUE_CARD]: 'かぶるな！数字勝負',
-  [MiniGameType.TIMER_STOP]: '5秒ピッタリ止め！',
+  [MiniGameType.TIMER_STOP]: 'ピッタリ時間止め！',
   [MiniGameType.QUICK_DRAW]: '反射神経勝負！',
   [MiniGameType.ODD_ONE_OUT]: '違うものをさがせ！',
   [MiniGameType.RPS]: 'じゃんけん（旧形式）',
@@ -419,7 +467,7 @@ export const MINI_GAME_LABELS: Record<MiniGameType, string> = {
 export const MINI_GAME_SHORT_LABELS: Record<MiniGameType, string> = {
   [MiniGameType.CHICKEN_STOP]: 'ギリギリ止めろ！',
   [MiniGameType.UNIQUE_CARD]: 'かぶるな！数字',
-  [MiniGameType.TIMER_STOP]: '5秒ピッタリ！',
+  [MiniGameType.TIMER_STOP]: 'ピッタリ時間！',
   [MiniGameType.QUICK_DRAW]: '反射神経勝負！',
   [MiniGameType.ODD_ONE_OUT]: '違うものをさがせ！',
   [MiniGameType.RPS]: 'じゃんけん',
@@ -430,7 +478,7 @@ export const MINI_GAME_SHORT_LABELS: Record<MiniGameType, string> = {
 export const MINI_GAME_MODE_LABELS: Record<MiniGameMode, string> = {
   [MiniGameMode.CHICKEN_STOP]: 'ギリギリ止めろ！',
   [MiniGameMode.UNIQUE_CARD]: 'かぶるな！数字勝負',
-  [MiniGameMode.TIMER_STOP]: '5秒ピッタリ止め！',
+  [MiniGameMode.TIMER_STOP]: 'ピッタリ時間止め！',
   [MiniGameMode.QUICK_DRAW]: '反射神経勝負！',
   [MiniGameMode.ODD_ONE_OUT]: '違うものをさがせ！',
   [MiniGameMode.RANDOM]: 'おまかせランダム！',
@@ -446,32 +494,32 @@ export const MINI_GAME_MODE_DESCRIPTIONS: Record<
   [MiniGameMode.CHICKEN_STOP]: {
     summary: '毎回スピードが変わるゲージを100.0%の崖ギリギリでストップ！超えたらドボン。',
     format: '全員一斉・度胸勝負',
-    durationLabel: '約8秒',
+    durationLabel: '上限30秒',
   },
   [MiniGameMode.UNIQUE_CARD]: {
-    summary: '1〜6から1枚選択！3人以上は被らない最大数、2人は「1が6に勝つ」心理戦。',
+    summary: '人数に応じて1〜6（最大8）から1枚選択！3人以上は被らない最大数、2人は「1が6に勝つ」心理戦。',
     format: '全員一斉・読み合い',
-    durationLabel: '約10秒',
+    durationLabel: '制限15秒',
   },
   [MiniGameMode.TIMER_STOP]: {
-    summary: '2秒後に隠れる時計を心で数え、5.00秒に最も近い1名が勝利！',
+    summary: '毎回5〜10秒からランダムな目標！2秒後に隠れる時計を心で数えて最も近い1名が勝利。',
     format: '全員一斉・感覚勝負',
-    durationLabel: '約10秒',
+    durationLabel: '上限30秒',
   },
   [MiniGameMode.QUICK_DRAW]: {
     summary: '合図が出た瞬間に最速タップ！合図前のフライングは即失敗の緊張勝負。',
     format: '全員一斉・反射勝負',
-    durationLabel: '約8秒',
+    durationLabel: '上限25秒',
   },
   [MiniGameMode.ODD_ONE_OUT]: {
-    summary: '3×3から4×4へ進化する全3問で仲間外れを最速発見！誤タップは+0.5秒罰則。',
+    summary: '3×3から5×5へ進化する全5問で仲間外れを最速発見！誤タップは+0.5秒罰則。',
     format: '全員一斉・観察勝負',
-    durationLabel: '約12秒',
+    durationLabel: '上限45秒',
   },
   [MiniGameMode.RANDOM]: {
     summary: '争奪戦が発生した席ごとに、厳選5種のミニゲームからランダム選出！',
     format: '席ごとに自動選出',
-    durationLabel: '約8〜15秒',
+    durationLabel: '上限15〜45秒',
   },
   [MiniGameMode.RPS]: {
     summary: 'グー・チョキ・パーの定番勝負（旧形式）。',
@@ -554,19 +602,31 @@ export const SCHEMA_LIMITS = {
   MAX_COLS: 12,
   MAX_CONSECUTIVE_DRAWS: 2,
   DEFAULT_MAX_ROUNDS: 3 as RoundNumber,
+  MAX_SUPPORTED_ROUNDS: 5 as RoundNumber,
   DEFAULT_PREF_TIME_SEC: 60,
   DEFAULT_RPS_TIME_SEC: 30,
   TIMER_TARGET_MS: 5000,
+  TIMER_TARGET_MIN_SEC: 5,
+  TIMER_TARGET_MAX_SEC: 10,
   TIMER_MASK_AFTER_MS: 2000,
+  TIMER_AUTO_STOP_BUFFER_MS: 7000,
   TIMER_AUTO_STOP_MS: 12000,
   TIMER_MIN_MS: 50,
   TIMER_MAX_MS: 60000,
+  READY_AUTO_START_SEC: 10,
   CHICKEN_TARGET_TENTHS: 1000, // 100.0%
   CHICKEN_MAX_TENTHS: 1300, // 130.0%
   UNIQUE_CARD_MIN: 1,
   UNIQUE_CARD_MAX: 6,
-  ODD_ONE_OUT_QUESTION_COUNT: 3,
-  ODD_ONE_OUT_GRID_SIZE: 16,
+  UNIQUE_CARD_MAX_DYNAMIC: 8,
+  UNIQUE_CARD_TIME_LIMIT_SEC: 15,
+  QUICK_DRAW_TIME_LIMIT_SEC: 25,
+  CHICKEN_STOP_TIME_LIMIT_SEC: 30,
+  TIMER_STOP_TIME_LIMIT_SEC: 30,
+  ODD_ONE_OUT_TIME_LIMIT_SEC: 45,
+  CHEER_MAX_COUNT: 20,
+  ODD_ONE_OUT_QUESTION_COUNT: 5,
+  ODD_ONE_OUT_GRID_SIZE: 25,
   ODD_ONE_OUT_PENALTY_MS: 500,
   QUICK_DRAW_PENALTY_MS: 500,
   QUICK_DRAW_FALSE_START_MS: 60000,
@@ -574,6 +634,42 @@ export const SCHEMA_LIMITS = {
   MEMORY_QUESTION_COUNT: 5,
   MEMORY_MIN_TIME_LIMIT_SEC: 45,
 } as const;
+
+export function getMatchTimerTargetMs(
+  match?: Pick<BattleMatch, 'timerTargetMs'> | null,
+): number {
+  const raw = match?.timerTargetMs;
+  if (typeof raw === 'number' && Number.isFinite(raw)) {
+    const minMs = SCHEMA_LIMITS.TIMER_TARGET_MIN_SEC * 1000;
+    const maxMs = SCHEMA_LIMITS.TIMER_TARGET_MAX_SEC * 1000;
+    return Math.max(minMs, Math.min(maxMs, Math.round(raw)));
+  }
+  return SCHEMA_LIMITS.TIMER_TARGET_MS;
+}
+
+export function getTimerAutoStopMs(targetMs: number): number {
+  return Math.min(
+    SCHEMA_LIMITS.TIMER_MAX_MS,
+    targetMs + SCHEMA_LIMITS.TIMER_AUTO_STOP_BUFFER_MS,
+  );
+}
+
+/**
+ * Scales Unique Card deck size smoothly so large battles (5+ contenders) stay strategic
+ * instead of colliding every round, while 2-4 contenders keep the classic 1..6 deck.
+ */
+export function getUniqueCardMax(participantCount: number): number {
+  if (participantCount <= 4) return 6;
+  if (participantCount <= 6) return 7;
+  return SCHEMA_LIMITS.UNIQUE_CARD_MAX_DYNAMIC;
+}
+
+export function parseCheerType(raw: unknown): CheerType {
+  if (raw === 'CLAP' || raw === 'FIRE' || raw === 'HEART' || raw === 'WOW') {
+    return raw;
+  }
+  return 'CLAP';
+}
 
 export function makeSeatId(row: number, col: number): string {
   return `R${row + 1}C${col + 1}`;
@@ -617,7 +713,7 @@ export function parseMiniGameType(raw: unknown): MiniGameType {
 }
 
 export function parseMaxRounds(raw: unknown): RoundNumber {
-  if (raw === 1 || raw === 2 || raw === 3) return raw;
+  if (raw === 1 || raw === 2 || raw === 3 || raw === 4 || raw === 5) return raw;
   return SCHEMA_LIMITS.DEFAULT_MAX_ROUNDS;
 }
 
@@ -638,12 +734,16 @@ export function parseRoundMiniGames(
       round1: parseMiniGameMode(obj.round1 ?? fallbackMode),
       round2: parseMiniGameMode(obj.round2 ?? fallbackMode),
       round3: parseMiniGameMode(obj.round3 ?? fallbackMode),
+      round4: parseMiniGameMode(obj.round4 ?? DEFAULT_ROUND_MINI_GAMES.round4 ?? fallbackMode),
+      round5: parseMiniGameMode(obj.round5 ?? DEFAULT_ROUND_MINI_GAMES.round5 ?? fallbackMode),
     };
   }
   return {
     round1: fallbackMode,
     round2: fallbackMode,
     round3: fallbackMode,
+    round4: DEFAULT_ROUND_MINI_GAMES.round4 ?? fallbackMode,
+    round5: DEFAULT_ROUND_MINI_GAMES.round5 ?? fallbackMode,
   };
 }
 
@@ -654,13 +754,64 @@ export function getRoundMiniGameMode(
   const map = parseRoundMiniGames(event.roundMiniGames, parseMiniGameMode(event.miniGameMode));
   if (round === 1) return map.round1;
   if (round === 2) return map.round2;
-  return map.round3;
+  if (round === 3) return map.round3;
+  if (round === 4) return map.round4 ?? DEFAULT_ROUND_MINI_GAMES.round4 ?? map.round1;
+  return map.round5 ?? DEFAULT_ROUND_MINI_GAMES.round5 ?? map.round1;
+}
+
+export function getPreferenceStatusForRound(round: RoundNumber): EventStatus {
+  if (round === 1) return EventStatus.PREFERENCE_1;
+  if (round === 2) return EventStatus.PREFERENCE_2;
+  if (round === 3) return EventStatus.PREFERENCE_3;
+  if (round === 4) return EventStatus.PREFERENCE_4;
+  return EventStatus.PREFERENCE_5;
+}
+
+export function getBattleStatusForRound(round: RoundNumber): EventStatus {
+  if (round === 1) return EventStatus.BATTLE_1;
+  if (round === 2) return EventStatus.BATTLE_2;
+  if (round === 3) return EventStatus.BATTLE_3;
+  if (round === 4) return EventStatus.BATTLE_4;
+  return EventStatus.BATTLE_5;
+}
+
+export function isPreferenceStatus(status: EventStatus): boolean {
+  return (
+    status === EventStatus.PREFERENCE_1 ||
+    status === EventStatus.PREFERENCE_2 ||
+    status === EventStatus.PREFERENCE_3 ||
+    status === EventStatus.PREFERENCE_4 ||
+    status === EventStatus.PREFERENCE_5
+  );
+}
+
+export function isBattleStatus(status: EventStatus): boolean {
+  return (
+    status === EventStatus.BATTLE_1 ||
+    status === EventStatus.BATTLE_2 ||
+    status === EventStatus.BATTLE_3 ||
+    status === EventStatus.BATTLE_4 ||
+    status === EventStatus.BATTLE_5
+  );
 }
 
 export function getCurrentRoundNumber(status: EventStatus): RoundNumber {
+  if (status === EventStatus.PREFERENCE_5 || status === EventStatus.BATTLE_5) return 5;
+  if (status === EventStatus.PREFERENCE_4 || status === EventStatus.BATTLE_4) return 4;
   if (status === EventStatus.PREFERENCE_3 || status === EventStatus.BATTLE_3) return 3;
   if (status === EventStatus.PREFERENCE_2 || status === EventStatus.BATTLE_2) return 2;
   return 1;
+}
+
+export function hasParticipantSubmittedRound(
+  participant: EventParticipant,
+  round: RoundNumber,
+): boolean {
+  if (round === 1) return participant.hasSubmittedRound1;
+  if (round === 2) return participant.hasSubmittedRound2;
+  if (round === 3) return Boolean(participant.hasSubmittedRound3);
+  if (round === 4) return Boolean(participant.hasSubmittedRound4);
+  return Boolean(participant.hasSubmittedRound5);
 }
 
 export function parseRegistrationMode(raw: unknown): RegistrationMode {

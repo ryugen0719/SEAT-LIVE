@@ -14,6 +14,7 @@ import {
   SCHEMA_LIMITS,
 } from '../../engine/types';
 import { formatUserErrorMessage } from '../../utils/errorFormat';
+import { useModalDialog } from '../../hooks/useModalDialog';
 import { SeatMap } from '../SeatMap';
 
 interface StudentDraftRow {
@@ -251,38 +252,48 @@ export function ClassEditorModal({ initialClass, initialStudents = [], onClose, 
     }
   };
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalDialog({
+    open: true,
+    canClose: !saving,
+    onClose,
+    containerRef: dialogRef,
+  });
+
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#10243E]/45 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
+      ref={dialogRef}
+      tabIndex={-1}
+      className="fixed inset-0 z-50 bg-[#111111]/60 flex items-center justify-center p-4 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-labelledby="class-editor-title"
     >
-      <div className="surface-elevated rounded-3xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden">
-        <div className="flex items-center justify-between px-6 py-4 bg-[#FAFDFE]/80">
-          <h2 id="class-editor-title" className="font-display text-lg font-bold text-[#10243E]">
+      <div className="border border-[#111111] bg-[#FFFFFF] w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden text-left">
+        <div className="flex items-center justify-between px-5 sm:px-6 py-3.5 border-b border-[#E4E4E7] bg-[#FFFFFF]">
+          <h2 id="class-editor-title" className="text-lg font-bold text-[#111111]">
             {initialClass ? 'クラス・座席表を編集' : '新しいクラスを作成'}
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="閉じる"
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-[#4A627A] hover:bg-[#EAF7FF] hover:text-[#10243E] transition-colors"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center text-[#52525B] hover:bg-[#F7F7F8] hover:text-[#111111] transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="overflow-y-auto p-6 space-y-6">
+        <form onSubmit={handleSubmit} className="overflow-y-auto p-5 sm:p-6 space-y-6">
           {error && (
-            <div className="surface-clay rounded-2xl px-4 py-3 text-sm font-medium">
+            <div role="alert" className="surface-clay px-4 py-3 text-sm font-medium">
               {error}
             </div>
           )}
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="md:col-span-1">
-              <label htmlFor="class-name-input" className="block text-sm font-semibold text-[#10243E] mb-1.5">
+              <label htmlFor="class-name-input" className="block text-sm font-bold text-[#111111] mb-1.5">
                 クラス名
               </label>
               <input
@@ -292,19 +303,19 @@ export function ClassEditorModal({ initialClass, initialStudents = [], onClose, 
                 maxLength={SCHEMA_LIMITS.CLASS_NAME_MAX}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="例: 2年3組"
-                className="input-well w-full h-11 px-3.5 rounded-xl text-sm text-[#10243E]"
+                className="input-well w-full h-11 px-3.5 text-sm text-[#111111]"
               />
             </div>
 
             <div>
-              <label htmlFor="class-cols-select" className="block text-sm font-semibold text-[#10243E] mb-1.5">
+              <label htmlFor="class-cols-select" className="block text-sm font-bold text-[#111111] mb-1.5">
                 横の列数（左右）
               </label>
               <select
                 id="class-cols-select"
                 value={cols}
                 onChange={(e) => setCols(Number(e.target.value))}
-                className="input-well w-full h-11 px-3.5 rounded-xl text-sm text-[#10243E]"
+                className="input-well w-full h-11 px-3.5 text-sm text-[#111111]"
               >
                 {[3, 4, 5, 6, 7, 8].map((n) => (
                   <option key={n} value={n}>
@@ -315,14 +326,14 @@ export function ClassEditorModal({ initialClass, initialStudents = [], onClose, 
             </div>
 
             <div>
-              <label htmlFor="class-rows-select" className="block text-sm font-semibold text-[#10243E] mb-1.5">
+              <label htmlFor="class-rows-select" className="block text-sm font-bold text-[#111111] mb-1.5">
                 縦の行数（前後）
               </label>
               <select
                 id="class-rows-select"
                 value={rows}
                 onChange={(e) => setRows(Number(e.target.value))}
-                className="input-well w-full h-11 px-3.5 rounded-xl text-sm text-[#10243E]"
+                className="input-well w-full h-11 px-3.5 text-sm text-[#111111]"
               >
                 {[3, 4, 5, 6, 7, 8].map((n) => (
                   <option key={n} value={n}>
@@ -333,31 +344,25 @@ export function ClassEditorModal({ initialClass, initialStudents = [], onClose, 
             </div>
           </div>
 
-          {/* Dual Registration Mode Selector */}
+          {/* Registration Mode Selector */}
           <fieldset className="space-y-2.5">
-            <legend className="text-sm font-semibold text-[#10243E]">
+            <legend className="text-sm font-bold text-[#111111]">
               生徒の名簿・参加方式（標準設定）
             </legend>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-px bg-[#E4E4E7] border border-[#E4E4E7]">
               {[
-                {
-                  mode: RegistrationMode.PRE_REGISTERED,
-                  icon: UserPlus,
-                },
-                {
-                  mode: RegistrationMode.SELF_ENTRY,
-                  icon: Smartphone,
-                },
+                { mode: RegistrationMode.PRE_REGISTERED, icon: UserPlus },
+                { mode: RegistrationMode.SELF_ENTRY, icon: Smartphone },
               ].map(({ mode, icon: Icon }) => {
                 const selected = registrationMode === mode;
                 const desc = REGISTRATION_MODE_DESCRIPTIONS[mode];
                 return (
                   <label
                     key={mode}
-                    className={`flex items-start gap-3 p-4 rounded-2xl cursor-pointer transition-colors ${
+                    className={`flex items-start gap-3 p-4 cursor-pointer transition-colors ${
                       selected
-                        ? 'bg-[#D2FAEE]'
-                        : 'bg-[#FAFDFE] hover:bg-[#EAF7FF]'
+                        ? 'bg-[#EEF2FB] border-l-2 border-l-[#002FA7]'
+                        : 'bg-[#FFFFFF] hover:bg-[#F7F7F8]'
                     }`}
                   >
                     <input
@@ -368,25 +373,21 @@ export function ClassEditorModal({ initialClass, initialStudents = [], onClose, 
                       onChange={() => setRegistrationMode(mode)}
                       className="sr-only"
                     />
-                    <div
-                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                        selected
-                          ? 'bg-[#00B894] text-white'
-                          : 'bg-white text-[#4A627A]'
+                    <Icon
+                      className={`w-4 h-4 shrink-0 mt-0.5 ${
+                        selected ? 'text-[#002FA7]' : 'text-[#52525B]'
                       }`}
-                    >
-                      <Icon className="w-4.5 h-4.5" />
-                    </div>
+                    />
                     <div className="min-w-0">
-                      <div className="text-sm font-bold text-[#10243E] leading-tight">
+                      <div className="text-sm font-bold text-[#111111] leading-tight">
                         {REGISTRATION_MODE_LABELS[mode]}
                       </div>
-                      <div className="text-[11px] font-bold text-[#00B894] mt-0.5">
+                      <div className="text-xs font-bold text-[#002FA7] mt-0.5">
                         {mode === RegistrationMode.PRE_REGISTERED
                           ? '事前名簿・出欠管理あり'
                           : '名簿入力不要・当日入力'}
                       </div>
-                      <p className="text-xs text-[#4A627A] mt-1 leading-snug">{desc}</p>
+                      <p className="text-xs text-[#52525B] mt-1 leading-relaxed">{desc}</p>
                     </div>
                   </label>
                 );
@@ -395,72 +396,80 @@ export function ClassEditorModal({ initialClass, initialStudents = [], onClose, 
           </fieldset>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            {/* Roster Panel (mode-dependent) */}
+            {/* Roster Panel */}
             <div className="lg:col-span-5 flex flex-col">
               {registrationMode === RegistrationMode.SELF_ENTRY ? (
-                <div className="h-full rounded-2xl surface-notice p-5 flex flex-col justify-between space-y-4">
+                <div className="h-full border border-[#E4E4E7] bg-[#F7F7F8] p-5 flex flex-col justify-between space-y-4">
                   <div className="space-y-2.5">
-                    <div className="inline-flex items-center gap-2 text-sm font-bold text-[#006B56]">
-                      <Smartphone className="w-4 h-4" />
+                    <div className="inline-flex items-center gap-2 text-sm font-bold text-[#002FA7]">
+                      <Smartphone className="w-4 h-4 shrink-0" />
                       事前の名簿入力は不要です
                     </div>
-                    <p className="text-xs sm:text-sm text-[#10243E] leading-relaxed">
+                    <p className="text-xs sm:text-sm text-[#111111] leading-relaxed">
                       席替え当日にQRコードを読み取った生徒が、自分のスマートフォンで
                       <strong>「出席番号」と「氏名」</strong>を入力して参加します。
                     </p>
-                    <ul className="space-y-1.5 text-xs text-[#4A627A] pt-1">
+                    <ul className="space-y-1.5 text-xs text-[#52525B] pt-1">
                       <li>・同じ出席番号の重複入力は自動でブロックされます</li>
                       <li>・スマホを持たない生徒は、受付中に先生の画面から手動追加できます</li>
                       <li>・座席数（有効 {availableSeats}席）を超える登録も自動で防ぎます</li>
                     </ul>
                   </div>
-                  <div className="pt-3 px-3.5 py-2.5 rounded-xl bg-white/65 flex items-center justify-between text-xs font-bold text-[#006B56] tabular-nums">
-                    <span>参加方式: 生徒セルフ入力</span>
-                    <span>有効座席: {availableSeats}席</span>
+                  <div className="pt-3 border-t border-[#E4E4E7] flex items-center justify-between text-xs font-bold text-[#111111] tabular-nums">
+                    <span>参加方式：生徒セルフ入力</span>
+                    <span>有効座席：{availableSeats}席</span>
                   </div>
                 </div>
               ) : (
                 <div className="flex flex-col h-full">
                   <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-                    <div className="inline-flex items-center gap-1 p-1 bg-[#EAF7FF] rounded-xl">
+                    <div
+                      role="tablist"
+                      aria-label="名簿の入力方式"
+                      className="inline-flex items-center border border-[#E4E4E7] bg-[#F7F7F8]"
+                    >
                       <button
                         type="button"
+                        role="tab"
+                        aria-selected={inputTab === 'one-by-one'}
                         onClick={switchToOneByOneTab}
-                        className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                        className={`inline-flex items-center gap-1.5 min-h-[40px] px-3 text-xs font-bold transition-colors whitespace-nowrap ${
                           inputTab === 'one-by-one'
-                            ? 'bg-white text-[#10243E] shadow-xs'
-                            : 'text-[#4A627A] hover:text-[#10243E]'
+                            ? 'bg-[#111111] text-white'
+                            : 'text-[#52525B] hover:text-[#111111]'
                         }`}
                       >
-                        <ListOrdered className="w-3.5 h-3.5" />
+                        <ListOrdered className="w-3.5 h-3.5" aria-hidden="true" />
                         1人ずつ入力
                       </button>
                       <button
                         type="button"
+                        role="tab"
+                        aria-selected={inputTab === 'bulk'}
                         onClick={switchToBulkTab}
-                        className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                        className={`inline-flex items-center gap-1.5 min-h-[40px] px-3 text-xs font-bold transition-colors whitespace-nowrap ${
                           inputTab === 'bulk'
-                            ? 'bg-white text-[#10243E] shadow-xs'
-                            : 'text-[#4A627A] hover:text-[#10243E]'
+                            ? 'bg-[#111111] text-white'
+                            : 'text-[#52525B] hover:text-[#111111]'
                         }`}
                       >
-                        <FileText className="w-3.5 h-3.5" />
+                        <FileText className="w-3.5 h-3.5" aria-hidden="true" />
                         まとめて貼付
                       </button>
                     </div>
                     <button
                       type="button"
                       onClick={handleGenerateSampleRoster}
-                      className="text-xs font-semibold text-[#00B894] hover:underline"
+                      className="min-h-[40px] px-2 text-xs font-bold text-[#002FA7] hover:underline whitespace-nowrap"
                     >
                       番号で自動入力
                     </button>
                   </div>
 
                   {inputTab === 'one-by-one' ? (
-                    <div className="rounded-2xl bg-[#FAFDFE] flex flex-col overflow-hidden">
-                      <div className="grid grid-cols-12 gap-2 px-3.5 py-2.5 bg-[#EAF7FF] text-[11px] font-semibold text-[#4A627A]">
-                        <span className="col-span-3">出席番号</span>
+                    <div className="border border-[#E4E4E7] bg-[#FFFFFF] flex flex-col overflow-hidden">
+                      <div className="grid grid-cols-12 gap-2 px-3.5 py-2.5 bg-[#F7F7F8] border-b border-[#E4E4E7] text-xs font-bold text-[#52525B]">
+                        <span className="col-span-3">番号</span>
                         <span className="col-span-7">氏名</span>
                         <span className="col-span-2 text-right">削除</span>
                       </div>
@@ -470,12 +479,13 @@ export function ClassEditorModal({ initialClass, initialStudents = [], onClose, 
                             <input
                               type="text"
                               inputMode="numeric"
+                              autoComplete="off"
                               aria-label={`${idx + 1}行目の出席番号`}
                               value={row.studentNumber}
                               onChange={(e) =>
                                 handleUpdateRow(row.rowKey, 'studentNumber', e.target.value)
                               }
-                              className="col-span-3 h-9 px-2 rounded-lg bg-white text-xs font-mono text-center text-[#10243E] focus:outline-none focus:ring-2 focus:ring-[#00B894]/30"
+                              className="input-well col-span-3 h-10 px-2 text-sm tabular-nums text-left text-[#111111]"
                               placeholder={String(idx + 1)}
                             />
                             <input
@@ -483,6 +493,7 @@ export function ClassEditorModal({ initialClass, initialStudents = [], onClose, 
                                 nameInputRefs.current[row.rowKey] = el;
                               }}
                               type="text"
+                              autoComplete="off"
                               aria-label={`${idx + 1}行目の氏名`}
                               value={row.displayName}
                               maxLength={SCHEMA_LIMITS.DISPLAY_NAME_MAX}
@@ -500,29 +511,29 @@ export function ClassEditorModal({ initialClass, initialStudents = [], onClose, 
                                   }
                                 }
                               }}
-                              placeholder="例: 青木 陽菜"
-                              className="col-span-7 h-9 px-3 rounded-lg bg-white text-sm text-[#10243E] focus:outline-none focus:ring-2 focus:ring-[#00B894]/30"
+                              placeholder="例: 生徒名"
+                              className="input-well col-span-7 h-10 px-3 text-sm text-[#111111]"
                             />
                             <div className="col-span-2 flex justify-end">
                               <button
                                 type="button"
                                 onClick={() => handleRemoveRow(row.rowKey)}
                                 aria-label={`${idx + 1}行目を削除`}
-                                className="h-8 w-8 inline-flex items-center justify-center rounded-lg text-[#7A90A6] hover:bg-[#FFE0E9] hover:text-[#A6143C] transition-colors"
+                                className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center text-[#52525B] hover:bg-[#FEF2F2] hover:text-[#B91C1C] transition-colors"
                               >
-                                <Trash2 className="w-3.5 h-3.5" />
+                                <Trash2 className="w-4 h-4" aria-hidden="true" />
                               </button>
                             </div>
                           </div>
                         ))}
                       </div>
-                      <div className="p-2.5 bg-[#EAF7FF]/70">
+                      <div className="p-2.5 border-t border-[#E4E4E7] bg-[#F7F7F8]">
                         <button
                           type="button"
                           onClick={() => handleAddStudentRow(true)}
-                          className="w-full h-9 rounded-xl bg-white text-xs font-bold text-[#00B894] hover:bg-[#D2FAEE] transition-colors inline-flex items-center justify-center gap-1.5"
+                          className="toy-btn-ghost w-full min-h-[44px] text-xs font-bold inline-flex items-center justify-center gap-1.5"
                         >
-                          <Plus className="w-3.5 h-3.5" />
+                          <Plus className="w-3.5 h-3.5 text-[#002FA7]" />
                           生徒を1名追加（Enterキーでも追加できます）
                         </button>
                       </div>
@@ -533,14 +544,14 @@ export function ClassEditorModal({ initialClass, initialStudents = [], onClose, 
                       rows={12}
                       value={rosterText}
                       onChange={(e) => setRosterText(e.target.value)}
-                      placeholder={'青木 陽菜\n石井 蓮\n伊藤 結衣\n...'}
-                      className="input-well w-full flex-1 p-3.5 rounded-2xl text-sm text-[#10243E] leading-relaxed"
+                      placeholder={'1行に1名ずつ入力してください\n例:\n出席番号1番\n出席番号2番'}
+                      className="input-well w-full flex-1 p-3.5 text-sm text-[#111111] leading-relaxed"
                     />
                   )}
 
-                  <div className="mt-2 flex items-center justify-between text-xs text-[#7A90A6] tabular-nums px-1">
-                    <span>登録生徒数: {parsedStudents.length}名</span>
-                    <span>有効座席数: {availableSeats}席</span>
+                  <div className="mt-2 flex items-center justify-between text-xs text-[#52525B] tabular-nums">
+                    <span>登録生徒数：{parsedStudents.length}名</span>
+                    <span>有効座席数：{availableSeats}席</span>
                   </div>
                 </div>
               )}
@@ -548,11 +559,11 @@ export function ClassEditorModal({ initialClass, initialStudents = [], onClose, 
 
             {/* Interactive Seat Layout Editor */}
             <div className="lg:col-span-7">
-              <div className="flex items-center justify-between mb-2 px-1">
-                <span className="text-sm font-semibold text-[#10243E]">
+              <div className="flex flex-wrap items-baseline justify-between gap-2 mb-2">
+                <span className="text-sm font-bold text-[#111111]">
                   座席配置（クリックで使用不可を切り替え）
                 </span>
-                <span className="text-xs text-[#7A90A6] tabular-nums">
+                <span className="text-xs text-[#52525B] tabular-nums">
                   {cols}列 × {rows}行 = {rows * cols}席（使用不可 {disabledSeats.size}席）
                 </span>
               </div>
@@ -566,18 +577,18 @@ export function ClassEditorModal({ initialClass, initialStudents = [], onClose, 
             </div>
           </div>
 
-          <div className="flex items-center justify-end gap-3 pt-2">
+          <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#E4E4E7]">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2.5 rounded-xl bg-[#EAF7FF] text-sm font-semibold text-[#4A627A] hover:bg-[#D6F0FF] transition-colors"
+              className="toy-btn-ghost min-h-[44px] px-4 py-2.5 text-sm font-bold whitespace-nowrap"
             >
               キャンセル
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="px-6 py-2.5 rounded-xl bg-[#00B894] text-white text-sm font-bold hover:bg-[#009E7E] disabled:opacity-50 transition-colors"
+              className="toy-btn-primary min-h-[44px] px-6 py-2.5 text-sm font-bold disabled:opacity-50 whitespace-nowrap"
             >
               {saving ? '保存中...' : 'クラスを保存'}
             </button>

@@ -112,6 +112,10 @@
             "BATTLE_2",
             "PREFERENCE_3",
             "BATTLE_3",
+            "PREFERENCE_4",
+            "BATTLE_4",
+            "PREFERENCE_5",
+            "BATTLE_5",
             "FINAL_REVIEW",
             "COMPLETED",
             "CANCELLED"
@@ -152,11 +156,11 @@
         },
         "roundMiniGames": {
           "type": "object",
-          "description": "Per-round mini-game mode selection (round1, round2, round3)."
+          "description": "Per-round mini-game mode selection (round1..round5)."
         },
         "maxRounds": {
           "type": "number",
-          "description": "Maximum number of preference rounds (1-3)."
+          "description": "Maximum number of preference rounds (1-5)."
         },
         "maxConsecutiveDraws": {
           "type": "number",
@@ -276,6 +280,12 @@
         "hasSubmittedRound3": {
           "type": "boolean"
         },
+        "hasSubmittedRound4": {
+          "type": "boolean"
+        },
+        "hasSubmittedRound5": {
+          "type": "boolean"
+        },
         "updatedAt": {
           "type": "string",
           "format": "date-time"
@@ -334,7 +344,7 @@
     },
     "SeatPreference": {
       "title": "SeatPreference",
-      "description": "Private seat preference submitted by a student for round 1, 2, or 3.",
+      "description": "Private seat preference submitted by a student for round 1 through 5.",
       "type": "object",
       "properties": {
         "studentId": {
@@ -476,7 +486,7 @@
         },
         "cardNumber": {
           "type": "number",
-          "description": "Chosen card 1-6 for UNIQUE_CARD (or 1-5 legacy NUMBER_CARD)."
+          "description": "Chosen card 1-8 for dynamic UNIQUE_CARD (or 1-5 legacy NUMBER_CARD)."
         },
         "elapsedMs": {
           "type": "number",
@@ -484,7 +494,7 @@
         },
         "memoryScore": {
           "type": "number",
-          "description": "Correct answers (0-5) for ODD_ONE_OUT (0-3) or legacy MEMORY_GRID (0-5)."
+          "description": "Correct answers (0-5) for 5-question ODD_ONE_OUT (3x3..5x5) or legacy MEMORY_GRID (0-5)."
         },
         "chickenTenths": {
           "type": "number",
@@ -540,6 +550,47 @@
         }
       },
       "required": ["studentId", "displayName", "seatId", "seatLabel", "row", "column", "assignmentType", "confirmedAt"]
+    },
+    "BattleCheer": {
+      "title": "BattleCheer",
+      "description": "Positive live cheer reaction sent by a present student during an active battle round (no winner prediction).",
+      "type": "object",
+      "properties": {
+        "battleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "round": {
+          "type": "number"
+        },
+        "studentId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "cheerType": {
+          "type": "string",
+          "enum": ["CLAP", "FIRE", "HEART", "WOW"]
+        },
+        "cheerCount": {
+          "type": "number",
+          "description": "Cumulative positive cheers sent by this student for this battle (1-20)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["battleId", "round", "studentId", "uid", "cheerType", "cheerCount", "updatedAt"]
     }
   },
   "firestore": {
@@ -582,6 +633,10 @@
     "/events/{eventId}/assignments/{studentId}": {
       "schema": { "$ref": "#/entities/SeatAssignment" },
       "description": "Confirmed seat assignments for present students."
+    },
+    "/events/{eventId}/cheers/{cheerId}": {
+      "schema": { "$ref": "#/entities/BattleCheer" },
+      "description": "Live positive spectator cheers for contested seat battles."
     }
   }
 }

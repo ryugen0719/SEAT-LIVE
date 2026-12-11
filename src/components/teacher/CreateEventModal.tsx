@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { useModalDialog } from '../../hooks/useModalDialog';
 import {
   X,
   AlertTriangle,
@@ -201,26 +202,36 @@ export function CreateEventModal({
     }
   };
 
-  const roundSlots: { key: keyof RoundMiniGames; round: RoundNumber; label: string }[] = [
+  const roundSlots: { key: 'round1' | 'round2' | 'round3'; round: RoundNumber; label: string }[] = [
     { key: 'round1', round: 1, label: '第1希望の争奪戦' },
     { key: 'round2', round: 2, label: '第2希望の争奪戦' },
     { key: 'round3', round: 3, label: '第3希望の争奪戦' },
   ];
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalDialog({
+    open: true,
+    canClose: !submitting,
+    onClose,
+    containerRef: dialogRef,
+  });
+
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       className="fixed inset-0 z-50 bg-[#10243E]/45 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-labelledby="create-event-title"
     >
       <div className="surface-elevated rounded-3xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden">
-        <div className="flex items-center justify-between px-6 py-4 bg-[#FAFDFE]/80">
+        <div className="flex items-center justify-between px-5 sm:px-6 py-3.5 bg-[#F3F8FC]/80">
           <div>
             <h2 id="create-event-title" className="font-display text-lg font-bold text-[#10243E]">
-              新しい席替えイベントを作成
+              新しい席替えを作成
             </h2>
-            <p className="text-xs text-[#7A90A6] mt-0.5">
+            <p className="text-xs text-[#576E85] mt-0.5">
               対象クラス: {classroom.name} ·{' '}
               {students.length > 0 ? `登録名簿 ${students.length}名` : '名簿未登録（セルフ入力対応）'}{' '}
               · 進行中もラウンド別ミニゲームを変更できます
@@ -230,15 +241,15 @@ export function CreateEventModal({
             type="button"
             onClick={onClose}
             aria-label="閉じる"
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-[#4A627A] hover:bg-[#EAF7FF] hover:text-[#10243E] transition-colors"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#4A627A] hover:bg-[#E9F3FA] hover:text-[#10243E] transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="overflow-y-auto p-6 space-y-6">
+        <form onSubmit={handleSubmit} className="overflow-y-auto p-5 sm:p-6 space-y-6">
           {error && (
-            <div className="surface-clay rounded-2xl px-4 py-3 text-sm font-medium">{error}</div>
+            <div role="alert" className="surface-clay rounded-2xl px-4 py-3 text-sm font-medium">{error}</div>
           )}
 
           {/* Capacity Summary Strip */}
@@ -293,7 +304,7 @@ export function CreateEventModal({
           {/* Time Pacing Presets (Fast 8m / Standard 12m / Relaxed 15m) */}
           <fieldset className="space-y-2.5">
             <legend className="text-sm font-semibold text-[#10243E] flex items-center gap-1.5">
-              <Clock className="w-4 h-4 text-[#00B894]" />
+              <Clock className="w-4 h-4 text-[#10243E]" aria-hidden="true" />
               クラスの空き時間に合わせた進行ペース
             </legend>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
@@ -315,8 +326,8 @@ export function CreateEventModal({
                       <span
                         className={`font-mono text-xs font-extrabold px-2 py-0.5 rounded-lg ${
                           selected
-                            ? 'bg-[#00B894] text-white'
-                            : 'bg-white text-[#00B894]'
+                            ? 'bg-[#007D63] text-white'
+                            : 'bg-white text-[#007D63]'
                         }`}
                       >
                         {preset.durationBadge}
@@ -333,10 +344,10 @@ export function CreateEventModal({
           <fieldset className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <legend className="text-sm font-semibold text-[#10243E]">
-                ラウンド数と各回のミニゲーム（全員一斉・各8〜15秒）
+                ラウンド数と各回のミニゲーム（自動スタート＆上限時間つき）
               </legend>
               <div className="flex items-center gap-1.5">
-                <span className="text-xs font-semibold text-[#7A90A6]">最大ラウンド数：</span>
+                <span className="text-xs font-semibold text-[#576E85]">目安ラウンド数：</span>
                 {([1, 2, 3] as RoundNumber[]).map((r) => (
                   <button
                     key={r}
@@ -344,15 +355,18 @@ export function CreateEventModal({
                     onClick={() => setMaxRounds(r)}
                     className={`px-3 py-1 rounded-xl text-xs font-bold transition-colors ${
                       maxRounds === r
-                        ? 'bg-[#00B894] text-white'
+                        ? 'bg-[#007D63] text-white'
                         : 'bg-[#FAFDFE] text-[#4A627A] hover:bg-[#EAF7FF]'
                     }`}
                   >
-                    最大{r}回
+                    {r}回
                   </button>
                 ))}
               </div>
             </div>
+            <p className="text-xs text-[#576E85]">
+              進行中の決まり具合を見ながら、最大5ラウンドまでの延長や途中でのランダム割当への切替も選べます。
+            </p>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
               {roundSlots.map(({ key, round, label }) => {
@@ -370,16 +384,16 @@ export function CreateEventModal({
                     <div className="flex items-center justify-between gap-2">
                       <label
                         htmlFor={`round-game-${round}`}
-                        className="text-xs font-extrabold text-[#00B894]"
+                        className="text-xs font-extrabold text-[#007D63]"
                       >
                         {label}
                       </label>
-                      <span className="font-mono text-[11px] font-bold text-[#7A90A6]">
+                      <span className="font-mono text-[11px] font-bold text-[#576E85]">
                         {enabled ? desc.durationLabel : '未使用'}
                       </span>
                     </div>
                     <div className="flex items-center gap-2">
-                      <div className="w-8 h-8 rounded-xl bg-white text-[#00B894] flex items-center justify-center shrink-0">
+                      <div className="w-8 h-8 rounded-xl bg-white text-[#007D63] flex items-center justify-center shrink-0">
                         <Icon className="w-4 h-4" />
                       </div>
                       <select
@@ -390,7 +404,7 @@ export function CreateEventModal({
                           const nextVal = e.target.value as MiniGameMode;
                           setRoundMiniGames((prev) => ({ ...prev, [key]: nextVal }));
                         }}
-                        className="flex-1 min-w-0 h-10 px-2.5 rounded-xl bg-white text-xs font-bold text-[#10243E] focus:outline-none focus:ring-2 focus:ring-[#00B894]/25"
+                        className="flex-1 min-w-0 h-10 px-2.5 rounded-xl bg-white text-xs font-bold text-[#10243E]"
                       >
                         {ACTIVE_MINI_GAME_MODES.map((mode) => (
                           <option key={mode} value={mode}>
@@ -410,7 +424,7 @@ export function CreateEventModal({
                               : (currentMode as unknown as MiniGameType),
                           )
                         }
-                        className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[#005EA8] hover:text-[#0095FF] transition-colors"
+                        className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[#005EA8] hover:text-[#0070C9] transition-colors"
                       >
                         <Gamepad2 className="w-3.5 h-3.5" />
                         このゲームを試しプレイ →
@@ -420,8 +434,8 @@ export function CreateEventModal({
                 );
               })}
             </div>
-            <p className="text-xs text-[#7A90A6]">
-              ※ 全5種が「全員同時進行・自動失格なし」のため、40人クラスでもテンポよく公平に決着します。進行中でも次のラウンドのミニゲームを変更できます。
+            <p className="text-xs text-[#576E85]">
+              ※ 全5種が「全員同時進行・準備10秒で自動スタート・全体上限で自動締切」に対応。進行中でも次のラウンドのミニゲームを変更できます。
             </p>
           </fieldset>
 
@@ -470,7 +484,7 @@ export function CreateEventModal({
                 htmlFor="rps-time-select"
                 className="block text-sm font-semibold text-[#10243E] mb-1.5"
               >
-                争奪戦の目安時間（自動失格なし）
+                争奪戦の目安時間
               </label>
               <select
                 id="rps-time-select"
@@ -514,7 +528,7 @@ export function CreateEventModal({
                     />
                     <div
                       className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                        selected ? 'bg-[#00B894] text-white' : 'bg-white text-[#4A627A]'
+                        selected ? 'bg-[#007D63] text-white' : 'bg-white text-[#4A627A]'
                       }`}
                     >
                       <Icon className="w-4.5 h-4.5" />
@@ -523,7 +537,7 @@ export function CreateEventModal({
                       <div className="text-sm font-bold text-[#10243E] leading-tight">
                         {REGISTRATION_MODE_LABELS[mode]}
                       </div>
-                      <div className="text-[11px] font-bold text-[#00B894] mt-0.5">
+                      <div className="text-[11px] font-bold text-[#007D63] mt-0.5">
                         {mode === RegistrationMode.PRE_REGISTERED
                           ? '事前名簿・出欠管理あり'
                           : '名簿入力不要・当日入力'}
@@ -554,7 +568,7 @@ export function CreateEventModal({
                   name="absentSeatPolicy"
                   checked={absentSeatPolicy === AbsentSeatPolicy.ALL_OPEN}
                   onChange={() => setAbsentSeatPolicy(AbsentSeatPolicy.ALL_OPEN)}
-                  className="mt-1 accent-[#00B894]"
+                  className="mt-1 accent-[#007D63]"
                 />
                 <div>
                   <div className="text-sm font-bold text-[#10243E]">
@@ -578,7 +592,7 @@ export function CreateEventModal({
                   name="absentSeatPolicy"
                   checked={absentSeatPolicy === AbsentSeatPolicy.LOCK_SPECIFIC}
                   onChange={() => setAbsentSeatPolicy(AbsentSeatPolicy.LOCK_SPECIFIC)}
-                  className="mt-1 accent-[#00B894]"
+                  className="mt-1 accent-[#007D63]"
                 />
                 <div>
                   <div className="text-sm font-bold text-[#10243E]">
@@ -617,7 +631,7 @@ export function CreateEventModal({
                     <span className="text-sm font-semibold text-[#10243E]">
                       本日の出席・欠席設定
                     </span>
-                    <span className="text-xs text-[#7A90A6]">欠席者は生徒画面に表示されません</span>
+                    <span className="text-xs text-[#576E85]">欠席者は生徒画面に表示されません</span>
                   </div>
                   {students.length === 0 ? (
                     <div className="surface-warm rounded-2xl p-4 space-y-3 text-xs">
@@ -627,7 +641,7 @@ export function CreateEventModal({
                       <button
                         type="button"
                         onClick={() => setRegistrationMode(RegistrationMode.SELF_ENTRY)}
-                        className="px-3.5 py-2 rounded-xl bg-[#00B894] text-white font-bold hover:bg-[#009E7E] transition-colors"
+                        className="px-3.5 py-2 rounded-xl bg-[#007D63] text-white font-bold hover:bg-[#006852] transition-colors"
                       >
                         「生徒が参加時に名前・番号を入力」に切り替える
                       </button>
@@ -644,13 +658,13 @@ export function CreateEventModal({
                             }`}
                           >
                             <div className="flex items-center gap-2.5 min-w-0">
-                              <span className="font-mono tabular-nums text-xs text-[#7A90A6] w-6">
+                              <span className="font-mono tabular-nums text-xs text-[#576E85] w-6">
                                 {stu.studentNumber}
                               </span>
                               <span
                                 className={`truncate ${
                                   isAbsent
-                                    ? 'text-[#7A90A6] line-through'
+                                    ? 'text-[#576E85] line-through'
                                     : 'text-[#10243E] font-medium'
                                 }`}
                               >
@@ -661,10 +675,10 @@ export function CreateEventModal({
                               type="button"
                               onClick={() => toggleAbsent(stu.id)}
                               aria-label={`${stu.displayName}を${isAbsent ? '出席' : '欠席'}に変更`}
-                              className={`px-3 py-1 rounded-lg text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
+                              className={`min-h-[44px] min-w-[60px] px-3.5 rounded-xl text-xs font-bold transition-colors whitespace-nowrap shrink-0 ${
                                 isAbsent
                                   ? 'bg-[#FFE0E9] text-[#A6143C] hover:bg-[#FFC2D4]'
-                                  : 'bg-[#D2FAEE] text-[#006B56] hover:bg-[#B5F5E3]'
+                                  : 'bg-[#DFF8F0] text-[#006B56] hover:bg-[#C2F2E3]'
                               }`}
                             >
                               {isAbsent ? '欠席' : '出席'}
@@ -684,7 +698,7 @@ export function CreateEventModal({
                 <span className="text-sm font-semibold text-[#10243E]">
                   使用不可座席の設定（タップで切替）
                 </span>
-                <span className="text-xs text-[#7A90A6] tabular-nums">
+                <span className="text-xs text-[#576E85] tabular-nums">
                   有効 {availableSeats}席 / 全 {totalSeats}席
                 </span>
               </div>
@@ -709,7 +723,7 @@ export function CreateEventModal({
             <button
               type="submit"
               disabled={submitting}
-              className="px-6 py-2.5 rounded-xl bg-[#00B894] text-white text-sm font-bold hover:bg-[#009E7E] disabled:opacity-50 transition-colors"
+              className="px-6 py-2.5 rounded-xl bg-[#007D63] text-white text-sm font-bold hover:bg-[#006852] disabled:opacity-50 transition-colors"
             >
               {submitting ? '作成中...' : 'イベントを作成して設定画面へ'}
             </button>

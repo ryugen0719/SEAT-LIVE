@@ -63,7 +63,7 @@ test('Dirty Dozen #9/#10/#11: preferences and battle choices are private and cho
   assert.match(rulesSource, /match \/choices\/\{choiceId\}[\s\S]*allow delete: if false;/);
 });
 
-test('Multi-game validation enforces strict enums and numeric bounds for cardNumber, elapsedMs, memoryScore, chickenTenths, and Round 3', () => {
+test('Multi-game validation enforces strict enums and numeric bounds for cardNumber, elapsedMs, memoryScore, chickenTenths, and Rounds 1-5', () => {
   assert.match(rulesSource, /function isValidMiniGameMode\(m\)/);
   assert.match(rulesSource, /function isValidMiniGameType\(t\)/);
   assert.match(rulesSource, /function isValidRoundMiniGames\(rmg\)/);
@@ -73,7 +73,9 @@ test('Multi-game validation enforces strict enums and numeric bounds for cardNum
   assert.match(rulesSource, /'ODD_ONE_OUT'/);
   assert.match(rulesSource, /'PREFERENCE_3'/);
   assert.match(rulesSource, /'BATTLE_3'/);
-  assert.match(rulesSource, /data\.cardNumber >= 1 && data\.cardNumber <= 6/);
+  assert.match(rulesSource, /'PREFERENCE_5'/);
+  assert.match(rulesSource, /'BATTLE_5'/);
+  assert.match(rulesSource, /data\.cardNumber >= 1 && data\.cardNumber <= 8/);
   assert.match(rulesSource, /data\.elapsedMs >= 50 && data\.elapsedMs <= 60000/);
   assert.match(rulesSource, /data\.memoryScore >= 0 && data\.memoryScore <= 5/);
   assert.match(rulesSource, /data\.chickenTenths >= 0 && data\.chickenTenths <= 1300/);

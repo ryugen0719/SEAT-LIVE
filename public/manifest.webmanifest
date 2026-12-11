@@ -4,8 +4,8 @@
   "description": "学校・学級運営向けのリアルタイム席替えWebアプリ",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#FAFDFE",
-  "theme_color": "#00B894",
+  "background_color": "#FFFFFF",
+  "theme_color": "#002FA7",
   "lang": "ja",
   "icons": [
     {

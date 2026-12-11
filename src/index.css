@@ -5,37 +5,46 @@
   --font-sans: "Zen Kaku Gothic New", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  /* SEAT LIVE — "Soda Pop Toy Party" (ソーダポップ・トイパーティー)
-   * 60% Milk White & Soda Mist | 30% Mint Soda Confirmed & Surfaces | 10% Ramune Blue, Sunshine Battle & Pop Berry Accents
-   * Tactile puffy toy buttons + WCAG AA+ classroom projector legibility.
+  /* SEAT LIVE — Borderless Tonal Surface Architecture (Mint · Sky · Deep Ink)
+   * Canvas #F3F8FC -> Main Surface #FFFFFF -> Inset / Well #E9F3FA / #DFF8F0 / #FFF4BF
+   * Zero static borders, zero gradients, generous breathing room, WCAG AA (>= 4.5:1) legibility.
    */
-  --color-canvas: #FAFDFE;
+  --color-canvas: #F3F8FC;
   --color-surface: #FFFFFF;
-  --color-surface-soft: #EAF7FF;
-  --color-surface-hover: #D6F0FF;
+  --color-surface-soft: #E9F3FA;
+  --color-surface-hover: #DCECF8;
 
   --color-ink: #10243E;
   --color-ink-secondary: #4A627A;
-  --color-ink-muted: #7A90A6;
+  --color-ink-muted: #576E85;
 
-  --color-primary: #00B894;
-  --color-primary-hover: #009E7E;
-  --color-primary-soft: #D2FAEE;
+  --color-primary: #007D63;
+  --color-primary-hover: #006852;
+  --color-primary-bright: #00B894;
+  --color-primary-soft: #DFF8F0;
   --color-primary-ink: #006B56;
 
-  --color-sky: #0095FF;
-  --color-sky-hover: #007DE0;
+  --color-sky: #0070C9;
+  --color-sky-hover: #005EA8;
+  --color-sky-bright: #0095FF;
   --color-sky-soft: #D6F0FF;
   --color-sky-ink: #005EA8;
 
-  --color-warm: #FF6B00;
+  --color-warm: #C94A00;
+  --color-warm-hover: #AE4000;
   --color-warm-sun: #FFD000;
   --color-warm-soft: #FFF4BF;
   --color-warm-ink: #9A3D00;
 
-  --color-clay: #FF3B6B;
+  --color-clay: #D1204E;
+  --color-clay-hover: #B51A42;
   --color-clay-soft: #FFE0E9;
   --color-clay-ink: #A6143C;
+
+  /* Emil Kowalski Design-Engineering Motion Curves */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 @layer base {
@@ -43,12 +52,22 @@
     font-family: var(--font-sans);
     background-color: var(--color-canvas);
     color: var(--color-ink);
+    color-scheme: light;
     -webkit-tap-highlight-color: transparent;
+    word-break: auto-phrase;
+    overflow-wrap: anywhere;
+    line-break: strict;
+    font-feature-settings: "palt" 1;
   }
 
   h1, h2, h3, .font-display {
     font-family: var(--font-display);
     text-wrap: balance;
+    word-break: auto-phrase;
+  }
+
+  p, li {
+    text-wrap: pretty;
   }
 
   .tabular-nums {
@@ -56,24 +75,37 @@
   }
 
   button, a, select, input, textarea {
-    transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+    transition-timing-function: var(--ease-out);
+  }
+
+  :where(button, a, select, input, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--color-sky);
+    outline-offset: 2px;
   }
 }
 
-/* Soda Pop Toy Party Surfaces & Tactile Puffy Toy Buttons */
+/* Crisp Pop Tonal Surfaces & Clean Tactile Controls */
 @layer components {
   .surface-card {
     background-color: var(--color-surface);
-    box-shadow: 0 3px 16px rgba(16, 36, 62, 0.06), 0 1px 0 rgba(0, 149, 255, 0.08);
+    border: 1px solid rgba(16, 36, 62, 0.07);
+    box-shadow: 0 2px 10px rgba(16, 36, 62, 0.045);
   }
 
   .surface-elevated {
     background-color: var(--color-surface);
-    box-shadow: 0 14px 38px rgba(16, 36, 62, 0.13);
+    border: 1px solid rgba(16, 36, 62, 0.08);
+    box-shadow: 0 14px 36px rgba(16, 36, 62, 0.11);
   }
 
   .surface-well {
     background-color: var(--color-surface-soft);
+  }
+
+  .icon-chip {
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    border: 1px solid rgba(16, 36, 62, 0.08);
   }
 
   .surface-notice {
@@ -91,95 +123,119 @@
     color: var(--color-clay-ink);
   }
 
-  /* Puffy Toy Buttons — Tactile 4px 3D bottom lip that depresses cleanly on tap */
-  .toy-btn-blue {
-    background-color: #0095FF;
-    color: #FFFFFF;
-    box-shadow: 0 4px 0 #006BC2, 0 8px 18px rgba(0, 149, 255, 0.24);
-    transition: transform 110ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 110ms ease, background-color 120ms ease;
+  /* Universal Tactile Press Response (150ms strong ease-out, subtle 0.97 scale) */
+  .pressable {
+    transition: transform 150ms var(--ease-out), background-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
   }
-  .toy-btn-blue:hover:not(:disabled) {
-    background-color: #0084EB;
+  .pressable:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+
+  /* Flat Tactile Action Buttons — explicit GPU properties, touch-safe hover */
+  .toy-btn-blue {
+    background-color: #0070C9;
+    color: #FFFFFF;
+    box-shadow: 0 4px 14px rgba(0, 112, 201, 0.22);
+    transition: transform 150ms var(--ease-out), box-shadow 150ms ease, background-color 150ms ease;
   }
   .toy-btn-blue:active:not(:disabled) {
-    transform: translateY(3px);
-    box-shadow: 0 1px 0 #006BC2, 0 2px 6px rgba(0, 149, 255, 0.2);
+    transform: scale(0.97);
+    box-shadow: 0 2px 6px rgba(0, 112, 201, 0.18);
   }
 
   .toy-btn-mint {
-    background-color: #00B894;
+    background-color: #007D63;
     color: #FFFFFF;
-    box-shadow: 0 4px 0 #008A6E, 0 8px 18px rgba(0, 184, 148, 0.24);
-    transition: transform 110ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 110ms ease, background-color 120ms ease;
-  }
-  .toy-btn-mint:hover:not(:disabled) {
-    background-color: #00A685;
+    box-shadow: 0 4px 14px rgba(0, 125, 99, 0.22);
+    transition: transform 150ms var(--ease-out), box-shadow 150ms ease, background-color 150ms ease;
   }
   .toy-btn-mint:active:not(:disabled) {
-    transform: translateY(3px);
-    box-shadow: 0 1px 0 #008A6E, 0 2px 6px rgba(0, 184, 148, 0.2);
+    transform: scale(0.97);
+    box-shadow: 0 2px 6px rgba(0, 125, 99, 0.18);
   }
 
   .toy-btn-sun {
     background-color: #FFD000;
     color: #10243E;
-    box-shadow: 0 4px 0 #D99B00, 0 8px 18px rgba(255, 184, 0, 0.28);
-    transition: transform 110ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 110ms ease, background-color 120ms ease;
-  }
-  .toy-btn-sun:hover:not(:disabled) {
-    background-color: #F5C400;
+    box-shadow: 0 4px 14px rgba(255, 184, 0, 0.24);
+    transition: transform 150ms var(--ease-out), box-shadow 150ms ease, background-color 150ms ease;
   }
   .toy-btn-sun:active:not(:disabled) {
-    transform: translateY(3px);
-    box-shadow: 0 1px 0 #D99B00, 0 2px 6px rgba(255, 184, 0, 0.2);
+    transform: scale(0.97);
+    box-shadow: 0 2px 6px rgba(255, 184, 0, 0.18);
   }
 
   .toy-btn-orange {
-    background-color: #FF6B00;
+    background-color: #C94A00;
     color: #FFFFFF;
-    box-shadow: 0 4px 0 #CC5200, 0 8px 18px rgba(255, 107, 0, 0.28);
-    transition: transform 110ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 110ms ease, background-color 120ms ease;
-  }
-  .toy-btn-orange:hover:not(:disabled) {
-    background-color: #EB6200;
+    box-shadow: 0 4px 14px rgba(201, 74, 0, 0.24);
+    transition: transform 150ms var(--ease-out), box-shadow 150ms ease, background-color 150ms ease;
   }
   .toy-btn-orange:active:not(:disabled) {
-    transform: translateY(3px);
-    box-shadow: 0 1px 0 #CC5200, 0 2px 6px rgba(255, 107, 0, 0.22);
+    transform: scale(0.97);
+    box-shadow: 0 2px 6px rgba(201, 74, 0, 0.18);
   }
 
   .toy-btn-berry {
-    background-color: #FF3B6B;
+    background-color: #D1204E;
     color: #FFFFFF;
-    box-shadow: 0 4px 0 #C81E4C, 0 8px 18px rgba(255, 59, 107, 0.26);
-    transition: transform 110ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 110ms ease, background-color 120ms ease;
-  }
-  .toy-btn-berry:hover:not(:disabled) {
-    background-color: #EB2A5A;
+    box-shadow: 0 4px 14px rgba(209, 32, 78, 0.22);
+    transition: transform 150ms var(--ease-out), box-shadow 150ms ease, background-color 150ms ease;
   }
   .toy-btn-berry:active:not(:disabled) {
-    transform: translateY(3px);
-    box-shadow: 0 1px 0 #C81E4C, 0 2px 6px rgba(255, 59, 107, 0.2);
+    transform: scale(0.97);
+    box-shadow: 0 2px 6px rgba(209, 32, 78, 0.18);
   }
 
   .toy-btn-white {
     background-color: #FFFFFF;
     color: #10243E;
-    box-shadow: 0 4px 0 #CFE3F2, 0 4px 14px rgba(16, 36, 62, 0.06);
-    transition: transform 110ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 110ms ease, background-color 120ms ease;
-  }
-  .toy-btn-white:hover:not(:disabled) {
-    background-color: #F4FAFF;
+    border: 1px solid rgba(16, 36, 62, 0.08);
+    box-shadow: 0 2px 10px rgba(16, 36, 62, 0.05);
+    transition: transform 150ms var(--ease-out), box-shadow 150ms ease, background-color 150ms ease;
   }
   .toy-btn-white:active:not(:disabled) {
-    transform: translateY(3px);
-    box-shadow: 0 1px 0 #CFE3F2, 0 2px 4px rgba(16, 36, 62, 0.05);
+    transform: scale(0.97);
+    box-shadow: 0 1px 4px rgba(16, 36, 62, 0.04);
+  }
+
+  /* Gate hover effects strictly to fine pointer devices to avoid sticky hover on touch */
+  @media (hover: hover) and (pointer: fine) {
+    .toy-btn-blue:hover:not(:disabled) {
+      background-color: #005EA8;
+      box-shadow: 0 6px 18px rgba(0, 112, 201, 0.26);
+    }
+    .toy-btn-mint:hover:not(:disabled) {
+      background-color: #006852;
+      box-shadow: 0 6px 18px rgba(0, 125, 99, 0.26);
+    }
+    .toy-btn-sun:hover:not(:disabled) {
+      background-color: #F5C400;
+      box-shadow: 0 6px 18px rgba(255, 184, 0, 0.28);
+    }
+    .toy-btn-orange:hover:not(:disabled) {
+      background-color: #AE4000;
+      box-shadow: 0 6px 18px rgba(201, 74, 0, 0.28);
+    }
+    .toy-btn-berry:hover:not(:disabled) {
+      background-color: #B51A42;
+      box-shadow: 0 6px 18px rgba(209, 32, 78, 0.26);
+    }
+    .toy-btn-white:hover:not(:disabled) {
+      background-color: #E9F3FA;
+    }
+    .card-hover-lift {
+      transition: transform 200ms var(--ease-out), box-shadow 200ms ease, background-color 160ms ease;
+    }
+    .card-hover-lift:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 22px rgba(16, 36, 62, 0.08);
+    }
   }
 
   .input-well {
     background-color: var(--color-surface-soft);
     color: var(--color-ink);
-    border: none;
     transition: background-color 150ms ease, box-shadow 150ms ease;
   }
 
@@ -189,16 +245,117 @@
 
   .input-well:focus {
     background-color: var(--color-surface);
-    outline: none;
-    box-shadow: 0 0 0 2px rgba(0, 149, 255, 0.42), 0 2px 10px rgba(16, 36, 62, 0.07);
+    outline: 2px solid var(--color-sky);
+    outline-offset: -2px;
+    box-shadow: 0 2px 10px rgba(16, 36, 62, 0.06);
+  }
+
+  /* Non-Uniform GPU-Compositor Landing Stagger (never blocks interaction) */
+  .stagger-enter {
+    animation: seat-stagger-in 280ms var(--ease-out) both;
+  }
+  .stagger-d1 { animation-delay: 0ms; }
+  .stagger-d2 { animation-delay: 45ms; }
+  .stagger-d3 { animation-delay: 85ms; }
+  .stagger-d4 { animation-delay: 120ms; }
+  .stagger-d5 { animation-delay: 155ms; }
+
+  /* Centered Modal Entrance (starts at scale 0.96, never scale 0) */
+  .modal-backdrop-enter {
+    animation: seat-backdrop-in 180ms var(--ease-out) both;
+  }
+  .modal-panel-enter {
+    transform-origin: center;
+    animation: seat-modal-in 220ms var(--ease-out) both;
+  }
+
+  /* Smooth Height + Opacity Accordion Reveal */
+  .accordion-panel {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transition: grid-template-rows 220ms var(--ease-out), opacity 180ms ease;
+  }
+  .accordion-panel[data-open="true"] {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+  .accordion-panel > div {
+    overflow: hidden;
   }
 }
 
+@keyframes seat-stagger-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes seat-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes seat-modal-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+/* Reduced Motion: disable movement & springs, keep gentle comprehension fades */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
+  .stagger-enter,
+  .modal-panel-enter {
+    animation: seat-backdrop-in 160ms ease both !important;
+    animation-delay: 0ms !important;
+    transform: none !important;
+  }
+  .pressable:active:not(:disabled),
+  .toy-btn-blue:active:not(:disabled),
+  .toy-btn-mint:active:not(:disabled),
+  .toy-btn-sun:active:not(:disabled),
+  .toy-btn-orange:active:not(:disabled),
+  .toy-btn-berry:active:not(:disabled),
+  .toy-btn-white:active:not(:disabled),
+  .card-hover-lift:hover {
+    transform: none !important;
+  }
+  .accordion-panel {
+    transition: opacity 150ms ease !important;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  header,
+  [role="dialog"],
+  [role="region"],
+  [class*="backdrop-blur"] {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  header,
+  [class*="bg-white/"] {
+    background-color: var(--color-surface) !important;
+  }
+}
+
+@media (prefers-contrast: more) {
+  .surface-card,
+  .surface-elevated {
+    box-shadow: 0 0 0 1.5px rgba(16, 36, 62, 0.35);
+  }
+  .surface-well,
+  .input-well {
+    box-shadow: inset 0 0 0 1px rgba(16, 36, 62, 0.28);
   }
 }
