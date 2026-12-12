@@ -67,7 +67,7 @@ export function InteractiveHeroSeatPreview({
   const [battleRound, setBattleRound] = useState(0);
   const [shuffleCount, setShuffleCount] = useState(0);
   const [commentary, setCommentary] = useState(
-    '白い「選択可」の席をタップすると、席確定や争奪戦の動きを体験できます。',
+    '白い空席をタップすると、席確定や争奪戦の動きを体験できます。',
   );
 
   const activeBattleSeat = useMemo(
@@ -129,7 +129,7 @@ export function InteractiveHeroSeatPreview({
     } else {
       playCloseLossSound();
       setCommentary(
-        `惜しい！${battleSeat.coord}は${rival}さんが獲得。別の「選択可」の席で第2希望を出してみよう！`,
+        `惜しい！${battleSeat.coord}は${rival}さんが獲得。別の白い空席で第2希望を出してみよう！`,
       );
     }
   };
@@ -143,7 +143,7 @@ export function InteractiveHeroSeatPreview({
     if (seat.status === 'mine') {
       playTapSound();
       setCommentary(
-        `${seat.coord}はあなたの確定席です。他の「選択可」の席をタップすると希望を移動できます。`,
+        `${seat.coord}はあなたの確定席です。他の白い空席をタップすると希望を移動できます。`,
       );
       return;
     }
@@ -151,7 +151,7 @@ export function InteractiveHeroSeatPreview({
     if (seat.status === 'ok') {
       playTapSound();
       setCommentary(
-        `${seat.coord}（${seat.name}さん）は確定済みです。白い「選択可」の席をタップしてみよう！`,
+        `${seat.coord}（${seat.name}さん）は確定済みです。白い空席をタップしてみよう！`,
       );
       return;
     }
@@ -246,12 +246,12 @@ export function InteractiveHeroSeatPreview({
   return (
     <div className="surface-card rounded-3xl p-4 sm:p-6 h-full flex flex-col justify-between gap-4">
       {/* Header Row */}
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex items-center justify-between gap-2.5">
         <div className="min-w-0">
           <div className="text-[11px] font-bold text-[#006B56]">
             タップして体験
           </div>
-          <h2 className="font-display text-base sm:text-lg font-bold text-[#10243E] truncate">
+          <h2 className="font-display text-[15px] sm:text-base font-bold text-[#10243E] whitespace-nowrap">
             2年3組 ライブ座席表
           </h2>
         </div>
@@ -259,7 +259,7 @@ export function InteractiveHeroSeatPreview({
         <button
           type="button"
           onClick={handleShuffle}
-          className="pressable min-h-[44px] px-3.5 rounded-xl bg-[#E9F3FA] hover:bg-[#D6F0FF] text-xs font-bold text-[#10243E] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+          className="pressable min-h-[40px] px-3 rounded-xl bg-[#E9F3FA] hover:bg-[#D6F0FF] text-xs font-bold text-[#10243E] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
         >
           <Shuffle className="w-3.5 h-3.5 text-[#10243E]" aria-hidden="true" />
           <span>シャッフル</span>
@@ -277,92 +277,104 @@ export function InteractiveHeroSeatPreview({
         </span>
       </div>
 
-      {/* Interactive Classroom Well */}
-      <div className="rounded-2xl bg-[#E9F3FA] p-3 sm:p-4 space-y-3">
-        <div className="w-2/3 max-w-[200px] mx-auto bg-[#0E5A52] text-white text-xs font-bold tracking-[0.28em] text-center py-1.5 rounded-lg">
-          黒 板
-        </div>
+      {/* Interactive Classroom Well (Harmonized with SEAT LIVE Sky · Berry · Gold) */}
+      <div className="rounded-3xl bg-white p-1.5 border-2 border-[#CBE1F6] shadow-[0_6px_18px_rgba(0,112,201,0.06)]">
+        <div className="seat-board-dots rounded-[18px] p-3 sm:p-4 space-y-3 border border-[#DEECF9]">
+          <div className="w-2/3 max-w-[200px] mx-auto rounded-xl bg-[#0070C9] text-white overflow-hidden shadow-[0_2px_0_#00559E]">
+            <div className="text-xs font-bold tracking-[0.28em] text-center py-1.5">
+              黒 板
+            </div>
+            <div className="h-[3px] w-full bg-[#7CD4FD]" aria-hidden="true" />
+          </div>
 
-        <div
-          className="grid grid-cols-4 gap-2"
-          role="group"
-          aria-label="体験用ライブ座席表（12席）"
-        >
-          {seats.map((seat) => {
-            const isMine = seat.status === 'mine';
-            const isBattle = seat.status === 'battle';
-            const isOk = seat.status === 'ok';
+          <div
+            className="grid grid-cols-4 gap-2"
+            role="group"
+            aria-label="体験用ライブ座席表（12席）"
+          >
+            {seats.map((seat) => {
+              const isMine = seat.status === 'mine';
+              const isBattle = seat.status === 'battle';
+              const isOk = seat.status === 'ok';
 
-            const tileStyle = isMine
-              ? 'bg-[#007D63] text-white shadow-[0_6px_14px_rgba(0,125,99,0.22)]'
-              : isBattle
-                ? 'bg-[#FFE985] text-[#9A3D00] shadow-[0_6px_14px_rgba(201,74,0,0.16)]'
-                : isOk
-                  ? 'bg-[#DFF8F0] text-[#006B56] hover:bg-[#CEF3E6]'
-                  : 'bg-white text-[#10243E] hover:bg-[#D6F0FF] hover:text-[#005EA8] shadow-[0_2px_6px_rgba(16,36,62,0.05)]';
+              const tileStyle = isMine
+                ? 'bg-[#D1204E] text-white border-[1.5px] border-[#A8173D] shadow-[0_2px_0_#911233]'
+                : isBattle
+                  ? 'bg-[#FFE875] text-[#9A3D00] border-[1.5px] border-[#F0B90B] shadow-[0_2px_0_#DDA400] hover:bg-[#FFE052]'
+                  : isOk
+                    ? 'bg-[#DEF0FF] text-[#10243E] border-[1.5px] border-[#92C8F8] shadow-[0_2px_0_#92C8F8] hover:bg-[#CEE7FC]'
+                    : 'bg-white text-[#284766] border-[1.5px] border-[#CCE0F5] shadow-[0_2px_0_#CCE0F5] hover:bg-[#F7FBFF] hover:border-[#6EB5F2]';
 
-            const ariaState = isMine
-              ? 'あなたの確定席'
-              : isBattle
-                ? `${seat.rivalName}さんと2名争奪戦中、タップで決着`
-                : isOk
-                  ? `${seat.name}さんで確定済み`
-                  : '選択可、タップで希望を出す';
+              const ariaState = isMine
+                ? 'あなたの確定席'
+                : isBattle
+                  ? `${seat.rivalName}さんと2名争奪戦中、タップで決着`
+                  : isOk
+                    ? `${seat.name}さんで確定済み`
+                    : '選択可、タップで希望を出す';
 
-            return (
-              <motion.button
-                key={seat.coord}
-                type="button"
-                whileTap={prefersReducedMotion ? undefined : { scale: 0.97 }}
-                onClick={() => handleSeatTap(seat)}
-                aria-label={`席${seat.coord}：${ariaState}`}
-                className={`min-h-[60px] sm:min-h-[66px] rounded-xl px-1.5 py-2 flex flex-col items-center justify-center text-center transition-colors cursor-pointer ${tileStyle}`}
-              >
-                <motion.div
-                  key={`${seat.occupantId}-${seat.status}-${shuffleCount}`}
-                  initial={
-                    prefersReducedMotion
-                      ? false
-                      : { opacity: 0.55, transform: 'scale(0.94) translateY(3px)' }
-                  }
-                  animate={{ opacity: 1, transform: 'scale(1) translateY(0px)' }}
-                  transition={
-                    prefersReducedMotion
-                      ? { duration: 0 }
-                      : isMine || isBattle
-                        ? { type: 'spring', duration: 0.42, bounce: 0.22 }
-                        : { duration: 0.2, ease: [0.23, 1, 0.32, 1] }
-                  }
-                  className="flex flex-col items-center justify-center w-full"
+              return (
+                <motion.button
+                  key={seat.coord}
+                  type="button"
+                  whileTap={prefersReducedMotion ? undefined : { scale: 0.97 }}
+                  onClick={() => handleSeatTap(seat)}
+                  aria-label={`席${seat.coord}：${ariaState}`}
+                  className={`seat-tile-press min-h-[60px] sm:min-h-[66px] rounded-xl px-1 py-2 flex flex-col items-center justify-center text-center cursor-pointer ${tileStyle}`}
                 >
-                  <span
-                    className={`font-mono text-[11px] tabular-nums ${
-                      isMine ? 'text-white/85' : 'opacity-75'
-                    }`}
+                  <motion.div
+                    key={`${seat.occupantId}-${seat.status}-${shuffleCount}`}
+                    initial={
+                      prefersReducedMotion
+                        ? false
+                        : { opacity: 0.55, transform: 'scale(0.94) translateY(3px)' }
+                    }
+                    animate={{ opacity: 1, transform: 'scale(1) translateY(0px)' }}
+                    transition={
+                      prefersReducedMotion
+                        ? { duration: 0 }
+                        : isMine || isBattle
+                          ? { type: 'spring', duration: 0.42, bounce: 0.22 }
+                          : { duration: 0.2, ease: [0.23, 1, 0.32, 1] }
+                    }
+                    className="flex flex-col items-center justify-center w-full"
                   >
-                    {seat.coord}
-                  </span>
+                    <span
+                      className={`font-mono tabular-nums ${
+                        seat.status === 'open'
+                          ? 'text-xs font-extrabold text-[#284766]'
+                          : isMine
+                            ? 'text-[11px] text-white/85'
+                            : isOk
+                              ? 'text-[11px] font-bold text-[#0068BD]/80'
+                              : 'text-[11px] font-bold text-[#9A3D00]/80'
+                      }`}
+                    >
+                      {seat.coord}
+                    </span>
 
-                  <span className="mt-0.5 text-[11px] sm:text-xs font-bold inline-flex items-center justify-center gap-0.5 max-w-full truncate">
-                    {isMine && (
-                      <>
-                        <Check className="w-3 h-3 shrink-0" aria-hidden="true" />
-                        <span className="truncate">あなた</span>
-                      </>
+                    {seat.status !== 'open' && (
+                      <span className="mt-0.5 text-[11px] font-bold inline-flex items-center justify-center gap-0.5 whitespace-nowrap">
+                        {isMine && (
+                          <>
+                            <Check className="w-3 h-3 text-[#FFD000] shrink-0" aria-hidden="true" />
+                            <span>あなた</span>
+                          </>
+                        )}
+                        {isBattle && (
+                          <>
+                            <Swords className="w-3 h-3 shrink-0" aria-hidden="true" />
+                            <span>争奪戦</span>
+                          </>
+                        )}
+                        {isOk && <span>{seat.name}</span>}
+                      </span>
                     )}
-                    {isBattle && (
-                      <>
-                        <Swords className="w-3 h-3 shrink-0" aria-hidden="true" />
-                        <span className="truncate">争奪戦</span>
-                      </>
-                    )}
-                    {isOk && <span className="truncate">{seat.name}</span>}
-                    {seat.status === 'open' && <span className="truncate">選択可</span>}
-                  </span>
-                </motion.div>
-              </motion.button>
-            );
-          })}
+                  </motion.div>
+                </motion.button>
+              );
+            })}
+          </div>
         </div>
       </div>
 

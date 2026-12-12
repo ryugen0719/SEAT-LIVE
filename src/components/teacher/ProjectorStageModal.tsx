@@ -1534,8 +1534,8 @@ export function ProjectorStageModal({
                           バトル中の座席マップ
                         </h3>
                         {incompleteBattles.length > 0 && (
-                          <span className="text-xs font-bold text-[#D95800]">
-                            オレンジ枠の席をタップで詳細へ注目
+                          <span className="text-xs font-bold text-[#9A3D00]">
+                            バトル席をタップで詳細へ注目
                           </span>
                         )}
                       </div>

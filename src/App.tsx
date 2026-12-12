@@ -605,37 +605,13 @@ function MainApp() {
                       initial={
                         prefersReducedMotion
                           ? false
-                          : { opacity: 0, x: -16, y: 16, rotate: -6 }
+                          : { opacity: 0, x: -10, y: 10, scale: 0.94, rotate: -4 }
                       }
-                      animate={
-                        prefersReducedMotion
-                          ? { opacity: 1 }
-                          : {
-                              opacity: 1,
-                              x: 0,
-                              y: [0, -7, 0],
-                              rotate: [0, 2, 0],
-                            }
-                      }
+                      animate={{ opacity: 1, x: 0, y: 0, scale: 1, rotate: 0 }}
                       transition={
                         prefersReducedMotion
                           ? { duration: 0 }
-                          : {
-                              opacity: { duration: 0.45, ease: 'easeOut' },
-                              x: { duration: 0.55, ease: [0.22, 1, 0.36, 1] },
-                              y: {
-                                duration: 3.8,
-                                repeat: Infinity,
-                                ease: 'easeInOut',
-                                delay: 0.45,
-                              },
-                              rotate: {
-                                duration: 3.8,
-                                repeat: Infinity,
-                                ease: 'easeInOut',
-                                delay: 0.45,
-                              },
-                            }
+                          : { duration: 0.42, ease: [0.23, 1, 0.32, 1] }
                       }
                     />
                     <div className="min-w-0 space-y-1">
@@ -670,14 +646,22 @@ function MainApp() {
                         黒板・プロジェクターの6文字コードを入力して、希望席の選択や争奪戦ミニゲームに参加します。
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => void handleEnterStudentJoin(undefined, false)}
-                      className="toy-btn-blue w-full min-h-[48px] px-4 rounded-xl text-sm font-bold flex items-center justify-between gap-2 whitespace-nowrap"
-                    >
-                      <span>参加コードを入力する</span>
-                      <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    </button>
+                    <div className="space-y-2">
+                      <button
+                        type="button"
+                        onClick={() => void handleEnterStudentJoin(undefined, false)}
+                        className="toy-btn-blue w-full min-h-[48px] px-3.5 rounded-xl text-[13px] sm:text-sm font-bold flex items-center justify-between gap-2 whitespace-nowrap"
+                      >
+                        <span>参加コードを入力する</span>
+                        <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+                      </button>
+                      <div className="min-h-[40px] flex items-center justify-between gap-2 text-xs text-[#576E85] px-0.5">
+                        <span className="whitespace-nowrap">アカウント登録不要</span>
+                        <span className="font-semibold text-[#4A627A] whitespace-nowrap shrink-0">
+                          QR・コードで入室
+                        </span>
+                      </div>
+                    </div>
                   </div>
 
                   {/* Role 2: Teacher */}
@@ -705,25 +689,26 @@ function MainApp() {
                             void handleTeacherLogin();
                           }
                         }}
-                        className="pressable w-full min-h-[48px] px-4 rounded-xl bg-[#10243E] hover:bg-[#1C3557] text-white text-sm font-bold flex items-center justify-between gap-2 transition-colors disabled:opacity-50 whitespace-nowrap shadow-[0_4px_14px_rgba(16,36,62,0.18)]"
+                        className="pressable w-full min-h-[48px] px-3.5 rounded-xl bg-[#10243E] hover:bg-[#1C3557] text-white text-[13px] sm:text-sm font-bold flex items-center justify-between gap-2 transition-colors disabled:opacity-50 whitespace-nowrap shadow-[0_4px_14px_rgba(16,36,62,0.18)]"
                       >
-                        <span className="truncate">
+                        <span>
                           {signingIn
                             ? 'ログイン中...'
                             : isTeacherAuthenticated
                               ? '先生管理を開く'
-                              : 'Googleログインで管理へ'}
+                              : 'Googleでログイン'}
                         </span>
                         <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                       </button>
-                      <div className="flex items-center justify-between gap-2 text-xs text-[#576E85] px-0.5">
-                        <span className="whitespace-nowrap">40名クラスで事前体験</span>
+                      <div className="min-h-[40px] flex items-center justify-between gap-2 text-xs text-[#576E85] px-0.5">
+                        <span className="whitespace-nowrap">40名クラスで体験</span>
                         <button
                           type="button"
                           onClick={() => void handleEnterDemoMode()}
-                          className="min-h-[44px] px-1.5 font-bold text-[#0070C9] hover:underline whitespace-nowrap shrink-0"
+                          className="min-h-[40px] px-1 inline-flex items-center gap-1 font-bold text-[#0070C9] hover:underline whitespace-nowrap shrink-0"
                         >
-                          体験モードで試す →
+                          <span>体験モードで試す</span>
+                          <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                         </button>
                       </div>
                     </div>

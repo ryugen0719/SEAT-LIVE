@@ -115,8 +115,15 @@ export function BattleRevealCurtain({
 }
 
 export function GodRecordBadgeChip({ badge }: { badge: GodRecordBadge }) {
+  const toneClass =
+    badge.tone === 'gold'
+      ? 'bg-[#10243E] text-[#FFD000]'
+      : 'bg-[#10243E]/[0.08] text-[#10243E]';
+
   return (
-    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border border-[#C94A00]/20 bg-[#FFF4BF] text-[#9A3D00] text-[11px] font-bold tracking-tight shrink-0 whitespace-nowrap">
+    <span
+      className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold leading-tight tracking-tight shrink-0 whitespace-nowrap ${toneClass}`}
+    >
       {badge.label}
     </span>
   );

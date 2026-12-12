@@ -60,7 +60,11 @@ export function StudentJoinScreen({
   } | null>(null);
   const [lookingUp, setLookingUp] = useState(false);
   const [joining, setJoining] = useState(false);
-  const [reconnectPending, setReconnectPending] = useState(false);
+  const [takeoverTarget, setTakeoverTarget] = useState<{
+    studentId: string;
+    studentNumber?: number;
+    displayName: string;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   // Auto-lookup if initialJoinCode was supplied (e.g., via QR code URL)
@@ -125,7 +129,7 @@ export function StudentJoinScreen({
     }
   };
 
-  const handleConfirmJoin = async (overrideStudentId?: string) => {
+  const handleConfirmJoin = async (overrideStudentId?: string, forceTakeover = false) => {
     const targetId = overrideStudentId ?? selectedStudentId;
     if (!eventId || !studentUid || !targetId) {
       setError('名簿から自分の名前をタップして選択してください。');
@@ -135,13 +139,18 @@ export function StudentJoinScreen({
     setNumberConflict(null);
     setJoining(true);
     try {
-      const result = await repo.joinAsStudent(eventId, targetId, studentUid);
+      const result = await repo.joinAsStudent(eventId, targetId, studentUid, { forceTakeover });
       if (result.status === 'JOINED') {
+        setTakeoverTarget(null);
         playConfirmSound();
-        onJoined(eventId, targetId);
-      } else if (result.status === 'RECONNECT_REQUESTED') {
-        setReconnectPending(true);
-        setError(result.message);
+        onJoined(eventId, result.studentId ?? targetId);
+      } else if (result.status === 'ALREADY_JOINED_OTHER') {
+        const matched = bundle?.participants.find((p) => p.studentId === targetId);
+        setTakeoverTarget({
+          studentId: result.studentId ?? targetId,
+          studentNumber: matched?.studentNumber,
+          displayName: result.conflictDisplayName ?? matched?.displayName ?? '',
+        });
       } else {
         setError(result.message);
       }
@@ -337,7 +346,8 @@ export function StudentJoinScreen({
           setBundle(null);
           setSelectedStudentId('');
           setError(null);
-          setReconnectPending(false);
+          setTakeoverTarget(null);
+          setNumberConflict(null);
         }}
         className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 rounded-xl bg-white shadow-[0_2px_8px_rgba(16,36,62,0.05)] text-xs font-bold text-[#4A627A] hover:text-[#10243E] transition-colors"
       >
@@ -375,17 +385,49 @@ export function StudentJoinScreen({
           </div>
         )}
 
-        {reconnectPending ? (
-          <div className="text-center py-6 space-y-3">
-            <div className="w-12 h-12 rounded-2xl surface-notice flex items-center justify-center mx-auto">
-              <RefreshCw className="w-6 h-6 animate-spin" />
+        {takeoverTarget ? (
+          <div className="py-2 space-y-4">
+            <div className="surface-warm rounded-2xl p-4 sm:p-5 space-y-2.5">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-white/90 text-[#C94A00] flex items-center justify-center shrink-0">
+                  <RefreshCw className="w-5 h-5" aria-hidden="true" />
+                </div>
+                <div className="space-y-1 min-w-0">
+                  <h2 className="font-display text-base font-bold text-[#9A3D00]">
+                    この端末へ切り替えますか？
+                  </h2>
+                  <p className="text-sm font-bold text-[#10243E]">
+                    {takeoverTarget.studentNumber ? `${takeoverTarget.studentNumber}番 ` : ''}
+                    {takeoverTarget.displayName}
+                  </p>
+                  <p className="text-xs text-[#9A3D00]/90 leading-relaxed">
+                    この名前はすでに別端末で参加中です。自分の名前であれば、下のボタンからこの端末へすぐ切り替えられます（元の端末は自動で切断されます）。
+                  </p>
+                </div>
+              </div>
             </div>
-            <div className="font-display text-base font-bold text-[#10243E]">
-              先生の承認を待っています
+
+            <div className="flex flex-col gap-2.5">
+              <button
+                type="button"
+                disabled={joining}
+                onClick={() => void handleConfirmJoin(takeoverTarget.studentId, true)}
+                className="pressable w-full min-h-[48px] px-4 rounded-2xl bg-[#007D63] text-white text-sm font-bold hover:bg-[#006852] transition-colors disabled:opacity-40 whitespace-nowrap"
+              >
+                {joining ? '切り替え中...' : 'この端末へ切り替える'}
+              </button>
+              <button
+                type="button"
+                disabled={joining}
+                onClick={() => {
+                  setTakeoverTarget(null);
+                  setError(null);
+                }}
+                className="w-full min-h-[44px] px-4 rounded-2xl bg-[#EAF7FF] text-sm font-bold text-[#10243E] hover:bg-[#D6F0FF] transition-colors disabled:opacity-40 whitespace-nowrap"
+              >
+                キャンセル
+              </button>
             </div>
-            <p className="text-xs text-[#4A627A] leading-relaxed">
-              先生が管理画面で「再接続を承認する」を押すと、自動的にあなたの画面へ切り替わります。このままお待ちください。
-            </p>
           </div>
         ) : isBlockedStatus ? (
           <div className="py-6 text-center space-y-2">
@@ -460,7 +502,7 @@ export function StudentJoinScreen({
                       はすでに登録されています
                     </div>
                     <p className="mt-1 text-[#9A3D00]/90">
-                      番号の入力間違いの場合は修正してください。別端末からやり直す場合は先生へ再接続を申請できます。
+                      番号の入力間違いの場合は修正してください。別端末からこの端末へ引き継ぐ場合は、下のボタンですぐに切り替えられます（元の端末は自動で切断されます）。
                     </p>
                   </div>
                 </div>
@@ -468,17 +510,17 @@ export function StudentJoinScreen({
                   <button
                     type="button"
                     onClick={() => setNumberConflict(null)}
-                    className="flex-1 min-h-[44px] px-3 rounded-xl bg-white text-xs font-bold text-[#10243E] hover:bg-[#FAFDFE] transition-colors"
+                    className="flex-1 min-h-[44px] px-3 rounded-xl bg-white text-xs font-bold text-[#10243E] hover:bg-[#FAFDFE] transition-colors whitespace-nowrap"
                   >
                     番号を修正する
                   </button>
                   <button
                     type="button"
                     disabled={joining}
-                    onClick={() => void handleConfirmJoin(numberConflict.studentId)}
-                    className="flex-1 min-h-[44px] px-3 rounded-xl bg-[#C94A00] text-white text-xs font-bold hover:bg-[#D95800] disabled:opacity-40 transition-colors"
+                    onClick={() => void handleConfirmJoin(numberConflict.studentId, true)}
+                    className="flex-1 min-h-[44px] px-3 rounded-xl bg-[#C94A00] text-white text-xs font-bold hover:bg-[#D95800] disabled:opacity-40 transition-colors whitespace-nowrap"
                   >
-                    自分の番号なので再接続を申請
+                    {joining ? '切り替え中...' : 'この端末へ切り替える'}
                   </button>
                 </div>
               </div>
@@ -595,7 +637,7 @@ export function StudentJoinScreen({
 
       {/* Thumb-Zone Floating Sticky Confirm Bar (upward whisper shadow, drawer slide) */}
       <AnimatePresence>
-        {!reconnectPending && !isBlockedStatus && (
+        {!takeoverTarget && !isBlockedStatus && (
           <motion.div
             key="student-join-confirm-bar"
             role="region"

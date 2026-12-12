@@ -253,6 +253,8 @@ export const demoRepository: SeatLiveRepository = {
             maxRounds: parseMaxRounds(e.maxRounds),
             maxConsecutiveDraws: parseMaxConsecutiveDraws(e.maxConsecutiveDraws),
             registrationMode: parseRegistrationMode(e.registrationMode),
+            archived: Boolean(e.archived ?? false),
+            archivedAtMs: typeof e.archivedAtMs === 'number' ? e.archivedAtMs : null,
           };
         })
         .sort((a, b) => b.createdAtMs - a.createdAtMs);
@@ -369,6 +371,8 @@ export const demoRepository: SeatLiveRepository = {
               maxRounds: parseMaxRounds(evt.maxRounds),
               maxConsecutiveDraws: parseMaxConsecutiveDraws(evt.maxConsecutiveDraws),
               registrationMode: parseRegistrationMode(evt.registrationMode),
+              archived: Boolean(evt.archived ?? false),
+              archivedAtMs: typeof evt.archivedAtMs === 'number' ? evt.archivedAtMs : null,
             };
           })()
         : null;
@@ -885,6 +889,27 @@ export const demoRepository: SeatLiveRepository = {
     saveState(db);
   },
 
+  async setEventArchived(eventId, archived) {
+    const db = loadState();
+    const evt = db.events[eventId];
+    if (!evt) return;
+    if (
+      evt.status !== EventStatus.SETUP &&
+      evt.status !== EventStatus.COMPLETED &&
+      evt.status !== EventStatus.CANCELLED
+    ) {
+      throw new Error('進行中の席替えイベントはアーカイブできません。終了または中止後にアーカイブしてください。');
+    }
+    const now = Date.now();
+    db.events[eventId] = {
+      ...evt,
+      archived,
+      archivedAtMs: archived ? now : null,
+      updatedAtMs: now,
+    };
+    saveState(db);
+  },
+
   async approveReconnect(eventId, studentId) {
     const db = loadState();
     db.participants[eventId] = (db.participants[eventId] ?? []).map((p) => {
@@ -924,7 +949,7 @@ export const demoRepository: SeatLiveRepository = {
     return entry ? entry.eventId : null;
   },
 
-  async joinAsStudent(eventId, studentId, studentUid): Promise<JoinResult> {
+  async joinAsStudent(eventId, studentId, studentUid, options): Promise<JoinResult> {
     const db = loadState();
     const evt = db.events[eventId];
     if (!evt) return { status: 'REJECTED', message: 'イベントが見つかりません。' };
@@ -941,7 +966,7 @@ export const demoRepository: SeatLiveRepository = {
       return { status: 'REJECTED', message: '欠席登録されているため参加できません。' };
     }
     if (target.uid === studentUid) {
-      return { status: 'JOINED', message: '前回の参加状態を復元しました。' };
+      return { status: 'JOINED', studentId, message: '前回の参加状態を復元しました。' };
     }
     if (target.uid === null) {
       if (evt.status === EventStatus.COMPLETED) {
@@ -958,26 +983,42 @@ export const demoRepository: SeatLiveRepository = {
           : p,
       );
       saveState(db);
-      return { status: 'JOINED', message: 'イベントに参加しました。' };
+      return { status: 'JOINED', studentId, message: 'イベントに参加しました。' };
     }
 
-    if (evt.status !== EventStatus.COMPLETED) {
-      db.participants[eventId] = list.map((p) =>
-        p.studentId === studentId
-          ? {
-              ...p,
-              reconnectRequestedUid: studentUid,
-              participantStatus: ParticipantStatus.RECONNECT_REQUESTED,
-              updatedAtMs: Date.now(),
-            }
-          : p,
-      );
-      saveState(db);
+    if (evt.status === EventStatus.COMPLETED) {
+      return {
+        status: 'REJECTED',
+        message: 'すでに終了したイベントのため、端末を切り替えられません。',
+      };
     }
+
+    if (!options?.forceTakeover) {
+      return {
+        status: 'ALREADY_JOINED_OTHER',
+        studentId,
+        conflictDisplayName: target.displayName,
+        message:
+          'この名前はすでに別端末で参加中です。自分の名前であれば、この端末へ切り替えられます。',
+      };
+    }
+
+    db.participants[eventId] = list.map((p) =>
+      p.studentId === studentId
+        ? {
+            ...p,
+            uid: studentUid,
+            participantStatus: ParticipantStatus.JOINED,
+            reconnectRequestedUid: null,
+            updatedAtMs: Date.now(),
+          }
+        : p,
+    );
+    saveState(db);
     return {
-      status: 'RECONNECT_REQUESTED',
-      message:
-        'この名前はすでに別端末で参加済みです。先生に再接続の承認リクエストを送信しました。',
+      status: 'JOINED',
+      studentId,
+      message: 'この端末へ切り替えました。',
     };
   },
 

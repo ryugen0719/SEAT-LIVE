@@ -67,7 +67,13 @@ export interface LiveEventConfigUpdate {
 }
 
 export interface JoinResult {
-  status: 'JOINED' | 'RECONNECT_REQUESTED' | 'NUMBER_TAKEN' | 'CAPACITY_FULL' | 'REJECTED';
+  status:
+    | 'JOINED'
+    | 'ALREADY_JOINED_OTHER'
+    | 'RECONNECT_REQUESTED'
+    | 'NUMBER_TAKEN'
+    | 'CAPACITY_FULL'
+    | 'REJECTED';
   message: string;
   studentId?: string;
   conflictDisplayName?: string;
@@ -163,12 +169,18 @@ export interface SeatLiveRepository {
   manualAdjustSeat(eventId: string, studentId: string, targetSeatId: string): Promise<void>;
   confirmFinalSeating(eventId: string): Promise<void>;
   cancelEvent(eventId: string): Promise<void>;
+  setEventArchived(eventId: string, archived: boolean): Promise<void>;
   approveReconnect(eventId: string, studentId: string): Promise<void>;
   resetStudentBinding(eventId: string, studentId: string): Promise<void>;
 
   // Student Actions
   lookupEventByJoinCode(joinCode: string): Promise<string | null>;
-  joinAsStudent(eventId: string, studentId: string, studentUid: string): Promise<JoinResult>;
+  joinAsStudent(
+    eventId: string,
+    studentId: string,
+    studentUid: string,
+    options?: { forceTakeover?: boolean },
+  ): Promise<JoinResult>;
   selfRegisterStudent(
     eventId: string,
     studentNumber: number,

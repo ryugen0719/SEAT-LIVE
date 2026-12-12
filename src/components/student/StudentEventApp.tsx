@@ -163,26 +163,28 @@ export function StudentEventApp({
   const me = participants.find((p) => p.studentId === studentId);
   const myAssignment = assignments.find((a) => a.studentId === studentId) ?? null;
 
-  // Detect device binding loss (e.g., teacher reset binding, deleted self-entry, or Safari cleared anonymous UID)
-  const isBindingLost =
-    event.status !== EventStatus.COMPLETED &&
-    event.status !== EventStatus.CANCELLED &&
-    ((me !== undefined && me.uid !== studentUid) ||
-      (me === undefined && participants.length > 0));
+  // Distinguish takeover by another device vs. teacher manual reset / cleared session
+  const isEventActive =
+    event.status !== EventStatus.COMPLETED && event.status !== EventStatus.CANCELLED;
+  const isSwitchedToOtherDevice =
+    isEventActive && me !== undefined && me.uid !== null && me.uid !== studentUid;
+  const isBindingReset =
+    isEventActive &&
+    ((me !== undefined && me.uid === null) || (me === undefined && participants.length > 0));
 
-  if (isBindingLost) {
+  if (isSwitchedToOtherDevice) {
     return (
       <div className="max-w-md mx-auto px-4 py-12">
         <div className="surface-card rounded-3xl p-6 text-center space-y-4">
-          <div className="w-12 h-12 rounded-2xl surface-warm flex items-center justify-center mx-auto">
-            <AlertTriangle className="w-6 h-6 text-[#C94A00]" />
+          <div className="w-12 h-12 rounded-2xl surface-notice flex items-center justify-center mx-auto">
+            <RefreshCw className="w-6 h-6 text-[#0070C9]" aria-hidden="true" />
           </div>
           <div className="space-y-1.5">
             <h2 className="font-display text-base font-bold text-[#10243E]">
-              参加端末の紐づけが解除されました
+              別端末へ切り替えられました
             </h2>
             <p className="text-xs text-[#4A627A] leading-relaxed">
-              別端末への切り替え・ブラウザの再起動・または先生によるリセットが行われました。下のボタンから再度参加してください。
+              {me.studentNumber}番 {me.displayName} は別の端末で参加が引き継がれたため、この端末の接続を自動で終了しました。元の端末へ戻す場合は、下のボタンから再度切り替えられます。
             </p>
           </div>
           <div className="flex flex-col gap-2.5">
@@ -192,14 +194,53 @@ export function StudentEventApp({
                 if (onReconnect) onReconnect(event.joinCode);
                 else onLeave();
               }}
-              className="w-full min-h-[48px] rounded-2xl bg-[#007D63] text-white text-sm font-bold hover:bg-[#006852] transition-colors"
+              className="w-full min-h-[48px] rounded-2xl bg-[#007D63] text-white text-sm font-bold hover:bg-[#006852] transition-colors whitespace-nowrap"
+            >
+              参加画面へ戻る
+            </button>
+            <button
+              type="button"
+              onClick={onLeave}
+              className="w-full min-h-[44px] rounded-2xl bg-[#EAF7FF] text-xs font-bold text-[#10243E] hover:bg-[#D6F0FF] transition-colors whitespace-nowrap"
+            >
+              トップページへ戻る
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (isBindingReset) {
+    return (
+      <div className="max-w-md mx-auto px-4 py-12">
+        <div className="surface-card rounded-3xl p-6 text-center space-y-4">
+          <div className="w-12 h-12 rounded-2xl surface-warm flex items-center justify-center mx-auto">
+            <AlertTriangle className="w-6 h-6 text-[#C94A00]" aria-hidden="true" />
+          </div>
+          <div className="space-y-1.5">
+            <h2 className="font-display text-base font-bold text-[#10243E]">
+              参加端末の紐づけが解除されました
+            </h2>
+            <p className="text-xs text-[#4A627A] leading-relaxed">
+              先生によるリセット、またはブラウザの再起動により接続が解除されました。下のボタンから再度参加してください。
+            </p>
+          </div>
+          <div className="flex flex-col gap-2.5">
+            <button
+              type="button"
+              onClick={() => {
+                if (onReconnect) onReconnect(event.joinCode);
+                else onLeave();
+              }}
+              className="w-full min-h-[48px] rounded-2xl bg-[#007D63] text-white text-sm font-bold hover:bg-[#006852] transition-colors whitespace-nowrap"
             >
               参加画面へ戻って再接続する
             </button>
             <button
               type="button"
               onClick={onLeave}
-              className="w-full min-h-[44px] rounded-2xl bg-[#EAF7FF] text-xs font-bold text-[#10243E] hover:bg-[#D6F0FF] transition-colors"
+              className="w-full min-h-[44px] rounded-2xl bg-[#EAF7FF] text-xs font-bold text-[#10243E] hover:bg-[#D6F0FF] transition-colors whitespace-nowrap"
             >
               トップページへ戻る
             </button>
@@ -771,8 +812,8 @@ export function StudentEventApp({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-display text-base font-extrabold text-[#10243E]">完成した座席表</h2>
               {myAssignment && (
-                <span className="text-xs font-bold text-[#006B56]">
-                  濃い緑色があなたの席です
+                <span className="text-xs font-bold text-[#D1204E]">
+                  ピンク色の席があなたの席です
                 </span>
               )}
             </div>

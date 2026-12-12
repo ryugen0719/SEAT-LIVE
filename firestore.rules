@@ -179,7 +179,8 @@ service cloud.firestore {
           'rows', 'cols', 'absentSeatPolicy', 'registrationMode', 'miniGameMode',
           'roundMiniGames', 'maxRounds', 'maxConsecutiveDraws',
           'preferenceTimeLimitSec', 'rpsTimeLimitSec',
-          'phaseDeadlineMs', 'presentCount', 'availableSeatCount', 'createdAt', 'updatedAt'
+          'phaseDeadlineMs', 'presentCount', 'availableSeatCount',
+          'archived', 'archivedAt', 'createdAt', 'updatedAt'
         ])
         && data.title is string && data.title.size() >= 1 && data.title.size() <= 80
         && isValidId(data.classId)
@@ -201,6 +202,8 @@ service cloud.firestore {
         && (!('phaseDeadlineMs' in data) || data.phaseDeadlineMs == null || data.phaseDeadlineMs is int)
         && data.presentCount is int && data.presentCount >= 0 && data.presentCount <= 200
         && data.availableSeatCount is int && data.availableSeatCount >= 0 && data.availableSeatCount <= 144
+        && (!('archived' in data) || data.archived is bool)
+        && (!('archivedAt' in data) || data.archivedAt == null || data.archivedAt is timestamp)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -437,12 +440,12 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && isClassTeacher(incoming().classId);
 
-      // Terminal State Locking: COMPLETED and CANCELLED events are read-only
+      // Terminal State Locking: COMPLETED and CANCELLED events cannot mutate status/outcomes,
+      // except host-only archive/unarchive metadata toggle (Action C).
       allow update: if isVerifiedUser()
         && isValidId(eventId)
         && isValidSeatEvent(incoming())
         && existing().hostUid == request.auth.uid
-        && !(existing().status in ['COMPLETED', 'CANCELLED'])
         && incoming().hostUid == existing().hostUid
         && incoming().classId == existing().classId
         && incoming().joinCode == existing().joinCode
@@ -470,13 +473,24 @@ service cloud.firestore {
           ) ||
           // Action B2: Phase transitions & live pacing/mini-game updates after CHECK_IN
           (
-            existing().status != 'SETUP'
-            && existing().status != 'CHECK_IN'
+            !(existing().status in ['SETUP', 'CHECK_IN', 'COMPLETED', 'CANCELLED'])
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'status', 'round', 'phaseDeadlineMs',
               'miniGameMode', 'roundMiniGames', 'maxRounds', 'maxConsecutiveDraws',
               'preferenceTimeLimitSec', 'rpsTimeLimitSec', 'updatedAt'
             ])
+          ) ||
+          // Action C: Host Archive / Unarchive for non-running events (SETUP / COMPLETED / CANCELLED)
+          (
+            existing().status in ['SETUP', 'COMPLETED', 'CANCELLED']
+            && incoming().status == existing().status
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'archived', 'archivedAt', 'updatedAt'
+            ])
+            && (
+              (incoming().archived == true && incoming().archivedAt == request.time) ||
+              (incoming().archived == false && incoming().archivedAt == null)
+            )
           )
         );
 
@@ -565,18 +579,19 @@ service cloud.firestore {
               && incoming().attendance == existing().attendance
               && incoming().diff(existing()).affectedKeys().hasOnly(['uid', 'participantStatus', 'updatedAt'])
             ) ||
-            // Tier 2b: Second device requests teacher reconnect approval
+            // Tier 2b: Second device takes over an already-bound PRESENT participant
+            // after explicit student confirmation (immediately revokes prior device writes)
             (
               existing().attendance == 'PRESENT'
               && existing().uid != null
               && existing().uid != request.auth.uid
               && getEvent(eventId).data.status != 'SETUP'
-              && incoming().uid == existing().uid
-              && incoming().reconnectRequestedUid == request.auth.uid
-              && incoming().participantStatus == 'RECONNECT_REQUESTED'
+              && incoming().uid == request.auth.uid
+              && incoming().participantStatus == 'JOINED'
+              && incoming().reconnectRequestedUid == null
               && incoming().attendance == existing().attendance
               && incoming().diff(existing()).affectedKeys().hasOnly([
-                'reconnectRequestedUid', 'participantStatus', 'updatedAt'
+                'uid', 'participantStatus', 'reconnectRequestedUid', 'updatedAt'
               ])
             ) ||
             // Tier 2c: Bound student marks own preference submitted flag
@@ -685,15 +700,10 @@ service cloud.firestore {
           && incoming().round == existing().round
           && incoming().submittedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly(['seatId', 'uid', 'submittedAt'])
-          && (
-            (existing().uid == request.auth.uid && incoming().uid == existing().uid) ||
-            (
-              exists(/databases/$(database)/documents/events/$(eventId)/participants/$(existing().studentId))
-              && get(/databases/$(database)/documents/events/$(eventId)/participants/$(existing().studentId)).data.uid == request.auth.uid
-              && get(/databases/$(database)/documents/events/$(eventId)/participants/$(existing().studentId)).data.attendance == 'PRESENT'
-              && incoming().uid == request.auth.uid
-            )
-          )
+          && exists(/databases/$(database)/documents/events/$(eventId)/participants/$(existing().studentId))
+          && get(/databases/$(database)/documents/events/$(eventId)/participants/$(existing().studentId)).data.uid == request.auth.uid
+          && get(/databases/$(database)/documents/events/$(eventId)/participants/$(existing().studentId)).data.attendance == 'PRESENT'
+          && incoming().uid == request.auth.uid
           && (
             (existing().round == 1 && getEvent(eventId).data.status == 'PREFERENCE_1') ||
             (existing().round == 2 && getEvent(eventId).data.status == 'PREFERENCE_2') ||

@@ -1643,6 +1643,19 @@ export const firestoreRepository: SeatLiveRepository = {
     }
   },
 
+  async setEventArchived(eventId, archived) {
+    const path = `events/${eventId}`;
+    try {
+      await updateDoc(doc(db, 'events', eventId), {
+        archived,
+        archivedAt: archived ? serverTimestamp() : null,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, path);
+    }
+  },
+
   async approveReconnect(eventId, studentId) {
     const path = `events/${eventId}/participants/${studentId}`;
     try {
@@ -1691,7 +1704,7 @@ export const firestoreRepository: SeatLiveRepository = {
     }
   },
 
-  async joinAsStudent(eventId, studentId, studentUid): Promise<JoinResult> {
+  async joinAsStudent(eventId, studentId, studentUid, options): Promise<JoinResult> {
     const path = `events/${eventId}/participants/${studentId}`;
     try {
       return await runTransaction(db, async (tx) => {
@@ -1719,7 +1732,7 @@ export const firestoreRepository: SeatLiveRepository = {
 
         const boundUid = (pData.uid as string | null) ?? null;
         if (boundUid === studentUid) {
-          return { status: 'JOINED', message: '前回の参加状態を復元しました。' };
+          return { status: 'JOINED', studentId, message: '前回の参加状態を復元しました。' };
         }
 
         if (boundUid === null) {
@@ -1731,21 +1744,38 @@ export const firestoreRepository: SeatLiveRepository = {
             participantStatus: ParticipantStatus.JOINED,
             updatedAt: serverTimestamp(),
           });
-          return { status: 'JOINED', message: 'イベントに参加しました。' };
+          return { status: 'JOINED', studentId, message: 'イベントに参加しました。' };
         }
 
-        // Duplicate device attempt -> Request teacher reconnect approval (Spec 11)
-        if (status !== EventStatus.COMPLETED) {
-          tx.update(partRef, {
-            reconnectRequestedUid: studentUid,
-            participantStatus: ParticipantStatus.RECONNECT_REQUESTED,
-            updatedAt: serverTimestamp(),
-          });
+        // Already bound to another device
+        if (status === EventStatus.COMPLETED) {
+          return {
+            status: 'REJECTED',
+            message: 'すでに終了したイベントのため、端末を切り替えられません。',
+          };
         }
+
+        if (!options?.forceTakeover) {
+          return {
+            status: 'ALREADY_JOINED_OTHER',
+            studentId,
+            conflictDisplayName: String(pData.displayName ?? ''),
+            message:
+              'この名前はすでに別端末で参加中です。自分の名前であれば、この端末へ切り替えられます。',
+          };
+        }
+
+        // Student explicitly confirmed takeover -> Atomically switch UID to this device
+        tx.update(partRef, {
+          uid: studentUid,
+          participantStatus: ParticipantStatus.JOINED,
+          reconnectRequestedUid: null,
+          updatedAt: serverTimestamp(),
+        });
         return {
-          status: 'RECONNECT_REQUESTED',
-          message:
-            'この名前はすでに別端末で参加済みです。先生に再接続の承認リクエストを送信しました。',
+          status: 'JOINED',
+          studentId,
+          message: 'この端末へ切り替えました。',
         };
       });
     } catch (error) {
@@ -2005,6 +2035,8 @@ function parseSeatEvent(id: string, data: Record<string, unknown>): SeatEvent {
     phaseDeadlineMs: typeof data.phaseDeadlineMs === 'number' ? data.phaseDeadlineMs : null,
     presentCount: Number(data.presentCount ?? 0),
     availableSeatCount: Number(data.availableSeatCount ?? 0),
+    archived: Boolean(data.archived ?? false),
+    archivedAtMs: data.archivedAt ? toMs(data.archivedAt) : null,
     createdAtMs: toMs(data.createdAt),
     updatedAtMs: toMs(data.updatedAt),
   };

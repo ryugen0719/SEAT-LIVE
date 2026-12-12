@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { useModalDialog } from '../../hooks/useModalDialog';
 import {
+  Archive,
+  ArchiveRestore,
   ArrowLeft,
   ArrowUpDown,
   CheckCircle2,
@@ -322,9 +324,6 @@ export function TeacherEventConsole({
   const joinedCount = presentParticipants.filter(
     (p) => p.participantStatus === ParticipantStatus.JOINED,
   ).length;
-  const reconnectRequests = presentParticipants.filter(
-    (p) => p.participantStatus === ParticipantStatus.RECONNECT_REQUESTED,
-  );
   const assignedStudentIds = new Set(assignments.map((a) => a.studentId));
   const unassignedPresent = presentParticipants.filter((p) => !assignedStudentIds.has(p.studentId));
 
@@ -910,10 +909,42 @@ export function TeacherEventConsole({
             <button
               type="button"
               onClick={handleExportCsv}
-              className="inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-[40px] px-3 sm:px-3.5 py-2 rounded-xl bg-white hover:bg-[#E9F3FA] border border-[#10243E]/[0.08] shadow-[0_2px_8px_rgba(16,36,62,0.04)] text-xs font-bold text-[#10243E] transition-colors whitespace-nowrap shrink-0"
+              className="pressable inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-[40px] px-3 sm:px-3.5 py-2 rounded-xl bg-white hover:bg-[#E9F3FA] border border-[#10243E]/[0.08] shadow-[0_2px_8px_rgba(16,36,62,0.04)] text-xs font-bold text-[#10243E] transition-colors whitespace-nowrap shrink-0"
             >
               <Download className="w-4 h-4 text-[#10243E]" aria-hidden="true" />
               CSV出力
+            </button>
+          )}
+          {(event.status === EventStatus.SETUP ||
+            event.status === EventStatus.COMPLETED ||
+            event.status === EventStatus.CANCELLED) && (
+            <button
+              type="button"
+              disabled={busyAction !== null}
+              onClick={() =>
+                void runAction('toggle-archive', async () => {
+                  const nextArchived = !event.archived;
+                  await repo.setEventArchived(event.id, nextArchived);
+                  setNotice(
+                    nextArchived
+                      ? 'この席替えイベントをアーカイブしました（先生管理のアーカイブタブからいつでも確認できます）。'
+                      : 'この席替えイベントのアーカイブを解除しました。',
+                  );
+                })
+              }
+              className="pressable inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-[40px] px-3 sm:px-3.5 py-2 rounded-xl bg-white hover:bg-[#E9F3FA] border border-[#10243E]/[0.08] shadow-[0_2px_8px_rgba(16,36,62,0.04)] text-xs font-bold text-[#10243E] transition-colors whitespace-nowrap shrink-0 disabled:opacity-50"
+            >
+              {event.archived ? (
+                <>
+                  <ArchiveRestore className="w-4 h-4 text-[#10243E]" aria-hidden="true" />
+                  アーカイブ解除
+                </>
+              ) : (
+                <>
+                  <Archive className="w-4 h-4 text-[#10243E]" aria-hidden="true" />
+                  アーカイブ
+                </>
+              )}
             </button>
           )}
           {!readOnly && (
@@ -1358,37 +1389,6 @@ export function TeacherEventConsole({
           >
             閉じる
           </button>
-        </div>
-      )}
-
-      {/* Reconnect Approval Queue (Spec 11) */}
-      {reconnectRequests.length > 0 && !readOnly && (
-        <div className="surface-warm rounded-2xl px-4 py-3.5 space-y-2.5">
-          <div className="text-xs sm:text-sm font-bold">
-            別端末からの再接続リクエスト（{reconnectRequests.length}件）
-          </div>
-          <div className="space-y-1.5">
-            {reconnectRequests.map((p) => (
-              <div
-                key={p.studentId}
-                className="flex flex-wrap items-center justify-between gap-3 bg-white/85 rounded-xl px-3.5 py-2.5"
-              >
-                <span className="text-xs sm:text-sm font-medium text-[#10243E]">
-                  {p.studentNumber}番 {p.displayName} — 新しい端末への切り替えを要求中
-                </span>
-                <button
-                  type="button"
-                  disabled={busyAction !== null}
-                  onClick={() =>
-                    runAction('approve-reconnect', () => repo.approveReconnect(event.id, p.studentId))
-                  }
-                  className="px-3.5 py-1.5 rounded-xl bg-[#007D63] text-white text-xs font-bold hover:bg-[#006852] transition-colors"
-                >
-                  再接続を承認する
-                </button>
-              </div>
-            ))}
-          </div>
         </div>
       )}
 
@@ -1851,11 +1851,10 @@ export function TeacherEventConsole({
                         <td className="py-2.5 px-4 text-xs text-[#4A627A]">
                           {isAbsent
                             ? '—'
-                            : p.participantStatus === ParticipantStatus.JOINED
+                            : p.participantStatus === ParticipantStatus.JOINED ||
+                                p.participantStatus === ParticipantStatus.RECONNECT_REQUESTED
                               ? '参加済み'
-                              : p.participantStatus === ParticipantStatus.RECONNECT_REQUESTED
-                                ? '再接続承認待ち'
-                                : '未参加（手動追加）'}
+                              : '未参加（手動追加）'}
                         </td>
                         <td className="py-2.5 px-4 text-xs tabular-nums text-[#4A627A]">
                           {isAbsent

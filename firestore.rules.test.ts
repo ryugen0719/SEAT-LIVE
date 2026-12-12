@@ -47,14 +47,23 @@ test('Dirty Dozen #1/#2/#12: validation blueprints enforce hasAll, hasOnly, isVa
 
 test('Dirty Dozen #3/#4/#5: teacher actions require verified email and terminal states lock updates', () => {
   assert.match(rulesSource, /request\.auth\.token\.email_verified == true/);
-  assert.match(rulesSource, /!\(existing\(\)\.status in \['COMPLETED', 'CANCELLED'\]\)/);
+  assert.match(rulesSource, /!\(getEvent\(eventId\)\.data\.status in \['COMPLETED', 'CANCELLED'\]\)/);
+  assert.match(rulesSource, /!\(existing\(\)\.status in \['SETUP', 'CHECK_IN', 'COMPLETED', 'CANCELLED'\]\)/);
 });
 
-test('Dirty Dozen #6/#7/#8: attendance locked after SETUP, absent students hidden, duplicate join blocked', () => {
+test('Dirty Dozen #6/#7/#8: attendance locked after SETUP, absent students hidden, student self-takeover strictly scoped', () => {
   assert.match(rulesSource, /getEvent\(eventId\)\.data\.status == 'SETUP'/);
   assert.match(rulesSource, /resource\.data\.attendance == 'PRESENT'/);
   assert.match(rulesSource, /existing\(\)\.uid == null/);
-  assert.match(rulesSource, /incoming\(\)\.participantStatus == 'RECONNECT_REQUESTED'/);
+  assert.match(
+    rulesSource,
+    /existing\(\)\.uid != null[\s\S]*existing\(\)\.uid != request\.auth\.uid[\s\S]*incoming\(\)\.uid == request\.auth\.uid[\s\S]*incoming\(\)\.participantStatus == 'JOINED'[\s\S]*incoming\(\)\.reconnectRequestedUid == null/,
+  );
+  // Displaced device must NOT be able to update preferences after another device takes over uid
+  assert.doesNotMatch(
+    rulesSource,
+    /existing\(\)\.uid == request\.auth\.uid && incoming\(\)\.uid == existing\(\)\.uid/,
+  );
 });
 
 test('Dirty Dozen #9/#10/#11: preferences and battle choices are private and choices are immutable', () => {

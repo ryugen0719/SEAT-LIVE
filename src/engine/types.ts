@@ -271,6 +271,8 @@ export interface SeatEvent {
   phaseDeadlineMs: number | null;
   presentCount: number;
   availableSeatCount: number;
+  archived?: boolean;
+  archivedAtMs?: number | null;
   createdAtMs: number;
   updatedAtMs: number;
 }

@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 @theme {
-  --font-display: "Zen Maru Gothic", "Plus Jakarta Sans", "Zen Kaku Gothic New", sans-serif;
-  --font-sans: "Zen Kaku Gothic New", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-display: "Outfit", "M PLUS 1p", "IBM Plex Sans JP", sans-serif;
+  --font-sans: "IBM Plex Sans JP", "Outfit", -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
   /* SEAT LIVE — Borderless Tonal Surface Architecture (Mint · Sky · Deep Ink)
@@ -57,7 +57,6 @@
     word-break: auto-phrase;
     overflow-wrap: anywhere;
     line-break: strict;
-    font-feature-settings: "palt" 1;
   }
 
   h1, h2, h3, .font-display {
@@ -283,6 +282,30 @@
   .accordion-panel > div {
     overflow: hidden;
   }
+
+  /* Game-board tactile seat tile press physics (compositor transform + bottom-lip sink) */
+  .seat-tile-press {
+    transition:
+      transform 120ms var(--ease-out),
+      background-color 140ms var(--ease-out),
+      box-shadow 120ms var(--ease-out);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .seat-tile-press:hover:not(:disabled) {
+      transform: translateY(-1px);
+    }
+  }
+  .seat-tile-press:active:not(:disabled) {
+    transform: translateY(2px);
+    box-shadow: 0 1px 0 rgba(0, 112, 201, 0.14) !important;
+  }
+
+  /* Sunlit architectural dot-grid mat harmonized with app canvas & sky tokens */
+  .seat-board-dots {
+    background-color: #F6FAFE;
+    background-image: radial-gradient(rgba(0, 112, 201, 0.22) 1px, transparent 1px);
+    background-size: 16px 16px;
+  }
 }
 
 @keyframes seat-stagger-in {
@@ -327,7 +350,9 @@
   .toy-btn-orange:active:not(:disabled),
   .toy-btn-berry:active:not(:disabled),
   .toy-btn-white:active:not(:disabled),
-  .card-hover-lift:hover {
+  .card-hover-lift:hover,
+  .seat-tile-press:hover:not(:disabled),
+  .seat-tile-press:active:not(:disabled) {
     transform: none !important;
   }
   .accordion-panel {

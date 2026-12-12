@@ -181,6 +181,15 @@
         "availableSeatCount": {
           "type": "number"
         },
+        "archived": {
+          "type": "boolean",
+          "description": "Whether the teacher archived this event out of the active history list."
+        },
+        "archivedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when the event was archived, or null when active."
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
